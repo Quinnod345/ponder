@@ -542,17 +542,24 @@ t_coverage_gate() {
 }
 
 t_coverage_no_override_flag() {
+  # SPEC 8.1: decide has no coverage override. Scope the flag scan to
+  # `ponder decide --help` — global `--help` may mention `ponder install --force`
+  # (symlink replacement), which is unrelated to the coverage gate.
   new_workdir noflag
   run_ponder decide --help
   ok 'ponder decide --help exits 0'
   _help=$ALL
-  run_ponder --help
-  _help="$_help
-$ALL"
   assert_no_imatch "$_help" \
     '--(force|override|ignore[a-z-]*|no-coverage|skip[a-z-]*coverage|allow[a-z-]*|anyway|unsafe|bypass|no-verify|incomplete|partial)' \
     'no flag on decide overrides the coverage gate (SPEC 8.1)'
   assert_contains "$_help" '--why' 'decide --help documents --why'
+
+  run_ponder --help
+  ok 'ponder --help exits 0'
+  # Global help must not advertise a decide/coverage override either.
+  assert_no_imatch "$ALL" \
+    'decide[^\n]*--(force|override|ignore[a-z-]*|no-coverage|allow-partial)' \
+    'global --help does not advertise a decide coverage override'
 }
 
 t_coverage_invented_flags() {
