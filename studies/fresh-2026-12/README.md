@@ -16,7 +16,7 @@ CLI homes. It does not need an API key.
 
 ```sh
 PONDER_STUDY_ROOT="$(mktemp -d /private/tmp/pfb-study.XXXXXX)"
-export BENCH_WORK="$PONDER_STUDY_ROOT/work"
+export BENCH_WORK="$PWD/.runtime"
 export BENCH_SHORT="$PONDER_STUDY_ROOT"
 export BENCH_INCLUDED_ONLY=verified
 node run.mjs --list
@@ -24,7 +24,8 @@ node run.mjs
 ```
 
 Run the contestant schedule once per worktree. Keep the same work directory if
-resuming it, so the launch ledger and study clock still apply. `--blocks`
+resuming it, so the launch ledger and study clock still apply. The temporary
+fixture root can be replaced after a reboot. `--blocks`
 and `--only` select predefined jobs for diagnosis. `--pilot` uses a separate
 fixture and output directory. Pilot work never belongs in scored `runs/`.
 

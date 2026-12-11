@@ -26,7 +26,7 @@ const PLAN = JSON.parse(fs.readFileSync(path.join(HERE, 'study.json'), 'utf8'));
 const CANARIES = JSON.parse(fs.readFileSync(path.join(HERE, 'canaries.json'), 'utf8'));
 const FIXTURES = path.join(HERE, 'fixtures');
 const WORK = process.env.BENCH_WORK;
-if (!WORK) throw new Error('Set BENCH_WORK to a work folder outside your home folder (see PREREG.md).');
+if (!WORK) throw new Error('Set BENCH_WORK to the study work folder (see README.md).');
 // Workspaces and engines live under a short path outside the home folder: models copy long
 // absolute paths badly, and Ponder looks for project markers in every ancestor folder.
 const SHORT = process.env.BENCH_SHORT || '/private/tmp/pfb';
@@ -825,9 +825,12 @@ async function main() {
     const started = fs.existsSync(LAUNCHES)
       ? fs.readFileSync(LAUNCHES, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)
       : [];
-    turnCount = started.length;
-    stageCount = started.filter((e) => e.turn === 1).length;
-    deadline = (started.length ? Date.parse(started[0].at) : Date.now()) + PLAN.budget.hours * 3600000;
+    const recoveryFile = path.join(WORK, 'budget-recovery.json');
+    const recovery = fs.existsSync(recoveryFile) ? readJson(recoveryFile) : null;
+    turnCount = (recovery?.turns ?? 0) + started.length;
+    stageCount = (recovery?.stages ?? 0) + started.filter((e) => e.turn === 1).length;
+    const first = recovery?.startedAt ?? started[0]?.at;
+    deadline = (first ? Date.parse(first) : Date.now()) + PLAN.budget.hours * 3600000;
     if (process.env.BENCH_INCLUDED_ONLY !== 'verified') {
       throw new Error('Verify that both CLIs use included subscription allowance only before starting scored work.');
     }

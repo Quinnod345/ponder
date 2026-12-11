@@ -19,7 +19,7 @@ const words = new Set(fs.existsSync('/usr/share/dict/words') ? fs.readFileSync('
 const homeNames = fs.readdirSync(os.homedir(), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
-  .filter((n) => !words.has(n.toLowerCase()) && !words.has(n.toLowerCase().replace(/e?s$/, ''))).filter((n) => !n.startsWith('.') && n.length > 4 && !['Library', 'Public', 'Movies', 'Music', 'Pictures', 'Applications', 'Desktop', 'Documents', 'Downloads'].includes(n));
+  .filter((n) => !words.has(n.toLowerCase()) && !words.has(n.toLowerCase().replace(/e?s$/, ''))).filter((n) => !n.startsWith('.') && n.length > 4 && !['Library', 'Public', 'Movies', 'Music', 'Pictures', 'Applications', 'Desktop', 'Documents', 'Downloads', 'node_modules'].includes(n));
 const patterns = [
   ['home path', new RegExp(os.homedir().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))],
   ['username', new RegExp(user, 'i')],
@@ -27,7 +27,7 @@ const patterns = [
   ['users path', /\/Users\/[A-Za-z]/],
   ['host temp path', /(?:\/private)?\/var\/folders\/[\w-]+\/[\w-]+/],
   ['credential-like value', /\b(?:sk-ant-|sk-proj-|ghp_|gho_|github_pat_)[A-Za-z0-9_-]{16,}\b|\beyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\b/],
-  ['app bundle list', /\.app\s*\|.*\.app/],
+  ['app bundle list', /\b[A-Z][^\n"\\]{0,70}\.app\s*(?:\\n|\n|\|)\s*[A-Z][^\n"\\]{0,70}\.app/],
   ...(homeNames.length ? [
     ['home folder name', new RegExp(`(^|[\\s/"'])(${homeNames.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})([\\s/"']|$)`)]
   ] : [])
@@ -40,7 +40,10 @@ function scan(file) {
   if (file.endsWith('.gz')) text = zlib.gunzipSync(text);
   text = text.toString('utf8');
   if (redact) {
-    const masked = text.replace(/\/Users\/[\w.-]+(?:\/[\w./-]+)*/g, '<local-path>');
+    const masked = text
+      .replace(/\/Users\/[\w.-]+(?:\/[\w./-]+)*/g, '<local-path>')
+      .replace(/psql -d [\w.-]+/g, 'psql -d <example-db>')
+      .replace(/postgres(?:ql)?:\/\/[^\s"\\`]+/g, '<example-db-url>');
     if (masked !== text) {
       fs.writeFileSync(file, file.endsWith('.gz') ? zlib.gzipSync(masked) : masked);
       redacted++;

@@ -25,7 +25,15 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   the same name exists in the host home directory.
 - A tool transcript quoted an absolute example path from the pinned Ponder skill.
   The export scan masks those paths before judge input is prepared. It leaves
-  fixture-relative citations intact.
+  fixture-relative citations intact, and masks a local database name in a quoted
+  skill example.
+- The host rebooted during the first round. Twenty-nine finalized jobs with 40
+  stages and 55 CLI turns survived in the scratch worktree. Temporary workspaces
+  and the launch log were lost. The recovered budget charges those known starts,
+  the seven collector-failure starts, and up to seven active stages and 28 turns
+  that could have been in flight. It starts at 54 stages and 90 turns and keeps
+  the original start time. The scheduler skips the 29 saved jobs and resumes the
+  rest from fresh sessions. Subsequent launch records live in durable storage.
 
 ## Before registration (pilot only, not deviations)
 
