@@ -564,7 +564,7 @@ Nothing about this is silent. `ponder start` prints the root, the store and what
 |---|---|
 | [`CITATION.cff`](CITATION.cff) | Citation metadata for Ponder. |
 | [`SPEC.md`](SPEC.md) | The normative contract. Where an implementation and that document disagree, `SPEC.md` wins. |
-| [`studies/README.md`](studies/README.md) | Benchmark provenance and links to the separate follow-up evaluations. |
+| [`studies/README.md`](studies/README.md) | Original Antigravity benchmark results and how they were verified. |
 | [`docs/example-session/`](docs/example-session/) | A worked four-pass example: blocked on pass 1, three phantom units (two checked against disk, one recorded as unverified), ending converged. Read `report.md` first. |
 | [`docs/example-session-ponder-docs/`](docs/example-session-ponder-docs/) | A second worked example, over ponder's own docs. Full coverage throughout, so it shows thrash and a retraction instead of the gate. |
 | [`skill/ponder/SKILL.md`](skill/ponder/SKILL.md) | What an agent reads. Loop protocol, fan-out, resumption, a worked example. |

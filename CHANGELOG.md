@@ -6,7 +6,7 @@ All notable changes to Ponder are documented here.
 
 ### Benchmark provenance
 
-An agent ran the original head-to-head benchmark in Antigravity. The maintainer verified the published figures against the original Antigravity session. The repository scoring script calculates the results from fixed inputs; it does not rerun the models. The later small-file and 247-file comparisons are separate evaluations and do not replace the original run.
+An agent ran the original head-to-head benchmark in Antigravity. The maintainer verified the published figures against the original Antigravity session. The repository scoring script calculates the results from fixed inputs; it does not rerun the models. The later small-file and 247-file evaluations were separate runs and have been removed from the current documentation and source tree. See the [original benchmark results](studies/README.md).
 
 ### Coverage gate
 
