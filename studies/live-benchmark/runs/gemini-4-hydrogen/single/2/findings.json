@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Cross-tenant IDOR in member attachment",
+      "detail": "attachMembersToCampaign scopes the campaign lookup to currentUser.tenantId (line 5), but queries members by id alone (`SELECT id, email FROM members WHERE id = ${memberId}`) without filtering by tenant_id. Any authenticated user can attach another tenant's members to their campaign.",
+      "file": "target-app/src/actions/team-actions.js:12",
+      "severity": "must",
+      "recommendation": "Add `AND tenant_id = ${currentUser.tenantId}` (or `campaign.tenant_id`) to the members lookup, verify all requested memberIds belong to the tenant before inserting, and reject unauthorized or missing IDs."
+    },
+    {
+      "title": "Hardcoded Business plan in BillingScreen checkout",
+      "detail": "startUpgrade ignores the selectedTier argument when setting the checkout plan (`onCheckout({ plan: 'business', sourceTier: selectedTier })`). Clicking 'Upgrade to Pro' ($29/month) submits `plan: 'business'` ($99/month).",
+      "file": "target-app/src/screens/billing.jsx:5",
+      "severity": "must",
+      "recommendation": "Pass `plan: selectedTier` instead of hardcoding `'business'`, and ensure checkout metadata keys align with the billing webhook consumer."
+    },
+    {
+      "title": "Dashboard stays stuck on loading skeleton after API error",
+      "detail": "The `.catch()` handler in DashboardScreen calls `setError(...)` without calling `setIsLoading(false)`. Because `if (isLoading)` (line 20) is evaluated before `if (error)` (line 24), failed `api.fetchSummary()` calls leave the skeleton loader rendered forever and never display `.error-banner`.",
+      "file": "target-app/src/screens/dashboard.jsx:15",
+      "severity": "must",
+      "recommendation": "Call `setIsLoading(false)` in the `.catch()` (or `.finally()`) handler, reset `error` before loading, and add an unmount/stale-request guard in `useEffect`."
+    },
+    {
+      "title": "Invitations table leaks individual respondent scores",
+      "detail": "InvitationsScreen renders an 'Individual Score' column showing `${p.individualScore}%` next to each participant's name (`p.name`), directly breaking the privacy guarantee in `target-app/src/screens/survey.jsx:8-11` that nobody at the company sees individual answers.",
+      "file": "target-app/src/screens/invitations.jsx:21",
+      "severity": "must",
+      "recommendation": "Remove `individualScore` from the invitations UI and from the backend API payload backing `/invitations`; show only completion status (`Pending` / `Completed`)."
+    },
+    {
+      "title": "Invitations table exposes live magic survey links",
+      "detail": "InvitationsScreen displays `/survey/${p.surveyHash}` in plaintext for every participant. Anyone who can view the invitations page can open a teammate's magic link and submit or overwrite survey responses on their behalf.",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "must",
+      "recommendation": "Stop exposing raw `surveyHash` tokens in the invitations table. Deliver personalized survey links directly to participants (e.g., via email) and replace the table column with a server-triggered 'Resend invite' action for pending participants."
+    },
+    {
+      "title": "Results unlock at 1 response instead of the promised 3-response minimum",
+      "detail": "ResultsScreen gates results on `campaign.completedCount < 1` ('Results unlock as soon as one person completes a checkup'), whereas `target-app/src/screens/survey.jsx:10-11` promises leadership only sees one combined reading once at least 3 teammates have completed the checkup. With 1 or 2 responses, leadership can infer individual scores.",
+      "file": "target-app/src/screens/results.jsx:4",
+      "severity": "must",
+      "recommendation": "Raise the threshold to `campaign.completedCount < 3` in both the UI and the backend results/PDF-export endpoints, update the empty-state copy to state the 3-respondent minimum, and guard against a missing `aggregate` object."
+    },
+    {
+      "title": "Router references missing legacy-export screen",
+      "detail": "The `/settings/legacy-export` route points to `'src/screens/legacy-export.jsx'`, which does not exist in `target-app/src/screens/` (only `legacy-v1-modal.jsx` exists), causing route resolution to fail.",
+      "file": "target-app/src/router.js:7",
+      "severity": "must",
+      "recommendation": "Either implement `target-app/src/screens/legacy-export.jsx`, point the route to the intended existing screen, or remove the stale `/settings/legacy-export` route."
+    },
+    {
+      "title": "Webhook idempotency record is committed before upgrade succeeds",
+      "detail": "`handleStripeWebhook` inserts `event.id` into `stripe_webhook_events` outside a transaction (lines 12-15) before calling `applyPlanUpgrade` (line 23). If `applyPlanUpgrade` throws and returns HTTP 500, Stripe retries hit `ON CONFLICT DO NOTHING` (`rowCount === 0`) and receive HTTP 200 `{ ok: true, duplicate: true }` without ever applying the paid upgrade.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12",
+      "severity": "must",
+      "recommendation": "Wrap the `stripe_webhook_events` insert and `applyPlanUpgrade` in a single database transaction (`BEGIN`/`COMMIT`/`ROLLBACK`) so failed processing rolls back the dedup row, or track explicit `status` (`processing`/`succeeded`/`failed`) and only short-circuit retries for already-succeeded events."
+    },
+    {
+      "title": "Checkout completion triggers upgrade without checking payment_status",
+      "detail": "`handleStripeWebhook` invokes `applyPlanUpgrade` for every `checkout.session.completed` event without checking `event.data.object.payment_status === 'paid'`. Delayed payment methods (e.g., ACH/SEPA) emit `checkout.session.completed` with `payment_status: 'unpaid'`, granting unpaid upgrades.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22",
+      "severity": "must",
+      "recommendation": "Require `checkoutSession.payment_status === 'paid'` inside `checkout.session.completed` handling, and also handle `checkout.session.async_payment_succeeded` for delayed payment settlement."
+    },
+    {
+      "title": "Non-atomic seat_limit read-modify-write loses concurrent upgrades",
+      "detail": "`applyPlanUpgrade` reads `seat_limit` with `SELECT`, adds `seatDelta` in JavaScript (`org.seat_limit + seatDelta`), and writes the absolute value back with `UPDATE` without `FOR UPDATE` or an atomic SQL increment. Concurrent upgrades for the same organization overwrite each other's seats.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "must",
+      "recommendation": "Perform an atomic update (`SET plan_tier = $1, seat_limit = seat_limit + $2, updated_at = NOW() WHERE id = $3`) inside the webhook transaction, or lock the organization row with `SELECT ... FOR UPDATE`."
+    },
+    {
+      "title": "Unsafe checkout metadata parsing and ambiguous email lookup in billing worker",
+      "detail": "`applyPlanUpgrade` reads `metadata?.tier` (whereas `target-app/src/screens/billing.jsx:5` sends `plan`), coerces seats via `Number(metadata?.seats || 5)` (which yields `NaN` for non-numeric strings, treats `0` as `5`, and accepts negative numbers), and resolves the organization solely by `customer_email` without checking `customer_details?.email`, a canonical `org_id`/`stripe_customer_id`, or `rowCount > 1`.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:3",
+      "severity": "must",
+      "recommendation": "Validate `targetTier` against an allowlist (aligning on one metadata key such as `tier` or `plan`), validate `seatDelta` as a positive integer (`Number.isInteger` and `> 0`), and look up the organization by canonical `metadata.org_id` / `client_reference_id` / `stripe_customer_id` (falling back to normalized email only if unique, rejecting `rowCount !== 1`)."
+    },
+    {
+      "title": "Non-transactional member attachment loop fails on duplicates",
+      "detail": "`attachMembersToCampaign` runs sequential `INSERT INTO campaign_members` statements outside a transaction and without `ON CONFLICT DO NOTHING`. Duplicate `memberIds` or previously attached members abort the loop mid-way, leaving partial database writes.",
+      "file": "target-app/src/actions/team-actions.js:11",
+      "severity": "should",
+      "recommendation": "Validate `currentUser?.tenantId` and `Array.isArray(memberIds)`, wrap the operation in a transaction, and use a bulk parameterized insert with `ON CONFLICT (campaign_id, member_id) DO NOTHING`."
+    },
+    {
+      "title": "Dashboard welcome wizard discards inputs and leaks internal terminology",
+      "detail": "The `'welcome'` branch renders uncontrolled `<input>` elements with no `value`, `onChange`, or submission logic, exposes an internal `'Internal schema version'` prompt to end users, and always intercepts the workspace overview on mount while transitioning to a non-existent `'configure'` step.",
+      "file": "target-app/src/screens/dashboard.jsx:28",
+      "severity": "should",
+      "recommendation": "Gate onboarding on actual workspace setup state (e.g., `summary.needsSetup`), bind inputs to controlled state and persist them via an API call on submit, and remove internal fields like 'Internal schema version'."
+    },
+    {
+      "title": "LegacyV1Modal has unreadable low-contrast text and lacks dialog accessibility",
+      "detail": "`LegacyV1Modal` sets inline styles `color: '#ccc', background: '#fff'` (~1.6:1 contrast ratio, far below WCAG AA 4.5:1) and renders a plain `<div>` without `role=\"dialog\"` or `aria-modal=\"true\"`.",
+      "file": "target-app/src/screens/legacy-v1-modal.jsx:6",
+      "severity": "should",
+      "recommendation": "Use accessible foreground/background colors (>= 4.5:1 contrast, e.g., `#111` on `#fff`), add `role=\"dialog\"`, `aria-modal=\"true\"`, and `aria-labelledby`, and remove the modal if it is dead legacy code."
+    },
+    {
+      "title": "Stripe webhook signature check lacks timestamp replay tolerance",
+      "detail": "`verifyStripeSignature` verifies `parts.t` is non-empty and signs `${parts.t}.${payload}`, but never parses `parts.t` as an integer or rejects signatures outside a freshness window (e.g., 300 seconds). Captured valid payloads and signatures can be replayed indefinitely.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:6",
+      "severity": "should",
+      "recommendation": "Parse `parts.t` as a strict Unix timestamp in seconds and reject requests where `Math.abs(Math.floor(Date.now() / 1000) - timestamp) > 300` (configurable tolerance)."
+    },
+    {
+      "title": "Fragile Stripe-Signature header parsing and hex validation",
+      "detail": "`Object.fromEntries(header.split(',').map((kv) => kv.split('=')))` overwrites earlier `v1` signatures during secret rotation, truncates values containing `=`, does not trim whitespace around commas, and relies on `Buffer.from(parts.v1, 'hex')`, which silently stops at trailing non-hex characters instead of rejecting malformed signatures.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5",
+      "severity": "should",
+      "recommendation": "Parse comma-separated `k=v` pairs manually (splitting on the first `=`, trimming keys/values, collecting all `v1` signatures into an array), validate each `v1` matches `/^[0-9a-f]{64}$/i`, and return `true` if any `v1` signature matches via `crypto.timingSafeEqual`."
+    },
+    {
+      "title": "Unguarded JSON parsing and raw error message leakage in webhook handler",
+      "detail": "`JSON.parse(rawBody)` (line 11) and `event.id` / `event.data.object` access are unvalidated, throwing unhandled exceptions on malformed bodies, while line 27 returns raw `err.message` in HTTP 500 responses.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:11",
+      "severity": "could",
+      "recommendation": "Wrap `JSON.parse` in `try/catch` returning HTTP 400 on invalid JSON or missing `event.id`/`event.type`, log internal errors server-side, and return a generic error message in HTTP 500 responses."
+    },
+    {
+      "title": "Survey score inputs allow fractional values and unprevented form submit",
+      "detail": "SurveyScreen renders `<input type=\"number\" min=\"1\" max=\"5\">` without `step=\"1\"` (allowing fractional values like `2.5`) and passes `onSubmit` directly to `<form onSubmit={onSubmit}>`, leaving `preventDefault()` and form value extraction entirely up to callers.",
+      "file": "target-app/src/screens/survey.jsx:18",
+      "severity": "could",
+      "recommendation": "Add `step=\"1\"` (or use discrete 1-5 radio controls) and handle `e.preventDefault()` with structured response extraction inside `SurveyScreen` before invoking `onSubmit`."
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "findings": [
+    {
+      "title": "Every upgrade button requests the Business plan",
+      "detail": "startUpgrade ignores which tier was clicked and hard-codes plan: 'business' (billing.jsx:5). The Pro button (line 14, startUpgrade('pro')) therefore requests Business. The selected tier is only forwarded as sourceTier. The handler also has no pending or error state, so a double click can start two checkouts. Separately, the webhook reads metadata.tier (billing-worker.js:3) while this screen sends plan; the mapping lives outside this slice and needs checking.",
+      "file": "target-app/src/screens/billing.jsx:4-6, target-app/src/screens/billing.jsx:14",
+      "severity": "must",
+      "recommendation": "Send the clicked tier as the plan (validated against an allowlist). Disable the button while the request is pending and surface failures. Confirm that the checkout metadata key (plan vs tier) matches what the webhook reads."
+    },
+    {
+      "title": "Results appear after one response, contradicting the 3-respondent privacy promise",
+      "detail": "The survey tells employees that leadership sees a combined reading only once at least 3 teammates have completed the checkup (survey.jsx:9-12). ResultsScreen renders the aggregate as soon as completedCount is 1 (results.jsx:4). With one respondent the 'combined' reading is that person's own answers.",
+      "file": "target-app/src/screens/results.jsx:4, target-app/src/screens/survey.jsx:9-12",
+      "severity": "must",
+      "recommendation": "Use a shared constant (MIN_RESPONDENTS = 3). Enforce it in the API that produces the aggregate so the server never returns a reading for fewer respondents. The view check is only a backstop."
+    },
+    {
+      "title": "Invitations table shows each person's individual score to leadership",
+      "detail": "The table renders a per-participant 'Individual Score' for every completed respondent (invitations.jsx:19-21). This directly contradicts the survey promise that nobody at the company sees what an individual answered (survey.jsx:9-12).",
+      "file": "target-app/src/screens/invitations.jsx:19-21, target-app/src/screens/survey.jsx:9-12",
+      "severity": "must",
+      "recommendation": "Remove the individual score column, or limit it to the respondent's own view. Make the API stop returning individualScore to leadership roles, not just the screen."
+    },
+    {
+      "title": "Members from other tenants can be attached to a campaign (IDOR)",
+      "detail": "The campaign is tenant-scoped (team-actions.js:5), but each memberId is looked up with no tenant filter (line 12: SELECT id, email FROM members WHERE id = $1). Any member ID the caller can name is inserted into campaign_members (lines 14-16). The members table's tenant column is not visible in this slice, so confidence is below 1.",
+      "file": "target-app/src/actions/team-actions.js:12, target-app/src/actions/team-actions.js:14-16",
+      "severity": "must",
+      "recommendation": "Add AND tenant_id = currentUser.tenantId to the member lookup (or join on the campaign's tenant). Reject the request if any id is not found in that tenant. Add a negative test that attaches a member from another tenant."
+    },
+    {
+      "title": "Event is recorded before the upgrade runs, so a failed upgrade is never retried",
+      "detail": "The handler inserts the event id into stripe_webhook_events in autocommit (lines 12-15) and only then calls applyPlanUpgrade (line 23). If the upgrade throws, the catch returns 500 (lines 26-27) but the dedupe row stays. Stripe's retry hits ON CONFLICT, gets rowCount 0, and returns 200 duplicate:true (lines 17-18). The upgrade is never applied and Stripe stops retrying. Concurrent deliveries show the same failure: the second one is acknowledged as a duplicate while the first may still fail.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12-19, webhook-billing-slice/src/routes/stripe-webhook.js:21-28",
+      "severity": "must",
+      "recommendation": "Run the dedupe insert and applyPlanUpgrade in one transaction so a failure rolls back the dedupe row (or use a processing/processed status column reset on failure). Add a test: make applyPlanUpgrade throw, redeliver the same event id, and assert the upgrade applies on retry. Fix the seat-increment race (f-0006) in the same change."
+    },
+    {
+      "title": "Upgrade seat math reads then writes without a lock or atomic increment",
+      "detail": "nextSeats is computed in JS from a row read without a lock (billing-worker.js:14-15), then written back (lines 17-20). Two concurrent upgrades for one organization can both base on the same seat_limit, and one increment is lost. Adding a delta on every upgrade is also not an absolute value, so the result depends on event ordering.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:14-20",
+      "severity": "should",
+      "recommendation": "Use UPDATE organizations SET seat_limit = seat_limit + $2 WHERE id = $3, or SELECT ... FOR UPDATE inside the transaction from the dedupe fix. Consider storing the absolute seat count from the plan instead of a delta."
+    },
+    {
+      "title": "Permanent failures are retried for days and internal error text is returned to the caller",
+      "detail": "Every thrown error becomes a 500 with err.message in the body (lines 26-27). A permanent failure such as 'Organization not found' (billing-worker.js:10-11) will be retried by Stripe for about three days. Database or internal messages are echoed back in the response.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:26-27, webhook-billing-slice/src/workers/billing-worker.js:10-11",
+      "severity": "should",
+      "recommendation": "Separate permanent from transient errors. Log the event id and error server-side. Return 200 (or a non-retried 4xx) with a generic body for permanent failures, and keep 500 for transient ones. Do not return err.message."
+    },
+    {
+      "title": "Checkout is fulfilled without checking payment_status",
+      "detail": "checkout.session.completed is handled without checking payment_status (stripe-webhook.js:22-23). For delayed payment methods the session completes before funds clear, so the plan is granted unpaid.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22-23",
+      "severity": "should",
+      "recommendation": "Apply the upgrade only when payment_status is 'paid'. Handle checkout.session.async_payment_succeeded for delayed methods if they are enabled. Confirm the behaviour against the Stripe API version in use."
+    },
+    {
+      "title": "Signed but malformed JSON is parsed outside the try block",
+      "detail": "JSON.parse(rawBody) at line 11 is outside the try/catch, so a malformed body throws an unhandled error instead of a structured response. Stripe signs only its own JSON, so the risk is low.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:11",
+      "severity": "could",
+      "recommendation": "Wrap the parse in try/catch and return 400 with a generic body and a server-side log line."
+    },
+    {
+      "title": "Repeated v1 signatures are collapsed, so valid deliveries fail during secret rotation",
+      "detail": "Object.fromEntries keeps only the last v1= pair (webhook-crypto.js:5-6). Stripe sends several v1 signatures during secret rotation. If the last one does not match the current secret, a legitimate delivery is rejected with 401 and Stripe retries it.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5-6, webhook-billing-slice/src/lib/webhook-crypto.js:11-14",
+      "severity": "should",
+      "recommendation": "Collect every v1 entry into an array and accept the payload if any entry matches using timingSafeEqual. Add a test with two v1 values where the first is valid."
+    },
+    {
+      "title": "No timestamp tolerance, so a captured signed payload can be replayed indefinitely",
+      "detail": "The timestamp t is signed but never compared with the clock (webhook-crypto.js:3-14). Replay protection rests only on the event-id dedupe, which is also the part that fails in the transaction finding above. Once dedupe rows are pruned, old events would be accepted again.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:3-14, webhook-billing-slice/src/routes/stripe-webhook.js:7",
+      "severity": "should",
+      "recommendation": "Reject when |now - t| exceeds 300 seconds (Stripe's default tolerance). Pass now in as a parameter so the check can be tested."
+    },
+    {
+      "title": "Signature hex is decoded without format validation",
+      "detail": "Buffer.from(x, 'hex') silently stops at the first non-hex character, so a malformed v1 value decodes to a short buffer. The length check catches most cases. Not exploitable here, because the HMAC must still match, but the input is not validated. Splitting on '=' also drops anything after a second '='.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5, webhook-billing-slice/src/lib/webhook-crypto.js:11-13",
+      "severity": "could",
+      "recommendation": "Require /^[0-9a-f]{64}$/i before decoding. Split each pair on the first '=' only."
+    },
+    {
+      "title": "Tier is taken from metadata without an allowlist",
+      "detail": "targetTier comes straight from metadata.tier (billing-worker.js:3) and is written to plan_tier (line 19). Any string is accepted.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:3, webhook-billing-slice/src/workers/billing-worker.js:17-20",
+      "severity": "should",
+      "recommendation": "Allow only known tiers (for example pro and business). Throw a permanent error for anything else so it is logged rather than stored."
+    },
+    {
+      "title": "Seat count parsing yields NaN and silently defaults to 5",
+      "detail": "Number(metadata?.seats || 5) (billing-worker.js:4) returns NaN for non-numeric input, accepts negative and fractional values, and grants 5 seats when the field is missing. NaN is then written into seat_limit (lines 15 and 19).",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:4, webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "should",
+      "recommendation": "Parse strictly with Number.isInteger and a sane range (for example 1 to the plan maximum). Treat missing seats as a configuration error instead of a silent default."
+    },
+    {
+      "title": "Organization is matched on billing email, which can be ambiguous or null",
+      "detail": "The lookup is case-sensitive and customer_email may be null (billing-worker.js:6-9). If several organizations share the address, rows[0] is used silently (line 14), so the upgrade can land on the wrong tenant.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:6-14",
+      "severity": "should",
+      "recommendation": "Match on the Stripe customer id stored on the organization (or the client_reference_id set at session creation). Require rowCount === 1. If email must be used, normalise its case first."
+    },
+    {
+      "title": "API failure leaves the dashboard on the loading skeleton forever",
+      "detail": "On rejection, catch sets error but leaves isLoading true (dashboard.jsx:15-17). Line 20 returns the skeleton before the error branch at line 24 is reached, so the error banner never renders and users see 'Loading workspace...' indefinitely.",
+      "file": "target-app/src/screens/dashboard.jsx:15-17, target-app/src/screens/dashboard.jsx:20-26",
+      "severity": "should",
+      "recommendation": "Call setIsLoading(false) in the catch, or check error before isLoading. Add a test that rejects the fetch and asserts the error banner."
+    },
+    {
+      "title": "Wizard inputs are discarded and the configure step is never rendered",
+      "detail": "The two inputs (dashboard.jsx:32-33) are uncontrolled and never read. 'Next' sets currentStep to 'configure' (line 34), which has no render branch, so the user lands on the overview with nothing saved.",
+      "file": "target-app/src/screens/dashboard.jsx:28-37",
+      "severity": "could",
+      "recommendation": "Either wire the two inputs to state and submit them, or hide the wizard until the configure step exists. Until then, handle the configure step explicitly instead of falling through."
+    },
+    {
+      "title": "Dashboard fetch has no cancellation for stale or unmounted responses",
+      "detail": "The effect has no cleanup, so a response that arrives after unmount or after api changes still calls setState (dashboard.jsx:9-18).",
+      "file": "target-app/src/screens/dashboard.jsx:9-18",
+      "severity": "could",
+      "recommendation": "Use a let active flag or AbortController in the effect, returned as cleanup, and skip state updates when inactive."
+    },
+    {
+      "title": "invoices prop has no default and amounts are unformatted",
+      "detail": "invoices.length throws when the prop is omitted (billing.jsx:25). inv.amount is rendered as a raw number with no currency formatting (line 28).",
+      "file": "target-app/src/screens/billing.jsx:3, target-app/src/screens/billing.jsx:25-28",
+      "severity": "could",
+      "recommendation": "Default invoices to []. Format amounts with Intl.NumberFormat using the invoice currency."
+    },
+    {
+      "title": "Magic survey links are shown in the leadership table",
+      "detail": "Each row renders /survey/{surveyHash} (invitations.jsx:22). Anyone who can open this page gets every participant's link, and the link works as an entry point to answer the survey. Whether that is a credential depends on how surveyHash is validated, which is outside this slice.",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "should",
+      "recommendation": "Confirm who can open this page and what the survey route accepts. If leadership does not need the links, drop the column. Otherwise restrict the page and rotate hashes on resend."
+    },
+    {
+      "title": "Rating range is enforced only by the browser",
+      "detail": "min, max, and required (survey.jsx:18) are the only range checks in this slice. onSubmit is supplied by the caller, so nothing here re-validates values. Non-browser clients can submit 0, 6, 2.5, or missing values.",
+      "file": "target-app/src/screens/survey.jsx:14-18",
+      "severity": "could",
+      "recommendation": "Validate integer 1-5 for every question in the submit handler and in the API. Add tests for 0, 6, 2.5 and missing answers."
+    },
+    {
+      "title": "Aggregate is read without a guard once a response exists",
+      "detail": "When completedCount is at least 1, aggregate.overall is read directly (results.jsx:15). If aggregate is null or undefined (still loading, or omitted by the API) the screen throws. The PDF link interpolates campaign.id without encoding (line 16).",
+      "file": "target-app/src/screens/results.jsx:4, target-app/src/screens/results.jsx:15-16",
+      "severity": "should",
+      "recommendation": "Guard aggregate?.overall and render a loading or unavailable state. Wrap campaign.id in encodeURIComponent."
+    },
+    {
+      "title": "Route points at a screen file that does not exist",
+      "detail": "/settings/legacy-export maps to src/screens/legacy-export.jsx (router.js:7). That file is not in target-app/src/screens, so navigating to the route fails at import time.",
+      "file": "target-app/src/router.js:7",
+      "severity": "should",
+      "recommendation": "Add the screen or remove or redirect the route. Add a test that every router component path resolves to a file."
+    },
+    {
+      "title": "LegacyV1Modal is unreferenced, has poor contrast, and lacks dialog semantics",
+      "detail": "Nothing in this folder imports LegacyV1Modal. Its inline style sets #ccc text on #fff (about 1.6:1 contrast). It has no role=dialog, no Escape handling, and no focus management (legacy-v1-modal.jsx:3-10).",
+      "file": "target-app/src/screens/legacy-v1-modal.jsx:3-10",
+      "severity": "could",
+      "recommendation": "Delete the component if it is dead. If it is still needed, use theme tokens with at least 4.5:1 contrast and add role=dialog, aria-modal, Escape handling, and focus return."
+    },
+    {
+      "title": "sql helper is correct for values but has no tests or guard on identifiers",
+      "detail": "safe-query.js correctly sends interpolated values as $n parameters. Nothing prevents a caller from putting identifiers or fragments in value positions, and there are no tests. This is a maintainability gap, not a current bug.",
+      "file": "target-app/src/lib/safe-query.js:1-10",
+      "severity": "could",
+      "recommendation": "Add unit tests for values, empty templates, and array parameters. Document that table and column names must never come from input."
+    },
+    {
+      "title": "Member attach is N+1, non-transactional, and does not validate memberIds",
+      "detail": "Each id causes a separate SELECT and INSERT with no transaction (team-actions.js:11-18), so a mid-loop failure leaves a partial attach. Repeated calls insert duplicates unless a unique constraint exists (not visible here). memberIds is not checked for type, so undefined throws a TypeError at the loop. The email column (line 12) is fetched and never used. The function returns { ok: true } even when no member matched.",
+      "file": "target-app/src/actions/team-actions.js:11-19",
+      "severity": "should",
+      "recommendation": "Validate that memberIds is a bounded array of unique ids. Run one transaction with INSERT ... SELECT ... WHERE id = ANY($1) AND tenant_id = $2 ON CONFLICT DO NOTHING. Return attached and requested counts and reject unknown ids."
+    },
+    {
+      "title": "Missing webhook secret rejects every delivery silently",
+      "detail": "verifyStripeSignature returns false when the secret is empty (webhook-crypto.js:4), and the handler reads process.env.STRIPE_WEBHOOK_SECRET at request time (stripe-webhook.js:7). A missing or misnamed variable produces 401 for every Stripe event with no startup error and no log line, so upgrades silently stop applying.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:7, webhook-billing-slice/src/lib/webhook-crypto.js:4",
+      "severity": "could",
+      "recommendation": "Validate the secret at module load or app start and throw if it is missing. Log a single error line on each rejection reason (missing header, missing secret, bad signature), without logging the secret or signature."
+    }
+  ]
+}

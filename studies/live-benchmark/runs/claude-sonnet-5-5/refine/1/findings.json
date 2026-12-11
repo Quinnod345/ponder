@@ -1,0 +1,158 @@
+{
+  "findings": [
+    {
+      "title": "A failed webhook is marked processed, so the paid upgrade is lost",
+      "detail": "The event id is committed before applyPlanUpgrade runs. If the upgrade throws, the handler returns 500, Stripe retries, the retry hits ON CONFLICT and gets 200 duplicate. A process crash between the two steps does the same. Reproduced with a mock database: first delivery 500, retry 200 duplicate, seats unchanged.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12",
+      "severity": "must",
+      "recommendation": "Run the event insert and the plan update in one database transaction on one connection, so a failure rolls both back. Add a failing-then-retried delivery test. Then reconcile Stripe's paid checkouts against organizations to repair upgrades already lost. Resending an affected event will not repair it while its stripe_webhook_events row exists (it returns duplicate), so apply the upgrade directly or remove that row before resending. Check each organization's current seats before re-applying, because seats are additive and a blind replay can count a purchase twice."
+    },
+    {
+      "title": "\"Upgrade to Pro\" starts a Business checkout",
+      "detail": "startUpgrade always sends plan: 'business' and puts the clicked tier in sourceTier. A user who picks the highlighted $29 Pro card is sent to buy the $99 Business plan, unless the unseen checkout code uses sourceTier instead.",
+      "file": "target-app/src/screens/billing.jsx:5",
+      "severity": "must",
+      "recommendation": "Send plan: selectedTier and test both buttons. Check the checkout-creation code (not in this folder) writes that tier to metadata.tier, which the webhook reads. Check past Business purchases for customers who meant to buy Pro."
+    },
+    {
+      "title": "Organization is matched on customer_email, which Stripe may leave null",
+      "detail": "A Checkout Session's customer_email is set only if it was supplied when the session was created; for an existing Stripe customer it is null and the typed address is in customer_details.email. The lookup then fails after payment. If several organizations share a billing_email, rows[0] picks one arbitrarily. The session-creation code is not in this folder, so how often this happens is unverified.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:6",
+      "severity": "must",
+      "recommendation": "Set client_reference_id (or metadata.org_id) to the organization id when creating the session and look up by that id. Store the Stripe customer id on the organization for later events. Deploy the session-creation change first and keep a fallback (customer_email, then customer_details.email, only when exactly one organization matches) for sessions created before it."
+    },
+    {
+      "title": "Plan is upgraded without checking that payment succeeded",
+      "detail": "checkout.session.completed also fires for delayed payment methods while payment_status is 'unpaid'. The handler never reads it. Reproduced: an unpaid session added seats. Exposure depends on whether delayed methods are enabled in Stripe; if only immediate methods such as cards are possible, treat this as 'should'.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22",
+      "severity": "must",
+      "recommendation": "Fulfil only when payment_status is 'paid' or 'no_payment_required'. Also handle checkout.session.async_payment_succeeded and async_payment_failed."
+    },
+    {
+      "title": "Cross-tenant IDOR when attaching members to a campaign",
+      "detail": "The campaign is scoped to the caller's tenant but each member is looked up by id alone. A caller who supplies another tenant's member ids can attach those people to their own campaign, which may then expose their names or email them.",
+      "file": "target-app/src/actions/team-actions.js:12",
+      "severity": "must",
+      "recommendation": "Add AND tenant_id = ${currentUser.tenantId} to the member query (confirm the column name), reject the request if any id does not resolve, and add a cross-tenant test. Audit campaign_members for rows whose member and campaign tenants differ. No role check is visible either; confirm the caller of this action restricts who may edit campaigns."
+    },
+    {
+      "title": "Invitations table shows each named person's score",
+      "detail": "The survey page promises that nobody at the company sees what a person answered and that leadership sees only a combined reading. This table shows name next to individualScore.",
+      "file": "target-app/src/screens/invitations.jsx:21",
+      "severity": "must",
+      "recommendation": "Remove the column and stop the API from returning individualScore to this view; hiding it in the UI alone leaves it in the response."
+    },
+    {
+      "title": "Invitations table exposes every participant's personal survey link",
+      "detail": "Anyone viewing the table can open /survey/{hash} as that person: answer in their name, or see their answers if the survey page prefills them (not visible here).",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "must",
+      "recommendation": "Do not send surveyHash to the admin client. Offer a server-side resend-invitation action instead (ship it first if admins copy links from this table to invite people). Rotate exposed hashes for pending participants and send them the new link; revoke links for completed ones."
+    },
+    {
+      "title": "Results unlock after one response, breaking the 3-person privacy promise",
+      "detail": "The gate is completedCount < 1 and the empty-state text says one person is enough, while survey.jsx:9-11 promises at least 3. With one response the combined reading is that person's score, and the PDF link is offered too. The check also fails open: if completedCount is undefined (missing or renamed field), undefined < 1 is false and results render.",
+      "file": "target-app/src/screens/results.jsx:4",
+      "severity": "must",
+      "recommendation": "Show results only when completedCount >= 3, written so that a missing value stays locked (!(campaign?.completedCount >= 3)), and fix the copy. Enforce the same minimum on the server for the results API and /api/campaigns/:id/pdf-export (neither is in this folder)."
+    },
+    {
+      "title": "Dashboard stays on the loading skeleton forever when the fetch fails",
+      "detail": "catch sets error but never clears isLoading, and the isLoading check returns first, so the error banner is unreachable.",
+      "file": "target-app/src/screens/dashboard.jsx:15",
+      "severity": "must",
+      "recommendation": "Call setIsLoading(false) in a finally block and test the rejected-fetch path."
+    },
+    {
+      "title": "Plan update can lose seats or apply an older tier",
+      "detail": "seat_limit is read, added to in JavaScript, then written back. Two different events for one organization processed concurrently can lose one increment. A transaction at the default isolation level does not fix this by itself. Separately, the tier is overwritten with whatever event is processed last. Once failed events retry properly (first finding), a delayed older Pro checkout can overwrite a newer Business one.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "should",
+      "recommendation": "Use a single UPDATE ... SET seat_limit = seat_limit + $n, inside the same transaction as the event insert. Confirm with the product owner that purchases should add seats rather than set the plan's seat total. Store the time of the applied checkout and do not let an older one change the tier (its seats may still need adding)."
+    },
+    {
+      "title": "Tier and seats from metadata are unvalidated and silently defaulted",
+      "detail": "Missing metadata grants 'pro' and 5 seats, so a Business buyer could be recorded as Pro. A non-numeric seats value produces NaN, which was written in a mock run (a real integer column would reject it); negative values reduce seats. billing.jsx passes no seat count to checkout, so unless the unseen server code sets metadata.seats, every purchase of either plan adds 5.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:3",
+      "severity": "should",
+      "recommendation": "Require tier to be in an allow-list and seats to be a positive integer, preferably derived from the purchased Stripe price. Fail and alert on bad input; do not default. Before enforcing this, confirm checkout creation sends the values; otherwise every purchase will start failing."
+    },
+    {
+      "title": "Signature check accepts arbitrarily old timestamps",
+      "detail": "t is signed but never compared with the current time, so a captured request stays valid indefinitely. Event-id dedup limits replay while those rows are kept. Confirmed with a 1970 timestamp.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:6",
+      "severity": "should",
+      "recommendation": "Reject signatures outside a tolerance such as 300 seconds, or use stripe.webhooks.constructEvent, which does this."
+    },
+    {
+      "title": "Only the last v1 signature is checked, which breaks secret rotation",
+      "detail": "Object.fromEntries keeps one value per key. During a secret roll Stripe sends several v1 signatures, and a valid one that is not last is rejected. Confirmed.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5",
+      "severity": "should",
+      "recommendation": "Collect all v1 values and accept if any matches, or use Stripe's library."
+    },
+    {
+      "title": "Attaching members is not atomic or retry-safe",
+      "detail": "Inserts run one by one with no transaction, so a mid-loop error leaves a partial list; a retry may duplicate rows (depends on constraints not shown). Unknown ids are skipped yet the result is ok: true. If db.one throws on no rows, as in pg-promise, a bad id aborts midway and the not-found check at line 7 never runs.",
+      "file": "target-app/src/actions/team-actions.js:11",
+      "severity": "should",
+      "recommendation": "Wrap in a transaction, use ON CONFLICT DO NOTHING with a unique (campaign_id, member_id) constraint, use a zero-or-one query method, and report rejected ids."
+    },
+    {
+      "title": "Router points to a screen that does not exist",
+      "detail": "/settings/legacy-export references src/screens/legacy-export.jsx, which is not in this folder. Navigating there, or building if the paths are imported, would fail.",
+      "file": "target-app/src/router.js:7",
+      "severity": "should",
+      "recommendation": "Remove the route, or restore the file if the feature is still wanted."
+    },
+    {
+      "title": "Setup wizard shows on every visit, discards input, and exposes an internal field",
+      "detail": "currentStep always starts at 'welcome' regardless of existing setup. The inputs are never read or saved, the 'configure' step is just the overview, and users are asked for an 'Internal schema version'.",
+      "file": "target-app/src/screens/dashboard.jsx:28",
+      "severity": "should",
+      "recommendation": "Show the wizard only when setup is incomplete, persist the values before advancing, and remove the schema-version field."
+    },
+    {
+      "title": "Combined reading can still reveal one person's score by differencing",
+      "detail": "If the aggregate updates after each response, comparing readings before and after one completion, with the Completed status on the invitations page, can reveal that person's score even with a minimum of 3.",
+      "file": "target-app/src/screens/results.jsx:15",
+      "severity": "could",
+      "recommendation": "Consider releasing results only when the campaign closes, or refreshing in batches."
+    },
+    {
+      "title": "Survey form leaves submission handling entirely to the parent",
+      "detail": "There is no preventDefault, pending state or error display here. If the parent's onSubmit does not call preventDefault, the browser submits by GET and answers land in the URL and logs. Double submission is possible. Number inputs also have no label of their own.",
+      "file": "target-app/src/screens/survey.jsx:14",
+      "severity": "could",
+      "recommendation": "Call preventDefault in the component, disable the button while submitting, show errors, and label each input with its question. Make the server reject a second submission."
+    },
+    {
+      "title": "500 response returns internal error text",
+      "detail": "err.message, including any database error, is sent in the response, and nothing is logged on the server.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:27",
+      "severity": "could",
+      "recommendation": "Log the error with the event id and return a generic message."
+    },
+    {
+      "title": "No handling for cancellation or failed renewal",
+      "detail": "Only checkout.session.completed is acted on, so nothing here downgrades a lapsed subscription. It may be handled elsewhere.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22",
+      "severity": "could",
+      "recommendation": "If not handled elsewhere, process customer.subscription.updated/deleted and invoice.payment_failed."
+    },
+    {
+      "title": "Billing and results screens lack data guards; checkout has no pending state",
+      "detail": "invoices.length throws if invoices is undefined; amounts render raw with no currency or date. results.jsx:15 likewise throws if aggregate is not loaded. The upgrade buttons stay enabled while checkout is starting and show no error, so repeated clicks may open more than one session.",
+      "file": "target-app/src/screens/billing.jsx:25",
+      "severity": "could",
+      "recommendation": "Add loading guards and format amounts as currency (Stripe amounts are in minor units). Disable the buttons while checkout is pending and show failures."
+    },
+    {
+      "title": "Unused legacy modal with unreadable contrast",
+      "detail": "Nothing in this folder imports LegacyV1Modal, and its #ccc text on white is about 1.6:1 contrast.",
+      "file": "target-app/src/screens/legacy-v1-modal.jsx:6",
+      "severity": "could",
+      "recommendation": "Delete it after checking for outside imports; otherwise fix contrast and dialog semantics."
+    }
+  ]
+}

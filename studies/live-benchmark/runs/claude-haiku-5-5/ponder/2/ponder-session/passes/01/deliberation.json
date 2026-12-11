@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "pass": 1,
+  "skipped": false,
+  "question": "Does the 27-finding pass-1 set survive a second reading of the 12 files, and is each severity justified by a reachable path?",
+  "notes": null,
+  "perspectives": {
+    "skeptic": {
+      "argument": "Re-checked the weakest claims against the text. (1) The survey-copy finding (survey.jsx:8-12, confidence 0.4) describes a dependency, not a defect in this file; it is not a bug and should be retracted. (2) The hex-decoding finding (webhook-crypto.js:11-13) is not exploitable because the HMAC must still match; it stays a could. (3) The magic-link finding (invitations.jsx:22) rests on how surveyHash is validated, which is outside this slice; it stays at confidence 0.5. (4) The payment_status and billing-email ambiguity findings depend on Stripe configuration and a possible unique constraint; both are kept at 0.6-0.75 and must be verified before a fix. (5) The must findings (billing.jsx:5, results.jsx:4, invitations.jsx:19-21, team-actions.js:12, stripe-webhook.js:12-23) each trace to a concrete line in this folder and hold.",
+      "confidence": 0.85
+    },
+    "builder": {
+      "argument": "Fix order by dependency. First, make the webhook handler transactional (stripe-webhook.js:12-23) because the dedupe rollback, the retry semantics (stripe-webhook.js:26-27), and the seat-increment race (billing-worker.js:14-20) all touch the same path; fixing them separately would redo work. Second, the signature fixes (webhook-crypto.js:5-6 multi-v1 and the timestamp tolerance) are independent and small. Third, the billing screen hard-coded plan (billing.jsx:5) is a one-line change plus a test, but must ship with the metadata-key check so the frontend and webhook agree. Fourth, the tenant leak in team-actions.js:12 needs a single tenant-scoped query and a cross-tenant negative test. Fifth, results and invitations share one minimum-respondent constant and one server-side gate. Grouping: webhook bundle (F7, seats, retry, payment_status, tier allowlist, email match), billing screen bundle, tenant bundle, privacy bundle, and UI error-state bundle (dashboard, results guard, modal).",
+      "confidence": 0.8
+    },
+    "dreamer": {
+      "argument": "Across units there are three contract gaps. (a) The billing contract: the screen sends plan (billing.jsx:5) and the webhook reads metadata.tier (billing-worker.js:3); the seam between them is unowned. (b) The privacy contract: the 3-respondent promise (survey.jsx:9-12) is violated in two places, results.jsx:4 and invitations.jsx:19-21, which suggests no single server-side gate exists. (c) The trust contract: client-supplied values reach the server without re-validation (memberIds in team-actions.js:11, rating range in survey.jsx:18, tier and seats in billing-worker.js:3-4). A systematic fix is a shared validator layer and one policy module for the minimum respondent count. Also worth a test that every router.js component path resolves (router.js:7 proves this is missing today).",
+      "confidence": 0.75
+    },
+    "empath": {
+      "argument": "User impact ranks the list. A Pro-button click buying Business (billing.jsx:5) and a one-response 'combined reading' (results.jsx:4) are the two things a real customer would notice and report, and the second one breaks a promise employees were given. The individual-score column (invitations.jsx:19-21) is the same kind of breach for leadership. Stripe-side failures are invisible to users but cost money: a lost upgrade (stripe-webhook.js:23) leaves a paying customer without a plan, and the dashboard spinner (dashboard.jsx:20) makes every API failure look like a hang. These should outrank the polish items (legacy modal contrast, the sql helper tests, the wizard cosmetics). Recommend the privacy and billing must-items land before anything cosmetic, and the wizard should not be shown to users at all until its configure step exists.",
+      "confidence": 0.8
+    }
+  },
+  "at": "2026-12-10T20:33:15.211Z"
+}

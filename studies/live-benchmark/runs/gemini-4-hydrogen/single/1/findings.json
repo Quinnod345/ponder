@@ -1,0 +1,137 @@
+{
+  "findings": [
+    {
+      "title": "Cross-tenant IDOR when attaching members to a campaign",
+      "detail": "attachMembersToCampaign scopes the campaign lookup to currentUser.tenantId (line 5), but queries members by id alone (line 12) without filtering by tenant_id. An authenticated user can supply memberIds from another tenant and attach external tenant members to their campaign.",
+      "file": "target-app/src/actions/team-actions.js:12",
+      "severity": "must",
+      "recommendation": "Add `AND tenant_id = ${campaign.tenant_id}` (or `currentUser.tenantId`) to the members lookup query, verify `currentUser?.tenantId` is present and authorized, and reject or log attempts referencing out-of-tenant member IDs."
+    },
+    {
+      "title": "Non-transactional loop and missing conflict handling in attachMembersToCampaign",
+      "detail": "Members are inserted one-by-one in a loop without a database transaction or `ON CONFLICT DO NOTHING` (lines 11-18). Duplicate memberIds or a transient error mid-loop can fail on unique constraints or leave partially attached state.",
+      "file": "target-app/src/actions/team-actions.js:11",
+      "severity": "should",
+      "recommendation": "Validate that memberIds is an array of valid IDs, deduplicate it, and insert within a transaction using a batch insert or `ON CONFLICT (campaign_id, member_id) DO NOTHING`."
+    },
+    {
+      "title": "Invitations screen leaks individual participant scores",
+      "detail": "The invitations table renders an 'Individual Score' column displaying `${p.individualScore}%` alongside each participant's name once completed. This directly violates the privacy promise in target-app/src/screens/survey.jsx:9-10 that nobody at the company sees individual answers.",
+      "file": "target-app/src/screens/invitations.jsx:21",
+      "severity": "must",
+      "recommendation": "Remove the 'Individual Score' column header (line 12) and cell (line 21) from InvitationsScreen, and ensure the backing API does not return individualScore to this endpoint."
+    },
+    {
+      "title": "Invitations screen exposes secret survey magic links for all participants",
+      "detail": "Every participant's personal `/survey/${p.surveyHash}` magic link is rendered in the shared invitations table. Anyone with access to the invitations screen can open another teammate's link and submit or overwrite their checkup responses.",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "must",
+      "recommendation": "Remove raw surveyHash magic links from the shared table; instead provide a server-backed 'Resend invite' action that emails the link directly to the participant (or only expose masked/redacted status)."
+    },
+    {
+      "title": "Results unlock at 1 response instead of the promised minimum of 3 teammates",
+      "detail": "ResultsScreen checks `campaign.completedCount < 1` and states 'Results unlock as soon as one person completes a checkup.' This contradicts target-app/src/screens/survey.jsx:10-11 ('Leadership only sees one combined reading once at least 3 teammates have completed the checkup') and reveals a single respondent's score when completedCount is 1.",
+      "file": "target-app/src/screens/results.jsx:4",
+      "severity": "must",
+      "recommendation": "Enforce `campaign.completedCount < 3` (sharing a single constant across UI and backend) and update the empty-state copy to state that at least 3 completed checkups are required; also enforce the same threshold on `/api/campaigns/${campaign.id}/pdf-export`."
+    },
+    {
+      "title": "Billing upgrade button for Pro hardcodes checkout to Business plan",
+      "detail": "startUpgrade(selectedTier) ignores selectedTier for the `plan` field and always passes `plan: 'business'` to onCheckout. Clicking 'Upgrade to Pro' ($29 / month) initiates a checkout for the $99 / month Business plan.",
+      "file": "target-app/src/screens/billing.jsx:5",
+      "severity": "must",
+      "recommendation": "Pass `plan: selectedTier` instead of hardcoded `'business'` in startUpgrade (and validate selectedTier against known plan IDs)."
+    },
+    {
+      "title": "Dashboard API failure traps UI in an infinite loading skeleton",
+      "detail": "In useEffect, the `.then()` handler sets `setIsLoading(false)`, but the `.catch()` handler only calls `setError(...)` and omits `setIsLoading(false)`. Because `if (isLoading)` is evaluated before `if (error)`, any failed `api.fetchSummary()` call leaves the skeleton loader rendered forever and hides the error banner.",
+      "file": "target-app/src/screens/dashboard.jsx:15",
+      "severity": "must",
+      "recommendation": "Call `setIsLoading(false)` inside `.catch()` (or in `.finally()`), guard against unmounted component updates with an effect cleanup flag, and safely read `err?.message`."
+    },
+    {
+      "title": "Dashboard onboarding wizard discards inputs and routes to a missing step",
+      "detail": "The 'welcome' wizard step renders uncontrolled `<input>` elements (including an internal 'Internal schema version' field) without state bindings or persistence, and clicking Next calls `setCurrentStep('configure')`, which has no rendered view and falls straight through to Workspace Overview.",
+      "file": "target-app/src/screens/dashboard.jsx:28",
+      "severity": "should",
+      "recommendation": "Bind controlled state and submit/save logic to actual user-facing setup fields, remove internal fields like 'Internal schema version', implement the 'configure' step (or transition directly to the intended step), and skip onboarding when the workspace is already configured."
+    },
+    {
+      "title": "Router references non-existent legacy-export screen",
+      "detail": "The `/settings/legacy-export` route points to `'src/screens/legacy-export.jsx'`, which does not exist in `target-app/src/screens/`. Navigating to this route will fail module resolution.",
+      "file": "target-app/src/router.js:7",
+      "severity": "must",
+      "recommendation": "Either implement `target-app/src/screens/legacy-export.jsx` (or map the route to the intended existing component) or remove/redirect the dead route."
+    },
+    {
+      "title": "LegacyV1Modal fails color contrast and lacks dialog accessibility semantics",
+      "detail": "LegacyV1Modal styles text with `#ccc` on a `#fff` background (~1.61:1 contrast ratio, far below WCAG AA 4.5:1) and renders a plain `<div>` without `role=\"dialog\"`, `aria-modal=\"true\"`, or an accessible title reference.",
+      "file": "target-app/src/screens/legacy-v1-modal.jsx:6",
+      "severity": "should",
+      "recommendation": "Replace inline low-contrast colors with accessible contrast (e.g., `#111827` on `#ffffff`), add `role=\"dialog\"`, `aria-modal=\"true\"`, and `aria-labelledby`, and support Escape key dismissal."
+    },
+    {
+      "title": "Webhook idempotency record is committed before upgrade, permanently dropping failed retries",
+      "detail": "handleStripeWebhook inserts `event.id` into `stripe_webhook_events` (`ON CONFLICT DO NOTHING`) before calling `applyPlanUpgrade`. If `applyPlanUpgrade` throws, the handler returns 500 so Stripe retries, but the retry sees `rowCount === 0` and returns `200 { ok: true, duplicate: true }` without applying the upgrade.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12",
+      "severity": "must",
+      "recommendation": "Wrap the idempotency insert and `applyPlanUpgrade` in a single database transaction so failures roll back the event record, or insert with a processing status (`pending`/`processed`) and reset/delete on failure while locking the event row across concurrent deliveries."
+    },
+    {
+      "title": "Webhook handler lacks JSON parse error handling, payload validation, and error sanitization",
+      "detail": "`JSON.parse(rawBody)` (line 11) is outside the `try/catch` and `event.id`, `event.type`, and `event.data?.object` are not validated; additionally, the catch block (line 27) returns raw `err.message` in the 500 body without `Content-Type: application/json`.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:11",
+      "severity": "should",
+      "recommendation": "Parse JSON inside a try/catch returning 400 on invalid JSON or missing required Stripe event fields, set `Content-Type: application/json`, and log internal error details server-side while returning a generic 500 message."
+    },
+    {
+      "title": "Stripe signature parser breaks on key rotation and accepts malformed hex",
+      "detail": "`Object.fromEntries(header.split(',').map((kv) => kv.split('=')))` overwrites earlier `v1` signatures when multiple `v1=` values exist (standard during Stripe secret rotation), truncates values containing `=`, and `Buffer.from(parts.v1, 'hex')` silently ignores trailing non-hex characters instead of rejecting invalid hex.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5",
+      "severity": "must",
+      "recommendation": "Parse `t` and all `v1` entries explicitly (splitting only on the first `=` and trimming whitespace), validate each `v1` candidate is strict 64-character hex matching the SHA-256 HMAC length, and return true if any `v1` matches via `crypto.timingSafeEqual`."
+    },
+    {
+      "title": "Missing webhook timestamp tolerance allows indefinite replay attacks",
+      "detail": "verifyStripeSignature signs `${parts.t}.${payload}` but never validates that `parts.t` is a valid integer Unix timestamp within an acceptable tolerance window of the current time.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:6",
+      "severity": "must",
+      "recommendation": "Parse `parts.t` as an integer timestamp and reject requests where `Math.abs(nowSeconds - timestamp) > toleranceSeconds` (e.g., 300 seconds)."
+    },
+    {
+      "title": "Lost-update race condition when incrementing organization seat_limit",
+      "detail": "applyPlanUpgrade reads `seat_limit` in one query (lines 6-9), adds `seatDelta` in JavaScript (line 15), and overwrites `seat_limit` in a separate `UPDATE` (lines 17-20). Concurrent upgrade webhooks for the same organization will overwrite each other's seat increments.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "must",
+      "recommendation": "Perform an atomic update in SQL (`SET seat_limit = COALESCE(seat_limit, 0) + $2`) or lock the organization row with `SELECT ... FOR UPDATE` inside a database transaction."
+    },
+    {
+      "title": "Unvalidated seats and tier metadata can corrupt seat_limit with NaN or negative values",
+      "detail": "`Number(metadata?.seats || 5)` produces `NaN` for non-numeric strings, treats `'0'`/`0` inconsistently (numeric `0` falls back to `5`), and permits negative or fractional values to shrink or corrupt `seat_limit`. `metadata?.tier` is also accepted without validating against allowed plan tiers.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:4",
+      "severity": "must",
+      "recommendation": "Explicitly parse and validate `seats` as a positive integer within expected bounds (defaulting only when undefined/null) and validate `targetTier` against an explicit allowlist of supported plans."
+    },
+    {
+      "title": "Plan upgrade does not verify payment_status and relies solely on customer_email",
+      "detail": "applyPlanUpgrade runs on `checkout.session.completed` without checking `checkoutSession.payment_status === 'paid'` (which can be `'unpaid'` for async payment methods), and looks up the organization solely by `customer_email` (which can be null on Stripe Checkout Sessions when email is collected into `customer_details.email` or when matching by `metadata.org_id`/`client_reference_id`/`customer`).",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:6",
+      "severity": "must",
+      "recommendation": "Require `checkoutSession.payment_status === 'paid'` (or handle `checkout.session.async_payment_succeeded` separately), and resolve the organization primarily via `metadata.org_id` / `client_reference_id` / Stripe customer ID before falling back to normalized `customer_email ?? customer_details?.email`."
+    },
+    {
+      "title": "Missing null/undefined guards on screen props across React views",
+      "detail": "ResultsScreen accesses `aggregate.overall` without checking `aggregate` (line 15), BillingScreen accesses `invoices.length` without defaulting `invoices` (billing.jsx:25), InvitationsScreen calls `participants.map` without a default (invitations.jsx:17), and SurveyScreen calls `questions.map` without a default (survey.jsx:15).",
+      "file": "target-app/src/screens/results.jsx:15",
+      "severity": "could",
+      "recommendation": "Provide safe defaults or explicit empty/loading guards (`aggregate?.overall ?? '—'`, `invoices = []`, `participants = []`, `questions = []`)."
+    },
+    {
+      "title": "Survey form relies on caller for preventDefault and lacks integer step and input labels",
+      "detail": "`<form onSubmit={onSubmit}>` passes the raw submit event directly to `onSubmit`; if `onSubmit` omits `preventDefault()`, the browser submits a GET request with `q_<id>` answers in the URL query string. The number inputs (line 18) also omit `step=\"1\"` (allowing decimals) and explicit `<label>`/`aria-label` attributes.",
+      "file": "target-app/src/screens/survey.jsx:14",
+      "severity": "could",
+      "recommendation": "Wrap form submission to call `event.preventDefault()`, collect validated integer values (adding `step=\"1\"`), and associate an explicit `<label>` or `aria-label` with each rating input."
+    }
+  ]
+}

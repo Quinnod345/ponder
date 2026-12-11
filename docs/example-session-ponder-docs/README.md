@@ -7,11 +7,13 @@
 > shows instead is a `thrash` event, a retraction, and two findings that drove real changes to
 > this repository.
 
-A real, complete `ponder` run, kept so the loop can be read rather than described. Nothing
-here was hand-written after the fact: every file under `.ponder/ponder-docs/` was produced
-by the engine. The four passes' inputs are kept under `.ponder/tmp/`, so the whole session
-replays against the current engine — which is how the numbers below stay honest when the
-engine's signals change.
+A worked example, kept so the loop can be read rather than described. The pass inputs were
+authored to exercise the protocol and replayed through the engine in one go, so it shows how
+Ponder behaves, not how well a model reviews. Nothing under the session folder was
+hand-edited after the fact: every file under `.ponder/ponder-docs/` was produced by the
+engine. The four passes' inputs are kept under `.ponder/tmp/`, so the whole session replays
+against the current engine — which is how the numbers below stay honest when the engine's
+signals change.
 
 **Subject:** ponder's own documentation · **Lens:** `docs` · **Result:** converged after 4
 of a 6-pass budget · **Coverage:** 9 of 9 documents graded.
@@ -81,10 +83,10 @@ The session is closed, so the loop commands refuse it; `status`, `report` and
 `apply --dry-run` still read it.
 
 ```sh
-cd docs/example-session
-ponder status  --session ponder-docs
-ponder report  --session ponder-docs
-ponder apply   --session ponder-docs --dry-run
+# from the repository root
+ponder status  --session ponder-docs --dir docs/example-session-ponder-docs
+ponder report  --session ponder-docs --dir docs/example-session-ponder-docs   # rewrites report.md
+ponder apply   --session ponder-docs --dir docs/example-session-ponder-docs --dry-run
 ```
 
 It was run with `PONDER_OCA=off` so it is reproducible anywhere and leaves no rows in a
@@ -93,7 +95,8 @@ database. The OCA bridge was verified separately against a live Postgres.
 **Replaying it from scratch** — every input is in `.ponder/tmp/`, so the session can be
 rebuilt against whatever the engine does today. Delete `.ponder/ponder-docs/`, then walk the
 four passes with the recorded predictions, deliberations, delta batches and decision reasons
-(they are in `report.md` and in each pass's `predict.json` and `verdict.json`). The engine
+(they are in `report.md` and in each pass's `predict.json` and `verdict.json`), adding
+`--dir docs/example-session-ponder-docs` to every command. The engine
 assigns the same `f-NNNN` ids from the same inputs, so a replay that lands different numbers
 means the *signals* changed, not the pondering — which is the point of keeping the inputs
 next to the output.

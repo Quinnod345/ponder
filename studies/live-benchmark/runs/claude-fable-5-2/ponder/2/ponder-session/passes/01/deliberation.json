@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "pass": 1,
+  "skipped": false,
+  "question": "Does the pass-1 finding set survive being run rather than read, and is it ranked the way the people affected would rank it?",
+  "notes": null,
+  "perspectives": {
+    "skeptic": {
+      "argument": "Ran .ponder/tmp/probe/probe.mjs against the real webhook modules and the sql tag with a fake db. Held: route returns 500 then 200 duplicate with 0 upgrades applied (f-0028); 3-year-old timestamp verifies (f-0025); rotation header with matching v1 first -> false (f-0026); seats 'abc' -> NaN param, '-20' -> seat_limit -10 (f-0033); two concurrent +5 from 10 -> 15 (f-0034); sql tag emits $1,$2 with the DROP TABLE string in values, not text (f-0007 stays a note, no SQLi). Did not hold: f-0027 - v1 with trailing garbage verifies only when its first 64 hex chars are already the correct MAC, so nothing is forgeable; headers.get returns string|null so the non-string throw is unreachable; Stripe sends no spaces -> retract. f-0011 rests on 'if amounts are minor units' with nothing in the tree saying what inv.amount holds -> retract. f-0022 restates f-0019's shared-constant recommendation with the same two evidence lines -> duplicate, retract. f-0032 is overclaimed as must: customer_email null/mismatch depends on session-creation code we cannot see. NOT DONE.",
+      "confidence": 0.85
+    },
+    "builder": {
+      "argument": "Six fixes are one-liners a reviewer can verify by reading (f-0003, f-0008, f-0012, f-0015, f-0019, f-0001). The webhook fixes are not independent: f-0028 (transaction around dedup insert + upgrade), f-0034 (seat arithmetic in SQL) and f-0032 (lookup by org id) all touch the same two statements and should land as one change, with f-0028's recommendation spelling out the transaction shape because a pooled db.query cannot hold BEGIN/COMMIT. f-0029's 'only when paid' would break trials and 100%-off coupons (payment_status no_payment_required) and says nothing about setup-mode sessions, which also emit checkout.session.completed - recommendation needs both. f-0005 should say what happens under either db.one contract. f-0034 should carry the probe result that a string seat_limit concatenates ('10' + 3 -> '103'). f-0016 overstates: SurveyScreen renders blank inputs, so the link lets a viewer submit as a colleague, not read their answers. NOT DONE.",
+      "confidence": 0.8
+    },
+    "dreamer": {
+      "argument": "The through-line: this codebase makes three promises to people outside the engineering team and breaks each one in a different file from where it is made. Respondents are promised anonymity in survey.jsx and lose it in results.jsx (gate at 1) and invitations.jsx (named scores). Buyers are promised the plan on the card they clicked in billing.jsx and get Business. Payers are promised an upgrade and the webhook can acknowledge their event without applying it. None of these is visible from inside a single file, which is why per-file review would miss them. New ground: the results gate also fails open - undefined < 1 is false, so a campaign object without a numeric completedCount unlocks results, and that survives the 1 -> 3 fix. And the price cards say '/ month' but the route handles only checkout.session.completed, so a cancelled or unpaid subscription never loses its tier or seats. Even at a threshold of 3, the invitations screen shows who completed and when, so an admin watching the aggregate move from n=3 to n=4 can back out the fourth person's score; that is a design conversation, not a bug fix, and I am leaving it in this paragraph rather than the list. NOT DONE.",
+      "confidence": 0.75
+    },
+    "empath": {
+      "argument": "Ranked by who gets hurt: a respondent whose score is shown by name (f-0015, f-0019), a buyer charged $99 for a $29 click (f-0008), a customer who paid and was never upgraded (f-0028), another tenant's members pulled into a campaign (f-0003), a user staring at a spinner that never ends (f-0012). Those six are the must tier and every one is reproducible from the code alone. f-0032 does not belong with them: it fails only under conditions set in code outside this folder, so it is a should with its conditions stated. f-0009, f-0017 and f-0020 are all 'prop might be undefined' - these screens receive data from a parent that owns loading, unlike dashboard.jsx which fetches for itself, so they are defensive guards (lens score 3), not unguarded reachable crashes (score 2) -> could. Confidence on f-0026 and f-0034 should rise to match what the probe showed. NOT DONE.",
+      "confidence": 0.8
+    }
+  },
+  "at": "2026-12-10T20:28:37.916Z"
+}
