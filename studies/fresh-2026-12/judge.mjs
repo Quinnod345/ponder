@@ -25,8 +25,10 @@ const CHUNK = 25;
 const SEED = 4242;
 const JUDGES = {
   'claude-opus-5-5': { cli: 'claude', width: 4 },
-  'gpt-6.2-astra': { cli: 'codex', width: 3 }
+  'gpt-6.2-astra': { cli: 'codex', width: 3 },
+  'gpt-6.2-sol': { cli: 'codex', width: 3 }
 };
+const REGISTERED_JUDGES = ['claude-opus-5-5', 'gpt-6.2-astra'];
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const writeJson = (p, v) => {
@@ -310,7 +312,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (j) {
     if (process.env.BENCH_INCLUDED_ONLY !== 'verified') throw new Error('Verify included subscription usage before launching judges.');
     calls = fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').filter(Boolean).length : 0;
-    if (j === 'all') await Promise.all(Object.keys(JUDGES).map(run));
+    if (j === 'all') await Promise.all(REGISTERED_JUDGES.map(run));
     else await run(j);
   }
 }

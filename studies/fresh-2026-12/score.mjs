@@ -13,11 +13,12 @@ import { citedFile, citedLines } from './judge.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNS = process.env.BENCH_RUNS || path.join(HERE, 'runs');
 const JUDGING = process.env.BENCH_JUDGING || path.join(HERE, 'judging');
-const OUT = process.env.BENCH_RESULTS || path.join(HERE, 'results');
+const BACKUP_JUDGE = process.argv.includes('--backup-judge');
+const OUT = process.env.BENCH_RESULTS || path.join(HERE, 'results', ...(BACKUP_JUDGE ? ['backup-judge'] : []));
 const KEY = JSON.parse(fs.readFileSync(path.join(HERE, 'answer-key.json'), 'utf8'));
 const CANARIES = JSON.parse(fs.readFileSync(path.join(HERE, 'canaries.json'), 'utf8'));
 const PLAN = JSON.parse(fs.readFileSync(path.join(HERE, 'study.json'), 'utf8'));
-const JUDGES = ['claude-opus-5-5', 'gpt-6.2-astra'];
+const JUDGES = [BACKUP_JUDGE ? 'gpt-6.2-sol' : 'claude-opus-5-5', 'gpt-6.2-astra'];
 const B = 10000;
 const STAGE_KEY = { pilot: 'pilot/review', small: 'small/review', 'small-update': 'small/update', 'small-reopen': 'small/reopen', large: 'large/review' };
 const LAYERS = { pilot: ['pilot'], small: ['small'], 'small-update': ['small', 'small-update'], 'small-reopen': ['small', 'small-update', 'small-reopen'], large: ['large'] };
@@ -447,7 +448,7 @@ function writeTables(summary) {
   const outcome = (c) => Object.entries(c.outcomes).filter(([, n]) => n).map(([o, n]) => `${o} ${n}`).join(', ');
   const cells = Object.entries(summary.cells).sort(([a], [b]) => a.localeCompare(b));
   const lines = [
-    '# Fresh Ponder benchmark tables',
+    BACKUP_JUDGE ? '# Fresh Ponder benchmark tables with the backup judge' : '# Fresh Ponder benchmark tables',
     '',
     `${jobRows.filter(([, status]) => status === 'recorded').length} of ${expected.length} scheduled jobs have recorded terminal outcomes. ` +
       `${jobRows.filter(([, status]) => status === 'stopped').length} have documented stops. ` +
@@ -457,7 +458,7 @@ function writeTables(summary) {
     '',
     '## Preregistered thresholds',
     '',
-    '| Comparison | Combined result | Claude judge | OpenAI judge |',
+    `| Comparison | Combined result | ${JUDGES[0]} | ${JUDGES[1]} |`,
     '|---|---|---|---|'
   ];
   for (const [name, verdict] of Object.entries(summary.bar)) {
@@ -500,7 +501,7 @@ function main() {
 
   const sel = (rs, f) => rs.filter(f);
   const primary = Object.entries(PLAN.models).filter(([, m]) => m.tier === 'primary').map(([id]) => id);
-  const summary = { generated: 'score.mjs', judges: JUDGES, bar: {}, cells: {}, agreement: {}, outcomes: {} };
+  const summary = { generated: 'score.mjs', judges: JUDGES, backupJudgeAnalysis: BACKUP_JUDGE, bar: {}, cells: {}, agreement: {}, outcomes: {} };
 
   // Cells: every (block, model, case, arm, version, stage) with means and intervals.
   const metrics = [

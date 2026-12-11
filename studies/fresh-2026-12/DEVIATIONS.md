@@ -34,6 +34,11 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   that could have been in flight. It starts at 54 stages and 90 turns and keeps
   the original start time. The scheduler skips the 29 saved jobs and resumes the
   rest from fresh sessions. Subsequent launch records live in durable storage.
+- If the Claude judge cannot finish on the included allowance, an exploratory
+  analysis can substitute GPT-6.2-Sol at high effort. It receives the same blind
+  batches and counts against the same judge call cap. The primary report retains
+  both registered judges and their original threshold requirements. This
+  contingency was recorded before opening the blind batches.
 
 ## Before registration (pilot only, not deviations)
 
