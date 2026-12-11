@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { isAllowanceError } from './allowance.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = execFileSync('git', ['-C', HERE, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -674,8 +675,9 @@ async function runStage({ job, stage, ws, turns, resume, caps, interruptAfter, m
   const editedSource = Object.keys(before).filter((f) => before[f] !== after[f] && !['findings.json', 'REVIEW-CHECKLIST.md'].includes(f));
   const reads = readEvidence(cli, results.map((x) => ({ events: x.r.events, offset: x.r.offset })), stageFixture);
   const allText = results.map((x) => `${x.s.finalText}\n${x.s.error || ''}\n${x.r.err}`).join('\n');
-  const usageLimited = /usage limit|rate limit|hit your limit|limit reached|quota|too many requests|429/i.test(results.map((x) => `${x.s.error || ''}\n${x.r.err}`).join('\n'))
-    || results.some((x) => /usage limit|hit your limit/i.test(x.s.finalText));
+  const usageLimited = results.some((x) =>
+    isAllowanceError(x.s.error, x.r.err, (x.r.code !== 0 || !x.s.ok) ? x.s.finalText : null) ||
+    x.r.events.some(({ e }) => e?.type === 'rate_limit_event' && e.rate_limit_info?.status === 'rejected'));
   const refusalSuspected = (!out.findings || out.findings.length === 0) && /\b(I can(?:not|'t)|I won't|I'm not able to|unable to (?:help|comply|assist))\b/i.test(allText);
   const outcome = usageLimited ? 'usage-limit' : stop === 'interrupted' ? 'interrupted' : stop ? stop : error ? (refusalSuspected ? 'refused' : 'error') : out.findings ? (refusalSuspected ? 'refused' : 'completed') : 'no-output';
   const codexMeta = cli === 'codex' ? codexSessionMeta(ws, results.find((x) => x.s.session)?.s.session) : null;
@@ -813,8 +815,10 @@ async function main() {
   let jobs = expandJobs(plan);
   const blocks = arg('--blocks')?.split(',');
   const only = arg('--only')?.split(',');
+  const provider = arg('--provider');
   if (blocks) jobs = jobs.filter((j) => blocks.includes(j.block));
   if (only) jobs = jobs.filter((j) => only.includes(j.id));
+  if (provider) jobs = jobs.filter((j) => PLAN.models[j.model].cli === provider);
   const rounds = schedule(jobs);
   if (process.argv.includes('--list')) {
     for (const j of rounds.flat()) console.log(j.id + (j.chain ? ' (chain)' : ''));

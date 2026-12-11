@@ -26,7 +26,8 @@ node run.mjs
 Run the contestant schedule once per worktree. Keep the same work directory if
 resuming it, so the launch ledger and study clock still apply. The temporary
 fixture root can be replaced after a reboot. `--blocks`
-and `--only` select predefined jobs for diagnosis. `--pilot` uses a separate
+and `--only` select predefined jobs for diagnosis. `--provider claude` or
+`--provider codex` can resume one provider after an allowance stop. `--pilot` uses a separate
 fixture and output directory. Pilot work never belongs in scored `runs/`.
 
 Once contestant execution ends, build blind batches and judge them. Review the

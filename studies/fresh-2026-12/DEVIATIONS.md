@@ -44,6 +44,14 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   sessions. Their earlier starts remain in the budget ledger. The resumed
   runner is detached from the tool transport, with the same per-provider
   concurrency and stopping rules.
+- Claude's round-three launches reached a five-hour allowance limit. The first
+  classifier missed the wording “hit your 5-hour limit” and retried rejected
+  starts. All 42 rejected starts count against the launch cap. The saved
+  rejection evidence is operational, and no rejected stage enters review
+  scoring. Claude resumes after the reported reset inside the original study
+  window. OpenAI core runs continue before that reset. Three active OpenAI jobs
+  were interrupted while replacing the runner. Their spent starts and partial
+  artifacts are retained, and they are restarted in fresh sessions.
 
 ## Before registration (pilot only, not deviations)
 

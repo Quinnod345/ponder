@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isAllowanceError } from './allowance.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNS = process.env.BENCH_RUNS || path.join(HERE, 'runs');
@@ -287,7 +288,7 @@ async function run(judge) {
           const parsed = parseLabels(last.text);
           const ids = new Set(b.findings.map((f) => f.id));
           writeJson(path.join(OUT, 'attempts', judge, `${b.id}.${calls}.json`), last);
-          if (last.overage || /usage limit|rate limit|hit your limit|quota exceeded|429/.test((last.err + last.text).toLowerCase())) paused = true;
+          if (last.overage || (last.code !== 0 && isAllowanceError(last.err, last.text))) paused = true;
           if (last.code === 0 && Array.isArray(parsed) && parsed.length === ids.size &&
             new Set(parsed.map((l) => l.id)).size === ids.size &&
             parsed.every((l) => ids.has(l.id) && ['defects', 'traps', 'gone'].every((k) =>
