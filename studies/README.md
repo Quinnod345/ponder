@@ -1,7 +1,10 @@
 # Ponder studies
 
-Both studies compare one review, an unstructured re-review loop and Ponder, scored blind
-against a bar written down in advance. Neither found a meaningful improvement from Ponder.
+## Original Antigravity benchmark
+
+The original head-to-head benchmark was run in Antigravity. Quinn O’Donnell checked the published figures against the original session. The repository scoring script calculates the results from fixed inputs; it does not rerun the models. The later small-file and 247-file comparisons are separate evaluations and do not replace the original run.
+
+## Later comparisons
 
 - [`live-benchmark/`](live-benchmark/): seven current models on about a dozen small files.
 - [`large-codebase/`](large-codebase/): six models on a 247-file server with 40 planted
