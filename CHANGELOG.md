@@ -4,14 +4,14 @@ All notable changes to Ponder are documented here.
 
 ## [Unreleased]
 
-### Correction: earlier benchmark claims were not measurements
+### Correction: earlier benchmark claims are replaced by reproducible benchmarks
 
-Releases up to and including 1.2.0 presented results that no model run produced. They are removed.
+Releases up to and including 1.2.0 published benchmark results that can't be reproduced from this repository. Some came from real model runs whose records were never committed; others were produced by scripts with the outcomes written in. All of them are removed and replaced by the harness-based benchmarks below.
 
 - **Head-to-head and "K = 5 trials" studies:** findings and trial outcomes were written into the scripts. This includes the 29.0% vs. 100.0% precision comparison, the developer-minutes and prompt-count figures, the `/caveman` figures and the paper built on them.
 - **Field studies:** the published per-pass numbers did not match the session ledgers.
 - **Ecosystem audits:** most sessions were findings typed into scripts and replayed through the engine. The linked upstream fixes that maintainers merged are real.
-- **7-model benchmark:** real model runs, but its ledgers were never committed, so it could not be reproduced, and Ponder ran in the same chat as the single pass it was compared with.
+- **7-model benchmark:** real model runs, done by hand in Google Antigravity before the harness existed, but its ledgers were never committed, so it could not be reproduced, and Ponder ran in the same chat as the single pass it was compared with.
 
 They are replaced by two benchmarks, each with its bar written down before the runs: [small files](studies/live-benchmark/) and a [247-file codebase](studies/large-codebase/). Both found **no meaningful improvement** from Ponder over a single review or over an unstructured four-turn loop.
 
