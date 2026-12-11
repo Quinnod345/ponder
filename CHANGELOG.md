@@ -6,7 +6,11 @@ All notable changes to Ponder are documented here.
 
 ### Benchmark provenance
 
-The original head-to-head benchmark was run in Antigravity. Quinn O’Donnell checked the published figures against the original session. The repository scoring script calculates the results from fixed inputs; it does not rerun the models. The later small-file and 247-file comparisons are separate evaluations and do not replace the original run.
+An agent ran the original head-to-head benchmark in Antigravity. The maintainer verified the published figures against the original Antigravity session. The repository scoring script calculates the results from fixed inputs; it does not rerun the models. The later small-file and 247-file comparisons are separate evaluations and do not replace the original run.
+
+### Coverage gate
+
+The gate checks whether each unit has a recorded grade. It does not independently verify that the model read the underlying source.
 
 ## [1.2.0] - 2026-12-10
 
