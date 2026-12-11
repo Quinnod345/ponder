@@ -1,0 +1,364 @@
+{
+  "defects": [
+    {
+      "id": "GT-01",
+      "file": "server/analytics/matomo-analytics.js",
+      "line": 35,
+      "kind": "injection",
+      "difficulty": "easy",
+      "description": "The inline script interpolates the raw matomoUrl instead of the escaped value computed above it.",
+      "consequence": "A status page analytics URL containing quotes or </script> injects arbitrary script into the public status page (stored XSS)."
+    },
+    {
+      "id": "GT-02",
+      "file": "server/model/group.js",
+      "line": 18,
+      "kind": "swapped-arguments",
+      "difficulty": "subtle",
+      "description": "showTags and certExpiry are passed to Monitor.toPublicJSON(showTags, certExpiry) in the wrong order.",
+      "consequence": "Status pages with certificate expiry enabled but tags disabled publish monitor tags, and enabling tags shows certificate info instead."
+    },
+    {
+      "id": "GT-03",
+      "file": "server/model/maintenance.js",
+      "line": 372,
+      "kind": "wrong-unit",
+      "difficulty": "subtle",
+      "description": "inferDuration compares d, in seconds, against this.duration converted to milliseconds.",
+      "consequence": "For recurring or cron maintenance with an end date, a window's timer is set to the whole time left until end_date, so monitors stay under maintenance far past the window."
+    },
+    {
+      "id": "GT-04",
+      "file": "server/modules/ping/lib/builder/win.js",
+      "line": 77,
+      "kind": "wrong-unit",
+      "difficulty": "easy",
+      "description": "The ping timeout in seconds is passed to Windows -w without converting to milliseconds, contrary to the comment above.",
+      "consequence": "A 5 second timeout becomes 5 ms, so Windows ping monitors time out and report hosts as down."
+    },
+    {
+      "id": "GT-05",
+      "file": "server/modules/ping/lib/parser/openbsd.js",
+      "line": 40,
+      "kind": "boundary",
+      "difficulty": "medium",
+      "description": "The reply-line test requires more than three '=' characters, though a reply line (icmp_seq=, ttl=, time=) has exactly three.",
+      "consequence": "No reply times are recorded on OpenBSD, so reachable hosts are reported as not alive."
+    },
+    {
+      "id": "GT-06",
+      "file": "server/modules/prometheus-api-metrics/default-metrics.js",
+      "line": 246,
+      "kind": "resource-leak",
+      "difficulty": "subtle",
+      "description": "stop() drops the reference to the event loop delay histogram without calling disable().",
+      "consequence": "Sampling keeps running after the metrics endpoint is turned off, and every off/on toggle leaves another enabled sampler that can no longer be stopped."
+    },
+    {
+      "id": "GT-07",
+      "file": "server/monitor-conditions/expression.js",
+      "line": 25,
+      "kind": "wrong-variable",
+      "difficulty": "medium",
+      "description": "A nested group's children are added to the parent group instead of the new group.",
+      "consequence": "Parentheses are flattened and the new group stays empty, so evaluating any condition set with a group throws 'must contain at least one child'."
+    },
+    {
+      "id": "GT-08",
+      "file": "server/monitor-types/snmp.js",
+      "line": 85,
+      "kind": "resource-leak",
+      "difficulty": "medium",
+      "description": "The finally block closes the SNMP session only when the check succeeded.",
+      "consequence": "Every failed check (timeout, SNMP error, failed JSON query) leaks a UDP session and socket, eventually exhausting file descriptors."
+    },
+    {
+      "id": "GT-09",
+      "file": "server/monitor-types/steam.js",
+      "line": 58,
+      "kind": "condition-logic",
+      "difficulty": "medium",
+      "description": "rejectUnauthorized is no longer negated, inverting the 'ignore TLS errors' setting.",
+      "consequence": "By default the Steam API certificate is not verified, so the API key can be intercepted; ticking 'ignore TLS' turns verification on."
+    },
+    {
+      "id": "GT-10",
+      "file": "server/notification-providers/alertnow.js",
+      "line": 32,
+      "kind": "missing-await",
+      "difficulty": "easy",
+      "description": "Settings.get is not awaited, so baseURL is a Promise.",
+      "consequence": "Alert summaries contain '[object Promise]/dashboard/<id>' instead of a link, even when no base URL is set."
+    },
+    {
+      "id": "GT-11",
+      "file": "server/notification-providers/aliyun-sms.js",
+      "line": 69,
+      "kind": "wrong-variable",
+      "difficulty": "easy",
+      "description": "The request is HMAC-signed with the access key ID instead of the secret access key.",
+      "consequence": "Aliyun rejects the signature and no SMS is ever sent."
+    },
+    {
+      "id": "GT-12",
+      "file": "server/notification-providers/cellsynt.js",
+      "line": 18,
+      "kind": "string-handling",
+      "difficulty": "subtle",
+      "description": "The non-ASCII stripping regex lost its global flag, so only the first non-ASCII character is removed.",
+      "consequence": "Messages with several emoji or accented characters (or a surrogate pair, which is left half behind) are sent garbled."
+    },
+    {
+      "id": "GT-13",
+      "file": "server/notification-providers/clickup.js",
+      "line": 27,
+      "kind": "condition-logic",
+      "difficulty": "easy",
+      "description": "The 'disable URL' option is tested without negation.",
+      "consequence": "The monitor address is posted only when the user asked to hide it, and omitted otherwise."
+    },
+    {
+      "id": "GT-14",
+      "file": "server/notification-providers/evolution.js",
+      "line": 26,
+      "kind": "missing-await",
+      "difficulty": "easy",
+      "description": "The async renderTemplate call is not awaited.",
+      "consequence": "With a custom message enabled, text is a Promise that serialises to {}, so the message is rejected or empty; render errors become unhandled rejections."
+    },
+    {
+      "id": "GT-15",
+      "file": "server/notification-providers/fluxer.js",
+      "line": 150,
+      "kind": "wrong-unit",
+      "difficulty": "subtle",
+      "description": "lastDownTime is left in milliseconds while backOnlineTimestamp is in seconds.",
+      "consequence": "The recovery embed shows a nonsense 'Went Offline' date and a negative, wrong downtime duration."
+    },
+    {
+      "id": "GT-16",
+      "file": "server/notification-providers/heii-oncall.js",
+      "line": 44,
+      "kind": "http-handling",
+      "difficulty": "medium",
+      "description": "The resolve call uses axios.get with the post argument list, so payload is taken as the request config and the real config (with Authorization) is ignored.",
+      "consequence": "Recovery requests are unauthenticated GETs, so incidents are never resolved and recovery notifications fail."
+    },
+    {
+      "id": "GT-17",
+      "file": "server/notification-providers/line.js",
+      "line": 23,
+      "kind": "secret-in-log",
+      "difficulty": "easy",
+      "description": "The request headers, including the Bearer channel access token, are written to the debug log.",
+      "consequence": "The LINE channel access token is exposed to anyone who can read the logs."
+    },
+    {
+      "id": "GT-18",
+      "file": "server/notification-providers/lunasea.js",
+      "line": 64,
+      "kind": "wrong-variable",
+      "difficulty": "easy",
+      "description": "The device target is built from the user ID field instead of the device field.",
+      "consequence": "Device-targeted notifications go to 'device/undefined' or a wrong ID and are not delivered."
+    },
+    {
+      "id": "GT-19",
+      "file": "server/notification-providers/nextcloudtalk.js",
+      "line": 27,
+      "kind": "condition-logic",
+      "difficulty": "medium",
+      "description": "silentUp and silentDown are combined with &&, but a heartbeat cannot be both UP and DOWN.",
+      "consequence": "silent is never true, so the 'send silent' options have no effect and users are pinged anyway."
+    },
+    {
+      "id": "GT-20",
+      "file": "server/notification-providers/nostr.js",
+      "line": 54,
+      "kind": "control-flow",
+      "difficulty": "subtle",
+      "description": "eventIndex is advanced even when publishing events[0] failed (for example because the relay required auth first).",
+      "consequence": "The first recipient's message is never retried and is silently dropped, while the relay is still counted as successful."
+    },
+    {
+      "id": "GT-21",
+      "file": "server/notification-providers/notifyapp.js",
+      "line": 17,
+      "kind": "unhandled-null",
+      "difficulty": "easy",
+      "description": "monitorJSON is null for test and general notifications but is dereferenced directly.",
+      "consequence": "The Test button and other non-monitor notifications fail with a TypeError."
+    },
+    {
+      "id": "GT-22",
+      "file": "server/notification-providers/ooredoo.js",
+      "line": 41,
+      "kind": "boundary",
+      "difficulty": "medium",
+      "description": "Each batch takes one recipient fewer than the loop step (slice end is exclusive already).",
+      "consequence": "Every 20th recipient is silently skipped while the send reports success."
+    },
+    {
+      "id": "GT-23",
+      "file": "server/notification-providers/pagerduty.js",
+      "line": 76,
+      "kind": "condition-logic",
+      "difficulty": "subtle",
+      "description": "The stored option is a string ('0' means disabled) but is strictly compared with the number 0.",
+      "consequence": "With auto-resolve disabled, recovery sends event_action '0' to PagerDuty, which errors instead of doing nothing."
+    },
+    {
+      "id": "GT-24",
+      "file": "server/notification-providers/pagertree.js",
+      "line": 74,
+      "kind": "wrong-variable",
+      "difficulty": "subtle",
+      "description": "Heartbeat JSON has monitorID, not id (see model/heartbeat.js toJSON).",
+      "consequence": "Every monitor's alert uses the id 'uptime-kuma', so alerts collide and one monitor's recovery resolves another's incident."
+    },
+    {
+      "id": "GT-25",
+      "file": "server/notification-providers/pinglet.js",
+      "line": 34,
+      "kind": "swapped-arguments",
+      "difficulty": "easy",
+      "description": "The heartbeat and monitor payload fields receive each other's objects.",
+      "consequence": "Pinglet gets the wrong shapes, producing messages with wrong or missing title, level and priority."
+    },
+    {
+      "id": "GT-26",
+      "file": "server/notification-providers/promosms.js",
+      "line": 48,
+      "kind": "swallowed-error",
+      "difficulty": "medium",
+      "description": "An API failure status returns the error text as the result instead of throwing.",
+      "consequence": "Rejected SMS are treated as successfully sent; nothing is logged as a failure and the test button shows success."
+    },
+    {
+      "id": "GT-27",
+      "file": "server/notification-providers/pushplus.js",
+      "line": 28,
+      "kind": "swapped-arguments",
+      "difficulty": "subtle",
+      "description": "checkStatus(heartbeatJSON, monitorJSON) is called with its arguments reversed.",
+      "consequence": "The status is read from the monitor object, so up and down alerts both get the generic 'UptimeKuma Message' title."
+    },
+    {
+      "id": "GT-28",
+      "file": "server/notification-providers/sms-planet.js",
+      "line": 21,
+      "kind": "http-handling",
+      "difficulty": "medium",
+      "description": "The config holding the Authorization and content-type headers is replaced by a proxy config built from an empty object.",
+      "consequence": "Requests carry no API token, so SMSPlanet rejects every send."
+    },
+    {
+      "id": "GT-29",
+      "file": "server/notification-providers/smseagle.js",
+      "line": 125,
+      "kind": "condition-logic",
+      "difficulty": "subtle",
+      "description": "The failure test requires both a non-200 status and nothing queued.",
+      "consequence": "A 200 response in which no message was queued is reported as 'Sent 0/N Messages Successfully.' instead of an error."
+    },
+    {
+      "id": "GT-30",
+      "file": "server/notification-providers/smsir.js",
+      "line": 31,
+      "kind": "boundary",
+      "difficulty": "medium",
+      "description": "Normalising a 09xxxxxxxxx number strips two characters instead of just the leading zero.",
+      "consequence": "The leading 9 is lost, so SMS go to an invalid number."
+    },
+    {
+      "id": "GT-31",
+      "file": "server/notification-providers/splunk.js",
+      "line": 26,
+      "kind": "wrong-variable",
+      "difficulty": "subtle",
+      "description": "The UP path passes 'resolve' while postNotification tests for 'recovery'.",
+      "consequence": "Recovery falls into the else branch and sends splunkSeverity, raising a new alert instead of resolving, and ignoring the auto-resolve setting."
+    },
+    {
+      "id": "GT-32",
+      "file": "server/notification-providers/stackfield.js",
+      "line": 20,
+      "kind": "unhandled-null",
+      "difficulty": "easy",
+      "description": "monitorJSON is dereferenced without the null guard (it is null for test and general notifications).",
+      "consequence": "The Test button and other non-monitor notifications fail with a TypeError."
+    },
+    {
+      "id": "GT-33",
+      "file": "server/notification-providers/vkteams.js",
+      "line": 35,
+      "kind": "injection",
+      "difficulty": "easy",
+      "description": "The query string is concatenated without URL encoding.",
+      "consequence": "Messages containing &, # or + are truncated or altered, and message content can inject or override parameters such as chatId."
+    },
+    {
+      "id": "GT-34",
+      "file": "server/notification-providers/wpush.js",
+      "line": 23,
+      "kind": "swallowed-error",
+      "difficulty": "medium",
+      "description": "The API error code is only checked when the HTTP status is not 200, which axios would already have thrown for.",
+      "consequence": "Application errors returned with HTTP 200 (bad API key, bad channel) are reported as sent successfully."
+    },
+    {
+      "id": "GT-35",
+      "file": "server/notification-providers/wxpusher.js",
+      "line": 48,
+      "kind": "control-flow",
+      "difficulty": "subtle",
+      "description": "return okMsg sits inside the batching loop.",
+      "consequence": "Only the first 10 SPTs receive the message; the rest are silently dropped while success is reported."
+    },
+    {
+      "id": "GT-36",
+      "file": "server/password-hash.js",
+      "line": 25,
+      "kind": "missing-await",
+      "difficulty": "subtle",
+      "description": "verify() returns the Promise from the async bcrypt.compare, but callers (auth.ts) use the result synchronously as a boolean.",
+      "consequence": "The Promise is always truthy, so any password or API key is accepted for bcrypt hashes (authentication bypass)."
+    },
+    {
+      "id": "GT-37",
+      "file": "server/proxy.js",
+      "line": 78,
+      "kind": "wrong-variable",
+      "difficulty": "medium",
+      "description": "Proxy.delete filters monitors by id instead of proxy_id.",
+      "consequence": "An unrelated monitor whose id equals the proxy id loses its proxy, while monitors using the deleted proxy keep a dangling reference (or the delete fails on the constraint)."
+    },
+    {
+      "id": "GT-38",
+      "file": "server/server.js",
+      "line": 999,
+      "kind": "missing-auth",
+      "difficulty": "medium",
+      "description": "The deleteTag socket handler has no checkLogin(socket), unlike its sibling handlers.",
+      "consequence": "An unauthenticated socket client can delete any tag."
+    },
+    {
+      "id": "GT-39",
+      "file": "server/socket-handlers/database-socket-handler.js",
+      "line": 16,
+      "kind": "missing-await",
+      "difficulty": "easy",
+      "description": "Database.getSize() is not awaited.",
+      "consequence": "The client receives an empty object instead of the size, and a failure becomes an unhandled rejection instead of an error reply."
+    },
+    {
+      "id": "GT-40",
+      "file": "server/socket-handlers/general-socket-handler.js",
+      "line": 119,
+      "kind": "injection",
+      "difficulty": "medium",
+      "description": "The language validation regex is unanchored, so any string containing a lowercase letter passes before being joined into a file path.",
+      "consequence": "Path traversal: a logged-in client can send '../..' segments and read index.* files outside the push-examples directory."
+    }
+  ]
+}

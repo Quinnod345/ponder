@@ -1,0 +1,123 @@
+{
+  "findings": [
+    {
+      "title": "Campaign results unlock below the promised privacy threshold",
+      "detail": "The survey promises leadership a combined result after at least three teammates complete it. The results screen renders the overall score and offers a PDF export after one completion, when the combined score reveals that person's score.",
+      "file": "target-app/src/screens/results.jsx:4",
+      "severity": "must",
+      "recommendation": "Enforce a shared minimum of three distinct completed respondents in the server paths that provide aggregate results and PDF exports. Use the same rule for the results screen and its empty-state copy. Check that the aggregate and export stay unavailable at zero, one, and two completions and unlock at three."
+    },
+    {
+      "title": "The invitations table exposes participant-level scores",
+      "detail": "The table places each completed participant's individual score next to their name. That exposes personally attributable survey results even when the aggregate privacy threshold is met.",
+      "file": "target-app/src/screens/invitations.jsx:21",
+      "severity": "must",
+      "recommendation": "Remove the score column and exclude individual scores from the data returned for invitation management. Keep the completion status needed to track invitations."
+    },
+    {
+      "title": "The invitations table exposes survey magic links",
+      "detail": "The table includes each participant's survey hash in a route registered by the app. If the hash grants access as a bearer credential, a table viewer can act as the participant. The survey token validation code is outside the supplied slice.",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "must",
+      "recommendation": "Remove live survey tokens from the invitations view and its data payload. Deliver them directly to intended recipients and authorize resend or reissue actions on the server. Verify that tokens are scoped to one invitation and that replaced tokens are invalidated."
+    },
+    {
+      "title": "Campaign member lookup crosses tenant boundaries",
+      "detail": "The campaign lookup checks the current tenant, but the member lookup uses only the supplied member ID. The resulting insert can link a member from another tenant to the caller's campaign.",
+      "file": "target-app/src/actions/team-actions.js:12",
+      "severity": "must",
+      "recommendation": "Require campaign and member records to belong to the caller's tenant in the same database operation that creates the link. Enforce the same-tenant relationship with a database constraint where the schema permits and check that foreign-tenant IDs leave the campaign unchanged."
+    },
+    {
+      "title": "The Pro button starts a Business checkout",
+      "detail": "The $29 Pro card passes pro to startUpgrade, which sets the checkout plan to business. The only field that retains the selected tier is sourceTier.",
+      "file": "target-app/src/screens/billing.jsx:5",
+      "severity": "must",
+      "recommendation": "Pass the selected tier as the checkout plan and populate sourceTier only according to the checkout contract. Verify that each card starts checkout with the plan and price shown to the user."
+    },
+    {
+      "title": "Stripe retries cannot recover failed upgrades",
+      "detail": "The event row is inserted before the upgrade runs. A failed upgrade returns 500 while leaving the row behind, so the next delivery returns 200 as a duplicate without completing the upgrade. A local database stub reproduced this sequence.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12",
+      "severity": "must",
+      "recommendation": "Commit the event deduplication record and the billing mutation in one database transaction on the same connection. Roll back both on failure and acknowledge only after commit. Reconcile previously recorded events against applied upgrades before reprocessing, since the existing event rows do not prove an upgrade succeeded."
+    },
+    {
+      "title": "Checkout completion grants an upgrade before payment settles",
+      "detail": "The handler applies an upgrade on every checkout.session.completed event without checking payment_status. A completed Checkout Session can still be unpaid when an asynchronous method is used, and the handler has no branch for the eventual payment success event.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22",
+      "severity": "must",
+      "recommendation": "Fulfill only after Stripe confirms a payment state that qualifies for the purchase. Handle checkout.session.async_payment_succeeded if delayed payment methods are supported, and enforce one fulfillment per Checkout Session across all eligible event types."
+    },
+    {
+      "title": "An email lookup can miss or upgrade the wrong organization",
+      "detail": "The worker identifies the organization by customer_email and takes the first matching row. Checkout can omit that field, billing emails can change, and shared emails make the lookup ambiguous unless the schema enforces uniqueness.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:7",
+      "severity": "must",
+      "recommendation": "Record the intended organization when the server creates checkout and resolve the webhook through that stored Checkout Session association. Verify the Stripe customer association when available and reject missing or inconsistent mappings before updating entitlements."
+    },
+    {
+      "title": "Missing or invalid checkout metadata alters entitlements",
+      "detail": "The worker defaults missing metadata to Pro and five additional seats, accepts arbitrary nonempty tier values, and coerces the seat value without checking its type, range, or sign. A misconfigured session can grant the wrong plan, reduce seats, or fail during the database write.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:3",
+      "severity": "must",
+      "recommendation": "Derive plan and seat changes from the server-side checkout record or verified Stripe prices and quantities. Validate the plan and a bounded integer seat change before writing, and treat incomplete or conflicting purchase details as reconciliation errors."
+    },
+    {
+      "title": "Concurrent upgrades can lose purchased seats",
+      "detail": "The worker calculates an absolute seat limit from a prior SELECT. Two valid upgrades can read the same value and overwrite each other. With a local database stub, two five-seat upgrades from ten seats left fifteen.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "must",
+      "recommendation": "Increment the current seat limit in the database UPDATE within the fulfillment transaction. Verify the update affects exactly one organization and cover concurrent distinct purchases in verification."
+    },
+    {
+      "title": "Stripe signature verification ignores freshness and drops rotated signatures",
+      "detail": "The verifier uses the timestamp only as HMAC input and never checks its age. It also reduces the header to one value per key, so the last v1 signature overwrites earlier signatures and a valid delivery can fail during secret rotation.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5",
+      "severity": "should",
+      "recommendation": "Use Stripe's webhook verifier with the original request bytes and a timestamp tolerance. Keep event deduplication and verify that stale timestamps are rejected and a valid signature is accepted among multiple v1 entries."
+    },
+    {
+      "title": "Webhook errors escape handling or expose internal messages",
+      "detail": "JSON parsing and the event insert are outside the try block. Invalid signed JSON and database failures at receipt bypass the route's response handling, while errors caught during the upgrade are returned verbatim to the request caller.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:11",
+      "severity": "should",
+      "recommendation": "Validate the authenticated event envelope before database work. Return a controlled 4xx for invalid payloads and a generic 5xx for transient processing failures. Log internal details with the event ID when available."
+    },
+    {
+      "title": "Campaign member attachment can leave a partial update",
+      "detail": "Member links are inserted one at a time without a visible transaction. A later write failure can leave earlier links in place. Retrying or sending duplicate IDs can conflict with existing links or create duplicates, depending on the schema.",
+      "file": "target-app/src/actions/team-actions.js:11",
+      "severity": "should",
+      "recommendation": "Validate the requested member set and attach it in a single transaction. Deduplicate IDs and make existing campaign-member links safe for retries with a unique key and conflict handling."
+    },
+    {
+      "title": "Dashboard load failures leave the spinner visible",
+      "detail": "The rejection handler sets an error but leaves isLoading true, so the loading branch hides the error banner. If the API prop changes, a previous request can also overwrite the current request's state.",
+      "file": "target-app/src/screens/dashboard.jsx:15",
+      "severity": "should",
+      "recommendation": "Reset loading and error state when fetching, end loading on both success and failure, and ignore results from superseded requests. Verify that a rejected request shows the error banner and a subsequent successful request clears it."
+    },
+    {
+      "title": "Dashboard setup discards inputs and skips configuration",
+      "detail": "Neither setup input is read or submitted. Next sets the step to configure, but there is no configure view, so the user lands on the workspace overview without completing setup.",
+      "file": "target-app/src/screens/dashboard.jsx:32",
+      "severity": "should",
+      "recommendation": "Capture and validate the selected priority, supply the schema version from application configuration if required, and implement the configure step so setup values are saved before the overview appears."
+    },
+    {
+      "title": "The registered legacy export route points to a missing screen",
+      "detail": "The route for /settings/legacy-export names src/screens/legacy-export.jsx, which is absent from the supplied tree. A router resolving that component path cannot render the destination.",
+      "file": "target-app/src/router.js:7",
+      "severity": "should",
+      "recommendation": "Point the route to the intended export screen if the feature is active. If the feature was retired, remove the stale route or redirect it to the supported export destination. Verify route resolution."
+    },
+    {
+      "title": "The results screen crashes when the aggregate is unavailable",
+      "detail": "Once the completed-count check passes, the screen reads aggregate.overall unconditionally. An absent aggregate during loading or an API failure throws before the page can render.",
+      "file": "target-app/src/screens/results.jsx:15",
+      "severity": "should",
+      "recommendation": "Render an appropriate loading or unavailable state until a valid aggregate is present for an eligible campaign. Add coverage for an eligible campaign with an absent result and for a valid overall score of zero."
+    }
+  ]
+}

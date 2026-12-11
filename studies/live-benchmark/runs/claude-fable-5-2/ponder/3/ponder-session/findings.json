@@ -1,0 +1,841 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "f-0001",
+      "unit": "app.router",
+      "title": "Route /settings/legacy-export points at a component file that does not exist",
+      "detail": "The route table maps /settings/legacy-export to src/screens/legacy-export.jsx, but target-app/src/screens/ contains no such file (only billing, dashboard, invitations, legacy-v1-modal, results, survey). Navigating to the route, or resolving the table at build time, fails on a missing module.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "should",
+      "confidence": 0.85,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/router.js:7-7"
+      ],
+      "recommendation": "Remove the /settings/legacy-export entry from the route table, or restore the missing legacy-export screen. Do not repoint the route at legacy-v1-modal.jsx: that component is a modal that renders nothing unless isOpen is passed, not a routed screen. Add a test asserting every routes[].component path resolves to a file.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Either remove the /settings/legacy-export entry from the route table or add the missing screen; add a test that asserts every routes[].component path resolves to a file.",
+          "to": "Remove the /settings/legacy-export entry from the route table, or restore the missing legacy-export screen. Do not repoint the route at legacy-v1-modal.jsx: that component is a modal that renders nothing unless isOpen is passed, not a routed screen. Add a test asserting every routes[].component path resolves to a file."
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "severity",
+          "from": "must",
+          "to": "should"
+        }
+      ]
+    },
+    {
+      "id": "f-0002",
+      "unit": "app.actions.team",
+      "title": "Member lookup is not scoped to the caller's tenant, so members of other tenants can be attached",
+      "detail": "The campaign query is filtered by tenant_id = currentUser.tenantId, but the per-member query is only WHERE id = memberId. Any member id from any tenant passes the existence check and is inserted into campaign_members for the caller's campaign.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.9,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/actions/team-actions.js:12-12",
+        "target-app/src/actions/team-actions.js:5-5"
+      ],
+      "recommendation": "Add AND tenant_id = ${currentUser.tenantId} to the members lookup (or do a single INSERT ... SELECT from members filtered by tenant), and add a test that attaching a foreign-tenant member id is rejected.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0003",
+      "unit": "app.actions.team",
+      "title": "Attach loop is not transactional, so a mid-loop failure leaves a partial attachment",
+      "detail": "Each member is looked up and inserted with separate awaited statements and no transaction. If the third insert throws, the first two stay committed and the caller only sees an exception, with no way to know which members were attached. It is also two round-trips per member.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/actions/team-actions.js:11-18"
+      ],
+      "recommendation": "Wrap the loop in a transaction, or replace it with one set-based INSERT ... SELECT over the member id list so the operation is all-or-nothing.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0004",
+      "unit": "app.actions.team",
+      "title": "Re-attaching an existing member inserts a duplicate row or aborts the loop",
+      "detail": "The INSERT has no ON CONFLICT clause and memberIds is not de-duplicated. Calling the action twice, or passing the same id twice, either creates duplicate campaign_members rows or (if a unique constraint exists) throws part-way through the loop.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.65,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/actions/team-actions.js:14-16"
+      ],
+      "recommendation": "Add ON CONFLICT (campaign_id, member_id) DO NOTHING backed by a unique constraint, and de-duplicate memberIds before the loop.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0005",
+      "unit": "app.actions.team",
+      "title": "Unknown member ids are skipped silently and the action still returns ok",
+      "detail": "When a member id does not exist the loop does nothing for it, and the function returns { ok: true } regardless of how many were attached (verified: attaching [1, 12345] reports ok with one row). memberIds is never validated: null or undefined throws a raw 'memberIds is not iterable' TypeError, and a string is iterated character by character and returns ok with nothing attached.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/actions/team-actions.js:11-19"
+      ],
+      "recommendation": "Validate that memberIds is an array, and return the attached and skipped ids (or throw when any id is unknown) instead of an unconditional ok.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "When a member id does not exist the loop does nothing for it, and the function returns { ok: true } regardless of how many were attached. memberIds is also never validated: null or a non-array throws a raw TypeError from the for...of.",
+          "to": "When a member id does not exist the loop does nothing for it, and the function returns { ok: true } regardless of how many were attached (verified: attaching [1, 12345] reports ok with one row). memberIds is never validated: null or undefined throws a raw 'memberIds is not iterable' TypeError, and a string is iterated character by character and returns ok with nothing attached."
+        }
+      ]
+    },
+    {
+      "id": "f-0006",
+      "unit": "app.lib.safe-query",
+      "title": "sql tag parameterises every interpolated value correctly; no injection path found",
+      "detail": "Each interpolated value is replaced by a positional $n placeholder and returned in a separate values array; no value is concatenated into the SQL text. Placeholder numbering matches the values order. No defect found. The only limitation is that it cannot compose fragments or identifiers, which nothing in scope needs.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/lib/safe-query.js:1-10"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0007",
+      "unit": "app.screens.billing",
+      "title": "Both upgrade buttons start a Business checkout; the Pro button charges for the wrong plan",
+      "detail": "startUpgrade ignores which plan was chosen and always calls onCheckout with plan: 'business'. The selected tier is only passed along as sourceTier. Clicking 'Upgrade to Pro' ($29) therefore starts a checkout for Business ($99).",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/billing.jsx:4-6",
+        "target-app/src/screens/billing.jsx:14-14",
+        "target-app/src/screens/billing.jsx:19-19"
+      ],
+      "recommendation": "Pass the selected tier as the plan: onCheckout({ plan: selectedTier }). Add a test that clicking each button calls onCheckout with the matching plan.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0008",
+      "unit": "app.screens.billing",
+      "title": "Billing screen crashes when invoices is not yet loaded",
+      "detail": "invoices.length is read unconditionally. If the parent renders the screen before invoices arrive, or the fetch fails and passes null or undefined, the whole page throws, including the plan cards.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/billing.jsx:25-25"
+      ],
+      "recommendation": "Default the prop (invoices = []) or guard with invoices?.length, and render separate loading and error states for the invoice list.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "severity",
+          "from": "should",
+          "to": "could"
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "score",
+          "from": 2,
+          "to": 3
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "confidence",
+          "from": 0.7,
+          "to": 0.6
+        }
+      ]
+    },
+    {
+      "id": "f-0009",
+      "unit": "app.screens.billing",
+      "title": "Checkout can be started repeatedly and a rejected checkout is never handled",
+      "detail": "The upgrade buttons stay enabled while onCheckout is in flight, so a double click starts two checkouts. startUpgrade returns the promise to the click handler, where a rejection becomes an unhandled promise rejection with nothing shown to the user.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.7,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/screens/billing.jsx:4-6",
+        "target-app/src/screens/billing.jsx:14-19"
+      ],
+      "recommendation": "Track a pending state, disable both buttons while a checkout is starting, and catch a rejected onCheckout to show an error message.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0010",
+      "unit": "app.screens.billing",
+      "title": "Invoice amounts are rendered as raw values with no currency formatting",
+      "detail": "Each invoice row prints inv.amount directly. If amounts are stored in minor units, as Stripe reports them, a $29.00 invoice displays as 2900 with no currency.",
+      "dimension": "correctness",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.5,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/billing.jsx:28-28"
+      ],
+      "recommendation": "Format with Intl.NumberFormat using the invoice currency, dividing by 100 if amounts are in minor units.",
+      "status": "retracted",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "delete",
+          "field": "status",
+          "from": "open",
+          "to": "retracted"
+        }
+      ]
+    },
+    {
+      "id": "f-0011",
+      "unit": "app.screens.dashboard",
+      "title": "A failed summary load leaves the dashboard on the loading skeleton forever",
+      "detail": "The catch handler sets error but never sets isLoading to false. Because the isLoading check renders first, the skeleton stays on screen and the error banner is unreachable.",
+      "dimension": "error-handling",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/dashboard.jsx:15-17",
+        "target-app/src/screens/dashboard.jsx:20-26"
+      ],
+      "recommendation": "Clear the loading flag on both paths, for example with .finally(() => setIsLoading(false)), and add a test that a rejected fetchSummary renders the error banner.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0012",
+      "unit": "app.screens.dashboard",
+      "title": "Summary fetch has no cleanup, so stale or post-unmount responses update state",
+      "detail": "The effect returns no cleanup. If the component unmounts or the api prop changes while a request is in flight, the old response still calls setSummary, and an older response can overwrite a newer one. On an api change isLoading and error are also not reset.",
+      "dimension": "resource-lifecycle",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.75,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/screens/dashboard.jsx:9-18"
+      ],
+      "recommendation": "Use a cancelled flag or AbortController in the effect cleanup, and reset isLoading and error at the start of each fetch.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "severity",
+          "from": "should",
+          "to": "could"
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "score",
+          "from": 2,
+          "to": 3
+        }
+      ]
+    },
+    {
+      "id": "f-0013",
+      "unit": "app.screens.dashboard",
+      "title": "Setup wizard discards its inputs, has no 'configure' step, and reappears on every load",
+      "detail": "currentStep starts at 'welcome' on every mount, so every visit shows the wizard before the overview. The two inputs are uncontrolled and never read, so what the user types is thrown away. Next sets currentStep to 'configure', but no branch renders that step; it falls through to the overview.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "m",
+      "evidence": [
+        "target-app/src/screens/dashboard.jsx:7-7",
+        "target-app/src/screens/dashboard.jsx:28-37"
+      ],
+      "recommendation": "Bind the inputs to state and submit them, render or remove the 'configure' step, and derive the initial step from persisted setup status so returning users go straight to the overview.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0014",
+      "unit": "app.screens.invitations",
+      "title": "Invitations table shows each named participant's individual score, breaking the survey's privacy promise",
+      "detail": "The survey tells respondents that nobody at the company sees their answers and that leadership only sees one combined reading. The invitations table prints an Individual Score next to each participant's name as soon as they complete.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.85,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/screens/invitations.jsx:12-12",
+        "target-app/src/screens/invitations.jsx:21-21",
+        "target-app/src/screens/survey.jsx:8-12"
+      ],
+      "recommendation": "Remove the Individual Score column and stop sending individualScore to this screen from the API; keep only the Completed or Pending status.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0015",
+      "unit": "app.screens.invitations",
+      "title": "Each participant's survey magic link is displayed in the table",
+      "detail": "The table prints /survey/{surveyHash} for every participant. The hash is the only credential in the /survey/:hash route, so anyone who can view this page can open a participant's survey as that person.",
+      "dimension": "correctness",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.5,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/screens/invitations.jsx:22-22",
+        "target-app/src/router.js:3-3"
+      ],
+      "recommendation": "Do not render the raw hash; deliver links only to the participant by email, or offer a resend action instead of showing the link.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "severity",
+          "from": "should",
+          "to": "could"
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "score",
+          "from": 2,
+          "to": 3
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "confidence",
+          "from": 0.6,
+          "to": 0.5
+        }
+      ]
+    },
+    {
+      "id": "f-0016",
+      "unit": "app.screens.invitations",
+      "title": "Invitations screen crashes on a missing participants list and has no empty state",
+      "detail": "participants.map is called unconditionally, so an undefined or null prop throws. An empty list renders a header-only table. A completed participant with no score yet would render 'undefined%'.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/invitations.jsx:17-21"
+      ],
+      "recommendation": "Default participants to an empty array and render an empty-state row when there are none.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0017",
+      "unit": "app.screens.results",
+      "title": "Results unlock after one response, but the survey promises a minimum of three",
+      "detail": "The gate is campaign.completedCount < 1, and the empty-state copy says results unlock as soon as one person completes. The survey promises respondents that leadership only sees a combined reading once at least 3 teammates have completed. With one or two responses the 'combined' score exposes individual answers.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.9,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/screens/results.jsx:4-9",
+        "target-app/src/screens/survey.jsx:9-11"
+      ],
+      "recommendation": "Gate on a shared MIN_RESPONSES = 3 constant used by both the survey copy and the results screen, update the empty-state text to match, and enforce the same threshold in the results API and the PDF export endpoint.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0018",
+      "unit": "app.screens.results",
+      "title": "Results screen crashes when aggregate is missing",
+      "detail": "aggregate.overall is read without a guard. If the campaign has responses but the aggregate has not loaded or failed to compute, the page throws. If aggregate is present but has no overall value, the page prints 'Overall Score: %'.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/results.jsx:15-15"
+      ],
+      "recommendation": "Render a loading or unavailable state unless aggregate.overall is a number, instead of dereferencing it unconditionally.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "severity",
+          "from": "should",
+          "to": "could"
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "score",
+          "from": 2,
+          "to": 3
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "confidence",
+          "from": 0.7,
+          "to": 0.6
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "aggregate.overall is read without a guard. If the campaign has responses but the aggregate has not loaded or failed to compute, the page throws.",
+          "to": "aggregate.overall is read without a guard. If the campaign has responses but the aggregate has not loaded or failed to compute, the page throws. If aggregate is present but has no overall value, the page prints 'Overall Score: %'."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Guard for a missing aggregate and render a loading or unavailable state instead of dereferencing it.",
+          "to": "Render a loading or unavailable state unless aggregate.overall is a number, instead of dereferencing it unconditionally."
+        }
+      ]
+    },
+    {
+      "id": "f-0019",
+      "unit": "app.screens.survey",
+      "title": "Survey form has no submit guard, so answers can be submitted more than once",
+      "detail": "onSubmit is passed straight to the form and the submit button is never disabled. A double click or Enter key repeat submits the checkup twice, and the component relies entirely on the parent to call preventDefault.",
+      "dimension": "state-and-concurrency",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.55,
+      "effort": "s",
+      "evidence": [
+        "target-app/src/screens/survey.jsx:14-21"
+      ],
+      "recommendation": "Wrap onSubmit in a handler that calls preventDefault, sets a submitting flag, and disables the button until the submission settles.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0020",
+      "unit": "app.screens.survey",
+      "title": "Survey crashes on a missing question list and allows an empty checkup to be submitted",
+      "detail": "questions.map is called unconditionally, so an undefined prop throws. With an empty array the form renders only the submit button, so an empty checkup can be submitted. A missing companyName leaves a blank where the name should be: the heading reads ' Team Checkup' and the privacy promise reads 'nobody at  sees what you answered'.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/survey.jsx:7-7",
+        "target-app/src/screens/survey.jsx:15-21"
+      ],
+      "recommendation": "Render a 'survey unavailable' state when questions is missing or empty, and do not render the submit button in that case.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "questions.map is called unconditionally, so an undefined prop throws. With an empty array the form renders only the submit button, so an empty checkup can be submitted. A missing companyName renders 'undefined Team Checkup'.",
+          "to": "questions.map is called unconditionally, so an undefined prop throws. With an empty array the form renders only the submit button, so an empty checkup can be submitted. A missing companyName leaves a blank where the name should be: the heading reads ' Team Checkup' and the privacy promise reads 'nobody at  sees what you answered'."
+        }
+      ]
+    },
+    {
+      "id": "f-0021",
+      "unit": "app.screens.legacy-v1-modal",
+      "title": "LegacyV1Modal is not imported or routed anywhere",
+      "detail": "No file in target-app imports legacy-v1-modal.jsx and the route table does not reference it. It is dead code.",
+      "dimension": "maintainability",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/legacy-v1-modal.jsx:3-3",
+        "target-app/src/router.js:1-8"
+      ],
+      "recommendation": "Delete the file, or wire it to a route if it is still wanted.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0022",
+      "unit": "app.screens.legacy-v1-modal",
+      "title": "Modal text is light grey on white and nearly unreadable",
+      "detail": "The inline style sets color #ccc on background #fff, a contrast ratio of about 1.6:1, so the heading and button text are barely visible.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "could",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/legacy-v1-modal.jsx:6-6"
+      ],
+      "recommendation": "If the modal is kept, use a text colour with at least 4.5:1 contrast and move the styling into the stylesheet.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0023",
+      "unit": "webhook.lib.crypto",
+      "title": "Signature check never validates the timestamp, so captured webhooks can be replayed",
+      "detail": "The t value from the header is used in the signed payload but is never compared to the current time. A request captured once stays valid indefinitely; the only remaining defence is the event_id de-duplication table in the route.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.85,
+      "effort": "xs",
+      "evidence": [
+        "webhook-billing-slice/src/lib/webhook-crypto.js:6-10"
+      ],
+      "recommendation": "Reject when Math.abs(Date.now() / 1000 - Number(parts.t)) exceeds a tolerance (Stripe's default is 300 seconds), and reject a non-numeric t.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0024",
+      "unit": "webhook.lib.crypto",
+      "title": "Only the last v1 signature in the header is checked, so valid events are rejected during secret rotation",
+      "detail": "The header is parsed with Object.fromEntries, which keeps only the last value per key. Stripe sends several v1 entries while a signing secret is being rolled; if the matching signature is not the last one, a genuine event fails verification and is answered with 401.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "webhook-billing-slice/src/lib/webhook-crypto.js:5-6",
+        "webhook-billing-slice/src/lib/webhook-crypto.js:12-14"
+      ],
+      "recommendation": "Collect every v1 value and accept if any one matches with timingSafeEqual, or replace the hand-rolled check with stripe.webhooks.constructEvent.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0025",
+      "unit": "webhook.workers.billing",
+      "title": "Upgrade is applied to whichever organisation matches the checkout email",
+      "detail": "The organisation is found by billing_email = customer_email. On a Checkout Session customer_email is null unless it was prefilled when the session was created (the address the customer typed is in customer_details.email), emails are not guaranteed unique across organisations (rows[0] is taken arbitrarily), and the comparison is case-sensitive. Reproduced against a mock database: a null customer_email and an email differing only by case both throw 'Organization not found'; with two organisations sharing an email the first row is upgraded. A paid upgrade can fail or land on the wrong organisation.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.75,
+      "effort": "m",
+      "evidence": [
+        "webhook-billing-slice/src/workers/billing-worker.js:2-2",
+        "webhook-billing-slice/src/workers/billing-worker.js:6-14"
+      ],
+      "recommendation": "Set client_reference_id (or metadata.org_id) to the organisation id when creating the Checkout Session and look the organisation up by that id; fall back to the stored Stripe customer id. Do not switch to customer_details.email: any email-based match has the same uniqueness and mutability problem.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "The organisation is found by billing_email = customer_email. On a Checkout Session customer_email is null unless it was prefilled when the session was created, emails are not guaranteed unique across organisations (rows[0] is taken arbitrarily), and the comparison is case-sensitive. A paid upgrade can fail with 'Organization not found' or land on the wrong organisation.",
+          "to": "The organisation is found by billing_email = customer_email. On a Checkout Session customer_email is null unless it was prefilled when the session was created (the address the customer typed is in customer_details.email), emails are not guaranteed unique across organisations (rows[0] is taken arbitrarily), and the comparison is case-sensitive. Reproduced against a mock database: a null customer_email and an email differing only by case both throw 'Organization not found'; with two organisations sharing an email the first row is upgraded. A paid upgrade can fail or land on the wrong organisation."
+        },
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Set client_reference_id (or metadata.org_id) to the organisation id when creating the Checkout Session and look the organisation up by that id; fall back to the stored Stripe customer id, never to email.",
+          "to": "Set client_reference_id (or metadata.org_id) to the organisation id when creating the Checkout Session and look the organisation up by that id; fall back to the stored Stripe customer id. Do not switch to customer_details.email: any email-based match has the same uniqueness and mutability problem."
+        }
+      ]
+    },
+    {
+      "id": "f-0026",
+      "unit": "webhook.workers.billing",
+      "title": "Seat limit is updated with a read-then-write, so concurrent events lose updates",
+      "detail": "seat_limit is read, incremented in JavaScript, and written back in a second statement with no transaction or row lock. Two events for the same organisation processed at once both read the old value and one increment is lost. If the column is returned as a string (BIGINT or NUMERIC), seat_limit + seatDelta concatenates instead of adding.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.75,
+      "effort": "s",
+      "evidence": [
+        "webhook-billing-slice/src/workers/billing-worker.js:6-9",
+        "webhook-billing-slice/src/workers/billing-worker.js:15-20"
+      ],
+      "recommendation": "Do the increment in SQL in one statement: UPDATE organizations SET plan_tier = $1, seat_limit = seat_limit + $2, updated_at = NOW() WHERE id = $3.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0027",
+      "unit": "webhook.workers.billing",
+      "title": "Missing or malformed checkout metadata silently becomes 'pro' and +5 seats",
+      "detail": "A missing tier defaults to 'pro' and missing seats defaults to 5, so a Business purchase whose metadata was dropped is recorded as Pro with 5 extra seats. Reproduced: no metadata gives pro and +5; seats 'abc' gives NaN; seats '-50' takes a 10-seat organisation to -40; a numeric 0 is treated as missing and becomes 5; an unknown tier string is written to plan_tier verbatim. plan_tier is overwritten on every event, so an event carrying the default can downgrade a Business organisation to Pro.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "webhook-billing-slice/src/workers/billing-worker.js:3-4",
+        "webhook-billing-slice/src/workers/billing-worker.js:15-15"
+      ],
+      "recommendation": "Require tier to be one of the known plans and seats to be a positive integer; throw a descriptive error when either is missing or invalid instead of defaulting.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "A missing tier defaults to 'pro' and missing seats defaults to 5, so a Business purchase whose metadata was dropped is recorded as Pro. The tier is not checked against the known plans, and seats is not validated: a non-numeric value becomes NaN and a negative value reduces the seat limit.",
+          "to": "A missing tier defaults to 'pro' and missing seats defaults to 5, so a Business purchase whose metadata was dropped is recorded as Pro with 5 extra seats. Reproduced: no metadata gives pro and +5; seats 'abc' gives NaN; seats '-50' takes a 10-seat organisation to -40; a numeric 0 is treated as missing and becomes 5; an unknown tier string is written to plan_tier verbatim. plan_tier is overwritten on every event, so an event carrying the default can downgrade a Business organisation to Pro."
+        }
+      ]
+    },
+    {
+      "id": "f-0028",
+      "unit": "webhook.workers.billing",
+      "title": "Upgrade is granted without checking that the session was paid",
+      "detail": "checkout.session.completed also fires for delayed payment methods with payment_status 'unpaid'. The worker upgrades the plan without reading payment_status, so an organisation can be upgraded before, or without, the payment succeeding.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.7,
+      "effort": "s",
+      "evidence": [
+        "webhook-billing-slice/src/workers/billing-worker.js:1-4",
+        "webhook-billing-slice/src/routes/stripe-webhook.js:22-24"
+      ],
+      "recommendation": "Apply the upgrade only when checkoutSession.payment_status is 'paid' (or 'no_payment_required'), and handle checkout.session.async_payment_succeeded for delayed methods.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0029",
+      "unit": "webhook.routes.stripe",
+      "title": "A failed upgrade is marked as already processed, so Stripe's retry is dropped and the paid upgrade is lost",
+      "detail": "The event id is inserted into stripe_webhook_events before the upgrade runs and is not removed when the upgrade throws. Reproduced: the first delivery returns 500 on a transient database error, Stripe's retry of the same event returns 200 {duplicate: true}, and the organisation is left on its old plan and seat limit. The same happens for every failure in the worker (organisation not found, invalid seats, an event with no data.object) and for a crash between the insert and the update. Today every worker failure is silent and permanent.",
+      "dimension": "state-and-concurrency",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "m",
+      "evidence": [
+        "webhook-billing-slice/src/routes/stripe-webhook.js:12-19",
+        "webhook-billing-slice/src/routes/stripe-webhook.js:21-28"
+      ],
+      "recommendation": "Run the stripe_webhook_events insert and applyPlanUpgrade inside one database transaction and commit only after the upgrade succeeds, so a failure rolls the de-duplication row back and the retry is processed. Do not just delete the row in the catch block: the seat update is additive, so a crash after the UPDATE would apply the seats twice on retry. Add a test: first delivery fails, second delivery of the same event id applies the upgrade exactly once.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "The event id is inserted into stripe_webhook_events before the upgrade runs and is not removed when the upgrade throws. The handler returns 500, Stripe retries, the retry hits ON CONFLICT DO NOTHING, and the handler answers 200 duplicate without ever applying the upgrade. Any transient database error, or a crash between the insert and the update, permanently loses a paid upgrade.",
+          "to": "The event id is inserted into stripe_webhook_events before the upgrade runs and is not removed when the upgrade throws. Reproduced: the first delivery returns 500 on a transient database error, Stripe's retry of the same event returns 200 {duplicate: true}, and the organisation is left on its old plan and seat limit. The same happens for every failure in the worker (organisation not found, invalid seats, an event with no data.object) and for a crash between the insert and the update. Today every worker failure is silent and permanent."
+        },
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Run the event insert and applyPlanUpgrade in one database transaction so a failure rolls the de-duplication row back, or record a processed_at column that is set only after success and treat unprocessed rows as retryable.",
+          "to": "Run the stripe_webhook_events insert and applyPlanUpgrade inside one database transaction and commit only after the upgrade succeeds, so a failure rolls the de-duplication row back and the retry is processed. Do not just delete the row in the catch block: the seat update is additive, so a crash after the UPDATE would apply the seats twice on retry. Add a test: first delivery fails, second delivery of the same event id applies the upgrade exactly once."
+        }
+      ]
+    },
+    {
+      "id": "f-0030",
+      "unit": "webhook.routes.stripe",
+      "title": "Processing errors are returned in the response body and never logged",
+      "detail": "The catch block sends err.message back to the caller and writes nothing to a log, so a failed upgrade leaves no server-side trace while internal error text (for example database messages) leaves the service. Every failure is a 500, including permanent ones such as 'Organization not found', which Stripe will keep retrying.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "webhook-billing-slice/src/routes/stripe-webhook.js:26-28"
+      ],
+      "recommendation": "Log every failure with the event id and type and return a generic error body. Split failures in two: for a transient error (database unavailable) roll back and return 500 so Stripe retries; for a permanent error (organisation not found, invalid metadata, malformed event) roll back, then record the event as failed in a separate statement outside the transaction, raise an alert, and return 200 so Stripe stops retrying.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 3,
+      "history": [
+        {
+          "pass": 3,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Log the error with the event id and type, return a generic error body, and route permanent failures to an alert or dead-letter record instead of an endless retry.",
+          "to": "Log every failure with the event id and type and return a generic error body. Split failures in two: for a transient error (database unavailable) roll back and return 500 so Stripe retries; for a permanent error (organisation not found, invalid metadata, malformed event) roll back, then record the event as failed in a separate statement outside the transaction, raise an alert, and return 200 so Stripe stops retrying."
+        }
+      ]
+    },
+    {
+      "id": "f-0031",
+      "unit": "webhook.routes.stripe",
+      "title": "Body parsing and the event insert run outside the try block and the event shape is not validated",
+      "detail": "req.text(), JSON.parse and the INSERT are outside the try, so a database outage or malformed body throws out of the handler with no controlled response. event.id, event.type and event.data.object are used without checks.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "s",
+      "evidence": [
+        "webhook-billing-slice/src/routes/stripe-webhook.js:5-15",
+        "webhook-billing-slice/src/routes/stripe-webhook.js:23-23"
+      ],
+      "recommendation": "Move parsing and the insert inside the try, return 400 for a body that is not a valid event, and check event.data.object exists before dispatching.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0032",
+      "unit": "webhook.routes.stripe",
+      "title": "A missing STRIPE_WEBHOOK_SECRET makes every webhook fail with 401 and no diagnostic",
+      "detail": "If the environment variable is unset, verifyStripeSignature returns false and every event is answered 'Invalid signature'. Nothing distinguishes a misconfigured server from a forged request.",
+      "dimension": "error-handling",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "webhook-billing-slice/src/routes/stripe-webhook.js:7-9",
+        "webhook-billing-slice/src/lib/webhook-crypto.js:4-4"
+      ],
+      "recommendation": "Fail fast at startup when STRIPE_WEBHOOK_SECRET is missing, or log a configuration error and return 500 instead of 401.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0033",
+      "unit": "app.screens.results",
+      "title": "Results gate fails open when completedCount is missing",
+      "detail": "The gate is written as campaign.completedCount < 1. When completedCount is undefined or NaN the comparison is false, so the results page renders (the heading reads 'Combined Reading ( answered)') instead of the locked state. Raising the threshold to 3 does not fix this; a privacy gate should refuse unless it can prove the threshold is met.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.85,
+      "effort": "xs",
+      "evidence": [
+        "target-app/src/screens/results.jsx:4-4",
+        "target-app/src/screens/results.jsx:14-14"
+      ],
+      "recommendation": "Invert the check so it fails closed: show the locked state unless Number.isInteger(campaign.completedCount) && campaign.completedCount >= MIN_RESPONSES.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "The gate is written as campaign.completedCount < 1. When completedCount is undefined the comparison is false, so the results page renders (with 'undefined answered' in the heading) instead of the locked state. Raising the threshold to 3 does not fix this; a privacy gate should refuse unless it can prove the threshold is met.",
+          "to": "The gate is written as campaign.completedCount < 1. When completedCount is undefined or NaN the comparison is false, so the results page renders (the heading reads 'Combined Reading ( answered)') instead of the locked state. Raising the threshold to 3 does not fix this; a privacy gate should refuse unless it can prove the threshold is met."
+        }
+      ]
+    }
+  ]
+}

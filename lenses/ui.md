@@ -24,10 +24,9 @@ enumerate: |
   exotic stacks. It is where the screens no glob declares live: routes that
   middleware hides or redirects into, screens the app switches with a state
   variable, and hand-rolled step, tab and wizard state, which is a second
-  route table nobody wrote down. On a real Next.js app a route glob returns
-  thirty screens and the five sweeps return 228. Skip 1b and you report 41
-  screens for an app that has 200, and every grade after that is confident
-  and wrong.
+  route table nobody wrote down. On a large Next.js app a route glob can
+  return a small fraction of the real screens. Skip 1b and every grade after
+  that is confident about the wrong inventory.
 
   Calibrate every line before you trust it. An enumerator that returns
   nothing is a broken command until you have proved this stack does not use

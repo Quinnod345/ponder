@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "pass": 3,
+  "skipped": false,
+  "question": "Do the recommendations actually fix what the findings describe, and do any two of them conflict when applied together?",
+  "notes": null,
+  "perspectives": {
+    "skeptic": {
+      "argument": "Tried to disprove the recommendations instead of the findings. Built scratch copies with each must and should recommendation applied and re-ran the pass-1 and pass-2 reproductions against them: fail-then-retry now applies the upgrade exactly once (business/20) and a third delivery is a duplicate; rotation headers verify in either order while a 1-hour-old or non-numeric timestamp is rejected; concurrent +5/+7 gives 22; null customer_email resolves by client_reference_id; missing metadata, 'abc', '-50' and an unknown tier are refused; foreign member 99 is skipped and a mid-loop failure leaves zero rows; the Pro button sends plan 'pro'; a rejected fetch paints the error banner; counts 1, 2, missing and NaN stay locked and 3 unlocks; the per-person score is gone. Every reproduction flipped, so no finding is describing a non-problem and no recommendation is a non-fix. Anchor check re-run: 32 live, 53 anchors, 0 problems. Nothing to delete. DONE.",
+      "confidence": 0.9
+    },
+    "builder": {
+      "argument": "Implementing the webhook fixes together exposed one pair of recommendations that pull against each other. f-0029 says roll the de-duplication row back on failure so Stripe's retry is processed; f-0030 says do not retry permanent failures endlessly and write a dead-letter record. Applied naively, the dead-letter row is written inside the transaction that is then rolled back, and a permanent failure returned as 500 is retried for days. The working shape, proven on the scratch copy, is: transient error -> roll back and return 500; permanent error -> roll back, then record the failed event outside the transaction and return 2xx. Rewriting f-0030's recommendation to say that. Every other recommendation was implemented as written and worked. NOT DONE: one edit; after it, DONE.",
+      "confidence": 0.85
+    },
+    "dreamer": {
+      "argument": "Looked for what only appears once the fixes exist. Applying the worker fixes raised one question nobody had asked: when an unpaid session is skipped, the event is still committed as processed - is the upgrade then lost? No: the later async_payment_succeeded is a different event id, and f-0028 already tells the reader to handle it. Applying the results fix showed a string count '3' now locks the page - that is the fail-closed behaviour f-0033 asks for, not a new defect. I found no failure mode that the fixed copies introduce and no file or dimension left unexamined: correctness, error handling, boundaries and concurrency each have reproduced findings; resource lifecycle has one (the dashboard effect) and nothing else in scope holds a resource. If the reader takes one paragraph from this audit: two written promises are being broken - 'your answers stay private until three people respond' and 'you get the plan you paid for' - and in both cases the breach is silent. DONE, zero adds.",
+      "confidence": 0.8
+    },
+    "empath": {
+      "argument": "Read the set as the person who has to schedule it. Seven musts is a believable first sprint: five are xs or s fixes (plan argument, loading flag, tenant filter, score column, threshold) and two are m (webhook transaction, organisation lookup by id). The shoulds are hardening on the same paths and the coulds are prop guards, dead code and one product question (f-0015). The fix proofs changed no ranking: nothing turned out harder than its effort grade and nothing turned out not to matter. No must is below 0.75 confidence. Nothing to re-grade. DONE.",
+      "confidence": 0.8
+    }
+  },
+  "at": "2026-12-10T20:43:02.200Z"
+}

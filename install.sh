@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install ponder: one canonical repo, symlinked into every agent harness that can use it.
 #
-# One-line install from anywhere (pinned to a verified commit):
-#   curl -fsSL https://raw.githubusercontent.com/Quinnod345/ponder/a27da06f2852c08d8f5a2a077dcb703c72ee5c9c/install.sh | sh
+# One-line install from anywhere (installs the latest `main`; set PONDER_REF to pin):
+#   curl -fsSL https://raw.githubusercontent.com/Quinnod345/ponder/main/install.sh | sh
 #
 # Or from a local checkout:
 #   git clone https://github.com/Quinnod345/ponder.git ~/code/ponder

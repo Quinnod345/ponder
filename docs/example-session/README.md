@@ -1,10 +1,12 @@
 # Example session — pondering a mail client's screens
 
-A real, complete `ponder` run, kept so the loop can be read rather than described. Nothing
-here was hand-written after the fact: every file under `.ponder/mail-ui/` was produced by the
-engine. The subject is committed too — the six screens under `src/screens/` — and the four
-passes' inputs are kept under `.ponder/tmp/`, so the whole session replays against the
-current engine. That is how the numbers below stay honest when the engine's signals change.
+A worked example, kept so the loop can be read rather than described. The pass inputs were
+authored to exercise the protocol and replayed through the engine in one go, so it shows how
+Ponder behaves, not how well a model reviews. Nothing under the session folder was
+hand-edited after the fact: every file under `.ponder/mail-ui/` was produced by the engine.
+The subject is committed too — the six screens under `src/screens/` — and the four passes'
+inputs are kept under `.ponder/tmp/`, so the whole session replays against the current
+engine. That is how the numbers below stay honest when the engine's signals change.
 
 **Subject:** the mail client's screens · **Lens:** `ui` · **Result:** converged after 4 of a
 6-pass budget · **Coverage:** 6 of 6 screens graded, after three phantom units left the
@@ -88,17 +90,9 @@ for:
 ## What it found
 
 Seven `must` findings survived to the apply plan (`ponder apply --dry-run --session mail-ui`).
-The set has a shape, which is what four passes bought over one:
-
-- **`f-0015`** (Dreamer, pass 1) — error handling exists on exactly one screen. Five screens
-  destructure `error` and never read it, so a failed request leaves the spinner up forever.
-  No single-screen appraisal found this; it came from reading all six screens as one column.
-- **`f-0014`** (Builder, pass 1) — absence is unhandled product-wide rather than screen by
-  screen. Filed as one systemic finding precisely so the plan does not order it as four
-  unrelated tickets that would produce four different empty states.
-- **`f-0004`** — the thread screen's raw HTTP status. The Empath raised its severity to `must`
-  on pass 1 with an explicit ranking argument: reach × stakes × recoverability puts it first,
-  because thread is the screen a person reaches from a shared link with no other route in.
+The finding text was written for the example and does not all match the stub screens: every
+stub reads `error`, for instance, although `f-0015` says five of them do not. Read the
+findings for how they move through the loop, not as a review of this code.
 
 Pass 2's phantom finding also changed the meaning of an existing one: `f-0006` (compose never
 says a draft was saved) got worse, not better, once drafts turned out not to exist — the work
@@ -108,17 +102,18 @@ its reasoning.
 ## Re-running it
 
 The session is closed, so the loop commands refuse it; `status`, `report` and `apply --dry-run`
-still read it.
+still read it. Run these from the repository root; `--dir` points Ponder at this example
+instead of the repository's own sessions:
 
 ```sh
-ponder status --session mail-ui
-ponder apply --dry-run --session mail-ui
+ponder status --session mail-ui --dir docs/example-session
+ponder apply --dry-run --session mail-ui --dir docs/example-session
 ```
 
 To replay it from scratch against whatever the engine does today, delete `.ponder/mail-ui/`
 and feed the files in `.ponder/tmp/` back through `predict → units → grade → deliberate →
 delta → judge → decide` in pass order, with the four predictions and four decision reasons
-below. The phantom verification reads the real `src/screens/` directory committed here, so
+below, adding `--dir docs/example-session` to every command. The phantom verification reads the real `src/screens/` directory committed here, so
 `drafts.jsx` and `labels.jsx` must stay absent for the replay to reproduce.
 
 | Pass | `predict --churn` | `predict --claim` |

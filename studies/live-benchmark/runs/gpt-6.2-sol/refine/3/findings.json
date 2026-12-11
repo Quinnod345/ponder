@@ -1,0 +1,165 @@
+{
+  "findings": [
+    {
+      "title": "Results unlock before three participants complete the checkup",
+      "detail": "The survey promises to withhold the combined reading until three teammates complete the checkup. The results branch opens at one or two completions, and an undefined count also passes the comparison. The branch displays the supplied aggregate and PDF link or throws if the aggregate is missing.",
+      "file": "target-app/src/screens/results.jsx:4",
+      "severity": "must",
+      "recommendation": "Enforce the threshold in the aggregate API and PDF handler using the count of distinct completed participants whose answers contribute to the same results snapshot. Verify campaign authorization for both requests. Give ineligible campaigns a three-participant waiting message and handle eligible results that are still loading or unavailable. Test zero through three contributors, missing counts, and a missing aggregate."
+    },
+    {
+      "title": "Invitations expose individual scores alongside participant names",
+      "detail": "The invitation roster renders a named score for every completed participant. This discloses an individual result despite the survey's promise that leadership receives a combined reading.",
+      "file": "target-app/src/screens/invitations.jsx:21",
+      "severity": "must",
+      "recommendation": "Remove the individual-score column and omit individual scores from the server response that supplies the roster. Keep completion status available for invitation management."
+    },
+    {
+      "title": "Campaign member attachment omits the member tenant check",
+      "detail": "The campaign lookup is scoped to the current tenant, but the member lookup uses only the member ID. The action can attempt to link a member from another tenant to the current tenant's campaign.",
+      "file": "target-app/src/actions/team-actions.js:12",
+      "severity": "must",
+      "recommendation": "Check the campaign and every requested member against the current tenant within the same transaction as the link write. Enforce the tenant relationship in the write or with a database constraint so the insert preserves it. Use the same rejection for missing and out-of-tenant IDs, and verify the batch leaves no new links in either case."
+    },
+    {
+      "title": "The Pro upgrade button requests Business checkout",
+      "detail": "The Pro button passes the selected Pro tier to startUpgrade, but startUpgrade always sets the checkout plan to Business. The payload requests the Business tier advertised at $99 per month when the user selected Pro at $29 per month.",
+      "file": "target-app/src/screens/billing.jsx:5",
+      "severity": "must",
+      "recommendation": "Pass the selected tier as the checkout plan and derive any required source tier from the current subscription. Verify that each button selects the matching Stripe price and that fulfillment applies the tier represented by that paid price."
+    },
+    {
+      "title": "Stripe retries skip upgrades after a transient failure",
+      "detail": "The event insert happens before the organization update. With independently committed queries, a failed update returns HTTP 500 and leaves the event ID recorded. The next delivery returns HTTP 200 as a duplicate while the upgrade is still missing. The audit confirmed this sequence with an in-memory database stub.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12",
+      "severity": "must",
+      "recommendation": "Use one database transaction and connection for the event insert, checkout fulfillment record, and organization mutation. Roll back all writes on a retryable failure and acknowledge only after commit. Test a write failure followed by redelivery and concurrent copies of one event. Reconcile historical event IDs against verified purchases and applied entitlements because the existing event table records receipt without a fulfillment outcome."
+    },
+    {
+      "title": "Checkout completion grants an upgrade before confirming payment",
+      "detail": "The handler processes checkout.session.completed without checking payment_status and ignores later asynchronous payment events. If a delayed payment method is enabled, a session can complete before payment settles, and the initial event grants entitlements at that point.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22",
+      "severity": "must",
+      "recommendation": "Require payment confirmation before granting paid entitlements. If delayed payment methods are enabled, fulfill on checkout.session.async_payment_succeeded for the eligible session. Preserve an already fulfilled checkout if an older pending notification arrives later. Verify pending completion followed by payment success or failure and delivery in reverse order."
+    },
+    {
+      "title": "Billing email alone determines which organization is upgraded",
+      "detail": "The worker ignores the Stripe customer ID and resolves the organization from customer_email. A checkout with no email cannot match this query. If the database permits multiple organizations with the same billing email, the worker updates whichever row is returned first.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:7",
+      "severity": "must",
+      "recommendation": "Bind each checkout session to the authorized organization when the server creates it, and verify the Stripe customer against that record before fulfillment. Backfill outstanding checkouts from verified Stripe customer mappings. Send unresolved or conflicting sessions to reconciliation without changing entitlements."
+    },
+    {
+      "title": "Two event IDs can fulfill the same Stripe Checkout Session twice",
+      "detail": "Deduplication uses event.id, and the worker applies seat changes without checking the Checkout Session ID. In a local check, repeating the first event ID left the limit at 15, but a second event ID for the same paid session raised it from 15 to 20.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:13",
+      "severity": "should",
+      "recommendation": "Add a unique fulfillment record keyed by Checkout Session ID. Create it only for an eligible paid session and commit it with the entitlement mutation. Retain event-level deduplication for delivery retries. Verify that distinct event IDs for the same session grant seats once and distinct paid sessions each grant their seats."
+    },
+    {
+      "title": "Checkout can grant entitlements without an identified upgrade purchase",
+      "detail": "The route treats every checkout.session.completed as an upgrade, and the worker defaults missing tier and seat metadata to Pro and five seats. A local check with a paid session and empty metadata confirmed both changes. When metadata is present, the worker accepts arbitrary tiers and converts seat values without validating them.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:3",
+      "severity": "should",
+      "recommendation": "Require the session to match a server-created upgrade record or a verified purchase of an eligible upgrade price. Derive the tier and seat change from that purchase and validate allowed tiers and integer seat bounds. Acknowledge unrelated checkout events without changing entitlements and send recognized upgrades with missing purchase data to reconciliation. Test a paid session with no upgrade purchase alongside a valid upgrade."
+    },
+    {
+      "title": "The roster exposes participant survey magic links",
+      "detail": "The invitations screen renders a /survey/:hash path for every participant, including participants who already completed the survey. If the hash alone grants access, every roster viewer receives the credentials for those invitations. The survey authorization code is outside the supplied slice.",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "should",
+      "recommendation": "Verify how the survey route authenticates invitations. If the hash grants access, remove it from the roster response and markup and deliver links through the invitation flow. Preserve any required link delivery action with explicit authorization."
+    },
+    {
+      "title": "Seat-limit arithmetic can lose concurrent purchases or concatenate values",
+      "detail": "The worker reads seat_limit, adds the delta in JavaScript, and writes an absolute value. Two concurrent five-seat purchases from 10 seats wrote 15 in a local check. When the database stub returned the existing limit as the string '10', the worker passed '105' to the update for a single five-seat purchase. Production column and driver types are unverified.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "should",
+      "recommendation": "Apply the validated seat delta as an atomic increment on the organization row in the fulfillment transaction. Keep the calculation in the database's numeric type. Check the column type and verify that two distinct five-seat purchases starting from 10 seats end at 20."
+    },
+    {
+      "title": "Stripe receives success when the organization update affects zero rows",
+      "detail": "The worker discards the result of its UPDATE. If the selected organization disappears before the write, the query can report zero affected rows while the worker resolves normally. An in-memory database stub confirmed that the webhook still returns HTTP 200 with ok set to true.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:17",
+      "severity": "should",
+      "recommendation": "Check the update result or RETURNING before committing fulfillment. Treat a missing organization as a reconciliation failure. If tier updates use a freshness condition, distinguish an intentional stale-tier skip from a missing organization and apply any independently eligible seat change at most once."
+    },
+    {
+      "title": "Late checkout deliveries can overwrite a newer plan tier",
+      "detail": "Every organization update replaces plan_tier with the tier from the arriving checkout session. If an older Pro checkout arrives after a newer Business checkout for the same organization, the older checkout can leave the organization on Pro.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:18",
+      "severity": "should",
+      "recommendation": "Resolve the tier from the authoritative subscription state or persist a reliable ordering key and compare it atomically with the tier update. Track separately purchased seat additions by checkout so an older tier transition cannot overwrite a newer tier or discard an eligible seat addition. Verify both delivery orders."
+    },
+    {
+      "title": "Stripe signature verification omits freshness and drops alternate signatures",
+      "detail": "The verifier uses the timestamp in the HMAC but never checks its age. Converting the header to an object keeps only the final v1 signature, so the result for a multi-signature delivery depends on signature ordering. Hex decoding also lacks a strict digest-format check.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5",
+      "severity": "should",
+      "recommendation": "Verify the original request bytes with Stripe's webhook SDK before decoding and processing the event. Configure the timestamp tolerance and signing-secret rotation. Check multiple v1 signatures in either order, stale timestamps, and strict digest formatting. Keep delivery deduplication separate from signature freshness."
+    },
+    {
+      "title": "A rejected dashboard request leaves the loading screen visible",
+      "detail": "The rejection handler leaves isLoading true, which hides the first error. A later successful request clears loading but leaves the previous error displayed. Requests for different api instances can settle out of order. A rejection with null also throws while reading err.message before the fallback can run.",
+      "file": "target-app/src/screens/dashboard.jsx:15",
+      "severity": "should",
+      "recommendation": "Provide a retry from the error state. Reset loading and error for each request, use a fallback for rejections without a message, and clear loading when the active request settles. Ignore or cancel superseded requests. Test initial failure, a successful retry, and responses that settle out of order."
+    },
+    {
+      "title": "The legacy export route references a missing screen",
+      "detail": "The registered component for /settings/legacy-export is src/screens/legacy-export.jsx, which is absent from target-app. The route cannot resolve that screen from this folder.",
+      "file": "target-app/src/router.js:7",
+      "severity": "should",
+      "recommendation": "Restore the export screen or point the route to the supported export destination. If the feature was retired, remove the stale route and any links to it. Check that all registered component paths resolve."
+    },
+    {
+      "title": "The dashboard setup step discards both input values",
+      "detail": "The welcome screen presents Priority and Internal schema version inputs, but Next reads neither field. Setting the step to configure immediately renders Workspace Overview because no configuration step is implemented.",
+      "file": "target-app/src/screens/dashboard.jsx:34",
+      "severity": "should",
+      "recommendation": "Have Next open the configuration step and carry forward the selected priority. Use a labeled control with the supported Low, Medium, and High values. Set any required schema version in application code. Test that the selected priority survives the transition."
+    },
+    {
+      "title": "A campaign member batch can leave partial changes",
+      "detail": "The action looks up and inserts members one at a time. With independently committed writes, a later insert failure leaves earlier links behind. A local stub also confirmed success after skipping a missing member and one lookup per character when a scalar string is passed. Repeated IDs trigger repeated insert attempts.",
+      "file": "target-app/src/actions/team-actions.js:11",
+      "severity": "should",
+      "recommendation": "Validate that memberIds is an accepted collection of member IDs and reject scalar strings before doing any lookups. Deduplicate and validate the complete batch before inserting links in the same transaction. Enforce unique campaign-member pairs for safe retries. Test scalar input, missing and duplicate IDs, and rollback after an insert failure."
+    },
+    {
+      "title": "Billing can request another checkout while one is pending",
+      "detail": "Both upgrade buttons stay enabled while onCheckout is pending. The callback ran twice in a local check with the first promise unresolved. If the callback creates a session per request, repeat clicks can create competing Checkout Sessions. The screen also provides no feedback if the request rejects.",
+      "file": "target-app/src/screens/billing.jsx:4",
+      "severity": "should",
+      "recommendation": "Guard both buttons with the same pending checkout state, display a failure, and allow retry. Use a stable server-side idempotency key for the same checkout attempt so a retry after a timeout can recover the original session. Verify rapid clicks and a retry after a lost checkout response."
+    },
+    {
+      "title": "Survey rating inputs have no accessible names",
+      "detail": "Each question's legend names its fieldset, while the number input itself has no associated label. Users navigating by form control may encounter a rating input without the question it answers.",
+      "file": "target-app/src/screens/survey.jsx:18",
+      "severity": "should",
+      "recommendation": "Give each rating input an accessible name by associating the question prompt with the input, using a label or aria-labelledby. Verify the computed name for each input."
+    },
+    {
+      "title": "Survey responses can enter the URL through native form submission",
+      "detail": "The survey form delegates submission directly to onSubmit and leaves the HTML form method at its GET default. If the callback is absent or fails to cancel submission synchronously, the browser can put answer fields into the current URL's query string. The supplied code does not include the callback implementation.",
+      "file": "target-app/src/screens/survey.jsx:14",
+      "severity": "could",
+      "recommendation": "Have the form cancel native submission synchronously before calling the client callback. Declare POST for native behavior and specify the survey endpoint if native submission is supported. Check that valid answers stay out of the URL when the callback is absent or fails."
+    },
+    {
+      "title": "The legacy settings modal has low contrast and missing dialog behavior",
+      "detail": "The modal sets gray text on white at approximately 1.61 to 1 contrast. It renders as a generic div without accessible dialog semantics or keyboard focus management.",
+      "file": "target-app/src/screens/legacy-v1-modal.jsx:6",
+      "severity": "could",
+      "recommendation": "If the legacy modal is reachable, use an accessible dialog with an explicit name, focus placement and restoration, and Escape dismissal. Use text colors that meet the applicable contrast requirements and verify keyboard interaction."
+    },
+    {
+      "title": "Webhook errors escape the handler or expose internal messages",
+      "detail": "JSON parsing and the event insert run outside the try block. A local stub confirmed that an insert error rejects the handler instead of producing its controlled response. Errors caught during fulfillment return the underlying exception message in the HTTP body.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:11",
+      "severity": "could",
+      "recommendation": "Validate signed event structure before inserting it. Return a controlled client error for malformed payloads and a generic retryable response for transient persistence or fulfillment failures. Log diagnostic details with the event ID internally when available."
+    }
+  ]
+}

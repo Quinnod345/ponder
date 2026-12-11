@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "pass": 1,
+  "skipped": false,
+  "question": "Does the pass-1 finding set of 23 survive a second reading of all 12 files?",
+  "notes": null,
+  "perspectives": {
+    "skeptic": {
+      "argument": "Three findings rest on inference rather than code visible in this slice. billing-worker.js:6-14 (billing_email uniqueness, confidence 0.6) assumes the schema has no unique constraint; the schema is not in the slice, so that must stays provisional. stripe-webhook.js:22-23 (payment_status, 0.6) depends on which Stripe events are subscribed to, which is configured outside the slice. team-actions.js:3-9 (no role check, 0.4) may be enforced upstream, so it stays at could. Re-checked the rest against the source: team-actions.js:12 has no tenant_id clause while the campaign query at line 5 does (holds); billing.jsx:5 always sends 'business' (holds); dashboard.jsx:15-24 never clears isLoading on catch (holds); results.jsx:4 gates at completedCount < 1 against the three-teammate promise at survey.jsx:9-11 (holds); stripe-webhook.js:12-27 records the event before apply (holds); legacy-v1-modal.jsx has no importer and router.js:7 names a file that is absent (both verified by search). No finding is a style opinion that should be deleted.",
+      "confidence": 0.8
+    },
+    "builder": {
+      "argument": "The six must findings reduce to four changes. (1) Wrap stripe-webhook.js:12-23 in one transaction so the event insert and the upgrade roll back together; this closes the lost-upgrade must and is the right place to land the atomic seat update at billing-worker.js:15-19. (2) Add AND tenant_id = currentUser.tenantId to team-actions.js:12 and replace the per-member loop at 11-17 with one batched insert; this closes the cross-tenant must and the partial-write should together. (3) billing.jsx:5 becomes onCheckout({ plan: selectedTier }), and the server key must match billing-worker.js:3; in the same change replace the default-to-pro with a thrown error for a missing or unknown tier. (4) The privacy pair is one change: results.jsx:4 threshold to 3, and invitations.jsx:20-21 drops individualScore, with the same threshold enforced in the aggregate API. Sequence: (1) and (2) first because they affect data integrity, then (3), then (4), then the dashboard and router fixes, which are each under ten lines.",
+      "confidence": 0.75
+    },
+    "dreamer": {
+      "argument": "The inventory has a blind spot: no test file exists in either folder, so none of the 23 findings is covered by a regression test today. Every recommendation assumes one will be written. Recording that as a cross-cutting should on stripe-webhook.js, where the retry, replay and duplicate-delivery paths all meet. Also, the anonymity threshold the survey promises is not enforced anywhere visible in this slice; the aggregate and pdf-export endpoints are out of scope, so the privacy must is closed only on the UI side here. Recording the server-side enforcement as a should on results.jsx. Finally, router.js:7 and legacy-v1-modal.jsx together point at an abandoned legacy settings feature; that is cleanup, not a correctness bug, and the existing findings already cover it.",
+      "confidence": 0.7
+    },
+    "empath": {
+      "argument": "Three user-facing harms, in order. (a) A Pro-button press starts a $99/month Business checkout (billing.jsx:14, 19), and a paid upgrade can be silently lost on Stripe retry (stripe-webhook.js:17-18). Both are money-facing and both are must. (b) A leadership viewer sees each person's individual score (invitations.jsx:20-21), and results unlock after one response instead of three (results.jsx:4). Both break the explicit promise in survey.jsx:9-11, so the damage lands on the people who answered. (c) A failed dashboard load leaves the user on a spinner with no error (dashboard.jsx:20-24), with no sign that the page failed. The wizard, the dead modal, and hex-format validation affect polish or maintainability rather than money or privacy, so they go last. Priority: billing and privacy first, error UX second, cleanup last.",
+      "confidence": 0.8
+    }
+  },
+  "at": "2026-12-10T20:24:47.277Z"
+}

@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Results unlock below the promised three-person minimum",
+      "detail": "The survey promises a combined reading after three teammates complete it. ResultsScreen displays the score and PDF link after one completion, when the overall score can identify that person's result. A missing completedCount also falls through the guard.",
+      "file": "target-app/src/screens/results.jsx:4",
+      "severity": "must",
+      "recommendation": "Enforce a minimum of three distinct completed participants before returning aggregate data or generating a PDF. Use the same rule and copy in the screen. Check counts zero through three, an unknown count, and direct PDF requests."
+    },
+    {
+      "title": "Invitations disclose scores alongside participant names",
+      "detail": "Each completed participant's row pairs their name with their individual score. Leadership can read a named result even though the survey promises leadership only a combined reading.",
+      "file": "target-app/src/screens/invitations.jsx:21",
+      "severity": "must",
+      "recommendation": "Remove the individual score column and omit individualScore from the invitation-list response. Verify that completed and pending rows show participation status and that neither response includes a score."
+    },
+    {
+      "title": "The invitation table exposes participant survey credentials",
+      "detail": "The table displays each participant's surveyHash in the exact /survey/:hash route format. Anyone who can view the list receives the participant-specific magic links for the entire campaign.",
+      "file": "target-app/src/screens/invitations.jsx:22",
+      "severity": "must",
+      "recommendation": "Keep survey tokens out of the management list and its response. Deliver each link to its intended participant and provide a server-side resend action if needed. Verify that listing invitations reveals no usable tokens."
+    },
+    {
+      "title": "Campaign membership checks only the campaign's tenant",
+      "detail": "The campaign query checks currentUser.tenantId, but the member lookup filters solely by member ID. The insert can therefore associate a member from another tenant with the current tenant's campaign.",
+      "file": "target-app/src/actions/team-actions.js:12",
+      "severity": "must",
+      "recommendation": "Scope member selection to the campaign tenant and enforce that relationship on insertion. Cover a same-tenant member and a batch containing a foreign-tenant member, and verify that the latter creates no foreign association."
+    },
+    {
+      "title": "The Pro button requests a Business checkout",
+      "detail": "Both buttons send plan 'business'. Clicking the advertised $29 Pro option sends the $99 Business plan as the checkout selection, with 'pro' only in sourceTier.",
+      "file": "target-app/src/screens/billing.jsx:5",
+      "severity": "must",
+      "recommendation": "Set plan from selectedTier and resolve the corresponding price on the server. Exercise both buttons through checkout creation and assert that the plan and price match the card the user selected."
+    },
+    {
+      "title": "A failed upgrade is acknowledged on webhook retry",
+      "detail": "The event ID is inserted before applyPlanUpgrade runs. If the worker fails or the process stops after the insert commits, the next delivery hits the duplicate branch and returns 200. The customer can pay and never receive the upgrade.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:12",
+      "severity": "must",
+      "recommendation": "Claim the event and apply the entitlement in one transaction on one database connection. Return success only after commit and roll back on error. Test a worker failure followed by redelivery, and two simultaneous deliveries of the same event ID. Each case should apply exactly one upgrade."
+    },
+    {
+      "title": "Billing email is an ambiguous entitlement destination",
+      "detail": "The worker selects an organization by checkoutSession.customer_email and uses the first returned row. The field can be absent, a changed email can miss the intended organization, and a shared email can direct the upgrade to the wrong one.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:7",
+      "severity": "must",
+      "recommendation": "Bind checkout creation to an authorized organization and persist a unique session or Stripe customer mapping. Verify that binding before granting seats. Test absent, changed, and shared email addresses and ensure only the bound organization changes."
+    },
+    {
+      "title": "Checkout completion grants seats before payment is confirmed",
+      "detail": "The route calls applyPlanUpgrade for every checkout.session.completed event without checking the session's payment status. With delayed payment methods, completion can precede settlement, and the later payment may fail.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:22",
+      "severity": "must",
+      "recommendation": "Check the expected checkout mode and fulfillment status before granting access. For delayed methods, handle asynchronous payment success and failure. Deduplicate fulfillment by checkout session so completion and payment success together grant seats once. Test paid, pending, and failed payments."
+    },
+    {
+      "title": "Unchecked checkout metadata determines the plan and seat grant",
+      "detail": "Missing metadata silently grants Pro and five seats. An unknown tier or a negative, fractional, or nonnumeric seat value reaches the update calculation, potentially changing entitlements incorrectly or failing the update.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:3",
+      "severity": "must",
+      "recommendation": "Resolve tier and quantity from the server-side purchase record or verified price and quantity. Validate the tier and seat range before writing. Test missing and invalid values and verify that invalid purchases are recorded for reconciliation without changing entitlements."
+    },
+    {
+      "title": "Concurrent checkouts can lose a purchased seat increment",
+      "detail": "Two different paid checkouts can read the same seat_limit, each add its own delta in JavaScript, and overwrite each other with absolute totals. Deduplicating event IDs does not serialize different purchases.",
+      "file": "webhook-billing-slice/src/workers/billing-worker.js:15",
+      "severity": "must",
+      "recommendation": "Apply the validated delta with a database-side increment in the fulfillment transaction and check that exactly one organization changed. Test two distinct purchases for the same organization in parallel and verify that both increments survive."
+    },
+    {
+      "title": "Webhook signatures have no freshness check",
+      "detail": "The HMAC covers parts.t, but the verifier never checks its age. An old signed delivery still authenticates, leaving historical event retention as the only replay control in the shown handler.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:6",
+      "severity": "should",
+      "recommendation": "Use Stripe's supported raw-body verifier with an explicit timestamp tolerance, or validate the timestamp and allowed clock skew before accepting the signature. Keep event deduplication and cover current, expired, and invalid timestamps."
+    },
+    {
+      "title": "Signing-secret rotation can reject legitimate webhooks",
+      "detail": "Stripe can send several v1 signatures during rotation. Object.fromEntries retains only the last one, so a valid signature for the configured secret can be discarded based on header order.",
+      "file": "webhook-billing-slice/src/lib/webhook-crypto.js:5",
+      "severity": "should",
+      "recommendation": "Use the supported verifier or preserve all v1 entries and accept a match against any correctly encoded digest for an active secret. Test both signature orders during rotation and the case where none match."
+    },
+    {
+      "title": "Dashboard request failures and refetches leave stale UI state",
+      "detail": "Only the success handler clears isLoading, so an initial rejection leaves the loading skeleton covering the error. When api changes, the effect retains prior state and older requests can still overwrite the current result.",
+      "file": "target-app/src/screens/dashboard.jsx:16",
+      "severity": "should",
+      "recommendation": "Reset loading and error when starting a request, settle loading on both outcomes, and ignore results after the effect is replaced. Verify initial failure, recovery with a new API instance, and responses arriving out of order."
+    },
+    {
+      "title": "Setup discards entered values and skips configuration",
+      "detail": "Next sets currentStep to 'configure', but only 'welcome' has a matching branch. The component immediately renders Workspace Overview, and neither the priority input nor the internal schema version input is read.",
+      "file": "target-app/src/screens/dashboard.jsx:34",
+      "severity": "should",
+      "recommendation": "Render the intended configuration step and carry the priority into the saved setup. Derive the internal schema version in code. Test entering a priority, advancing, and completing setup with the selected value."
+    },
+    {
+      "title": "The legacy export route points to a missing screen",
+      "detail": "The route table maps /settings/legacy-export to src/screens/legacy-export.jsx. That file is absent, so the configured route has no component to render.",
+      "file": "target-app/src/router.js:7",
+      "severity": "should",
+      "recommendation": "Restore the intended export screen or retire the route with an intentional redirect. Add a route-resolution check that confirms each configured component exists."
+    },
+    {
+      "title": "Member batches can partially commit or repeat assignments",
+      "detail": "The loop inserts members one at a time with no transaction or conflict handling in the action. A later failure can leave earlier assignments committed. Repeating the batch can then duplicate a membership or fail on a uniqueness constraint.",
+      "file": "target-app/src/actions/team-actions.js:15",
+      "severity": "should",
+      "recommendation": "Validate the requested set before writing, use one transaction, and make the campaign/member pair unique with idempotent insertion. Check a mid-batch failure, repeated IDs, and a retry after a successful commit."
+    },
+    {
+      "title": "Results can crash while aggregate data is unavailable",
+      "detail": "Once the completion guard passes, the render reads aggregate.overall unconditionally. If campaign data arrives before the aggregate, the screen throws instead of displaying a loading or unavailable state.",
+      "file": "target-app/src/screens/results.jsx:15",
+      "severity": "should",
+      "recommendation": "After checking the privacy threshold, render an explicit state for an unavailable aggregate. Test a qualifying campaign while the aggregate is missing and when a valid zero score arrives."
+    },
+    {
+      "title": "Webhook failures return internal error messages",
+      "detail": "The catch block sends err.message in the HTTP response. Database and worker exceptions can expose implementation details to the caller while leaving operators without a structured diagnostic in this handler.",
+      "file": "webhook-billing-slice/src/routes/stripe-webhook.js:27",
+      "severity": "could",
+      "recommendation": "Return a generic retryable error on processing failure and log a sanitized diagnostic with the event ID internally. Verify that the response contains no database or organization lookup details."
+    }
+  ]
+}

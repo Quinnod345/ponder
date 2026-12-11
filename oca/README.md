@@ -152,9 +152,8 @@ point in the series is a real prediction scored against a real outcome.
 
 > This used to be otherwise, and it mattered. `recordPass()` coerced pass 1's null churn to
 > `0`, so pass 1 opened a forecast of `churn 0.000` for pass 2 — a prediction nothing
-> supported — which pass 2 then refuted at whatever pass 2 actually churned. On the real
-> 228-screen run that put a spurious `0.162` at the head of a series whose real content was
-> `0.065 → 0.019`, and the README told you to ignore row 1. Telling a reader to skip a row is
+> supported — which pass 2 then refuted at whatever pass 2 actually churned. That put a
+> spurious point at the head of every series, and the README told you to ignore row 1. Telling a reader to skip a row is
 > not a fix: a series with a fabricated first point is a series people will misread the
 > moment they plot it.
 >
