@@ -39,6 +39,11 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   batches and counts against the same judge call cap. The primary report retains
   both registered judges and their original threshold requirements. This
   contingency was recorded before opening the blind batches.
+- The transport later ended during round two. Ninety-five completed jobs and the
+  durable launch log survived. Three active OpenAI jobs were restarted in fresh
+  sessions. Their earlier starts remain in the budget ledger. The resumed
+  runner is detached from the tool transport, with the same per-provider
+  concurrency and stopping rules.
 
 ## Before registration (pilot only, not deviations)
 
