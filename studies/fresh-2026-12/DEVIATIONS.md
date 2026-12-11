@@ -2,7 +2,30 @@
 
 Every change made after `PREREG.sha256` was committed is listed here, with the reason and the runs it affects.
 
-None yet.
+## After registration
+
+- Before judging, the scoring runner was updated to keep both judges within the
+  documented call cap, stop each lane on allowance errors, record every judge call,
+  isolate the judge CLI homes, and validate complete label sets. Blind batches now
+  share a label for identical findings at the same snapshot, and include all cited files
+  and descriptions of defects that stopped applying. These changes apply to both
+  judges and every scored arm.
+- The report adds defects found by kind, retractions conditional on the defect
+  having been reported, an index of all planned jobs, and readable tables. It
+  uses visible assistant usage as a lower bound when a cut Claude turn has no
+  completion totals and leaves an unavailable total blank. These reporting
+  changes apply across arms.
+- The first seven launches were affected by a collector error. The runner tried
+  to write stage metadata after clearing the stage directory without recreating
+  it. The missing directory creation was restored. Those seven launches count
+  toward the budget, and the affected jobs start again in fresh sessions.
+  The runner also terminates its own tool sessions if it exits unexpectedly.
+- The leak scan now enumerates directories when building its home-folder name
+  filter. A fixture's `package.json` triggered the old filter because a file of
+  the same name exists in the host home directory.
+- A tool transcript quoted an absolute example path from the pinned Ponder skill.
+  The export scan masks those paths before judge input is prepared. It leaves
+  fixture-relative citations intact.
 
 ## Before registration (pilot only, not deviations)
 

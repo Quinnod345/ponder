@@ -42,6 +42,11 @@ let deadline = Infinity;
 let stageCount = 0;
 let turnCount = 0;
 const paused = new Set();
+const children = new Set();
+
+function killGroup(pid) {
+  try { process.kill(-pid, 'SIGKILL'); } catch {}
+}
 for (const d of [WORK, path.join(process.env.BENCH_SHORT || '/private/tmp/pfb', 'w')]) fs.mkdirSync(d, { recursive: true });
 
 // ---------------------------------------------------------------------------
@@ -286,6 +291,7 @@ function execTurn({ argv, ws, env, cli, capMs, capTools, interruptAfter, log, to
     const started = Date.now();
     const [program, ...args] = argv;
     const child = spawn(program, args, { cwd: ws, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    if (child.pid) children.add(child.pid);
     const events = [];
     let buf = '';
     let err = '';
@@ -294,9 +300,7 @@ function execTurn({ argv, ws, env, cli, capMs, capTools, interruptAfter, log, to
     const kill = (why) => {
       if (stop) return;
       stop = why;
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch {}
+      if (child.pid) killGroup(child.pid);
     };
     const onLine = (line) => {
       if (!line.trim()) return;
@@ -328,6 +332,7 @@ function execTurn({ argv, ws, env, cli, capMs, capTools, interruptAfter, log, to
     child.stderr.on('data', (d) => (err += d));
     const timer = setTimeout(() => kill('time-cap'), Math.max(1000, capMs));
     child.on('close', (code) => {
+      children.delete(child.pid);
       clearTimeout(timer);
       if (buf.trim()) onLine(buf);
       if (err) fs.appendFileSync(log, JSON.stringify({ stderr: err.slice(-20000) }) + '\n');
@@ -726,6 +731,7 @@ async function runStage({ job, stage, ws, turns, resume, caps, interruptAfter, m
     }))
   };
   fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
   fs.writeFileSync(path.join(dest, 'meta.json'), scrub(JSON.stringify(meta, null, 2)) + '\n');
   writeJson(path.join(dest, 'reads.json'), reads.seen);
   const saved = (file, v) => fs.writeFileSync(path.join(dest, file), scrub(JSON.stringify(v, null, 2)) + '\n');
@@ -846,4 +852,15 @@ async function main() {
   );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+    children.forEach(killGroup);
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  });
+  try {
+    await main();
+  } catch (error) {
+    children.forEach(killGroup);
+    throw error;
+  }
+}

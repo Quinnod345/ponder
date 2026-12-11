@@ -11,10 +11,14 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const dirs = process.argv.slice(2).length ? process.argv.slice(2) : [path.join(HERE, 'runs'), path.join(HERE, 'judging'), path.join(HERE, 'results')];
+const redact = process.argv.includes('--redact-local-paths');
+const targets = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+const dirs = targets.length ? targets : [path.join(HERE, 'runs'), path.join(HERE, 'judging'), path.join(HERE, 'results')];
 const user = os.userInfo().username;
 const words = new Set(fs.existsSync('/usr/share/dict/words') ? fs.readFileSync('/usr/share/dict/words', 'utf8').toLowerCase().split('\n') : []);
-const homeNames = fs.readdirSync(os.homedir())
+const homeNames = fs.readdirSync(os.homedir(), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
   .filter((n) => !words.has(n.toLowerCase()) && !words.has(n.toLowerCase().replace(/e?s$/, ''))).filter((n) => !n.startsWith('.') && n.length > 4 && !['Library', 'Public', 'Movies', 'Music', 'Pictures', 'Applications', 'Desktop', 'Documents', 'Downloads'].includes(n));
 const patterns = [
   ['home path', new RegExp(os.homedir().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))],
@@ -24,14 +28,25 @@ const patterns = [
   ['host temp path', /(?:\/private)?\/var\/folders\/[\w-]+\/[\w-]+/],
   ['credential-like value', /\b(?:sk-ant-|sk-proj-|ghp_|gho_|github_pat_)[A-Za-z0-9_-]{16,}\b|\beyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\b/],
   ['app bundle list', /\.app\s*\|.*\.app/],
-  ['home folder name', new RegExp(`(^|[\\s/"'])(${homeNames.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})([\\s/"']|$)`)]
+  ...(homeNames.length ? [
+    ['home folder name', new RegExp(`(^|[\\s/"'])(${homeNames.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})([\\s/"']|$)`)]
+  ] : [])
 ];
 
 const hits = [];
+let redacted = 0;
 function scan(file) {
   let text = fs.readFileSync(file);
   if (file.endsWith('.gz')) text = zlib.gunzipSync(text);
   text = text.toString('utf8');
+  if (redact) {
+    const masked = text.replace(/\/Users\/[\w.-]+(?:\/[\w./-]+)*/g, '<local-path>');
+    if (masked !== text) {
+      fs.writeFileSync(file, file.endsWith('.gz') ? zlib.gzipSync(masked) : masked);
+      redacted++;
+      text = masked;
+    }
+  }
   for (const [name, re] of patterns) {
     const m = text.match(re);
     if (m) hits.push({ file: path.relative(HERE, file), pattern: name, match: m[2] || m[0], sample: text.slice(Math.max(0, m.index - 40), m.index + 60).replace(/\s+/g, ' ') });
@@ -46,6 +61,7 @@ function walk(d) {
   }
 }
 dirs.forEach(walk);
+if (redact) console.log(`Masked local example paths in ${redacted} artifacts`);
 for (const h of hits) console.log(`${h.file}: ${h.pattern}`);
 console.log(`${hits.length} hits`);
 if (process.argv.includes('--verbose')) console.log(JSON.stringify(hits, null, 1));
