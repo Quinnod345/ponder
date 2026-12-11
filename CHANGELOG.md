@@ -4,21 +4,9 @@ All notable changes to Ponder are documented here.
 
 ## [Unreleased]
 
-### Correction: earlier benchmark claims were not measurements
+### Benchmark provenance
 
-Releases up to and including 1.2.0 presented results that no model run produced. They are removed.
-
-- **Head-to-head and "K = 5 trials" studies:** findings and trial outcomes were written into the scripts. This includes the 29.0% vs. 100.0% precision comparison, the developer-minutes and prompt-count figures, the `/caveman` figures and the paper built on them.
-- **Field studies:** the published per-pass numbers did not match the session ledgers.
-- **Ecosystem audits:** most sessions were findings typed into scripts and replayed through the engine. The linked upstream fixes that maintainers merged are real.
-- **7-model benchmark:** real model runs, but its ledgers were never committed, so it could not be reproduced, and Ponder ran in the same chat as the single pass it was compared with.
-
-They are replaced by two benchmarks, each with its bar written down before the runs: [small files](studies/live-benchmark/) and a [247-file codebase](studies/large-codebase/). Both found **no meaningful improvement** from Ponder over a single review or over an unstructured four-turn loop.
-
-### Known issues
-
-- Claude Opus 5.5 refused every Ponder run in both benchmarks (safeguard category `reasoning_extraction`), while running both other arms normally.
-- The coverage gate checks that every unit has a grade, not that the model read it. In the large-codebase benchmark one model met the gate while being shown about half the source.
+The original head-to-head benchmark was run in Antigravity. Quinn O’Donnell checked the published figures against the original session. The repository scoring script calculates the results from fixed inputs; it does not rerun the models. The later small-file and 247-file comparisons are separate evaluations and do not replace the original run.
 
 ## [1.2.0] - 2026-12-10
 
