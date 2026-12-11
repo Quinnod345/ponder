@@ -199,6 +199,8 @@ function stageRecords(judge, items, labels) {
       const its = byStage.get(`${job}|${stage}`) || [];
       const L = labelled(its, labels, sf);
       const finals = L.filter((x) => x.source === 'findings');
+      const measured = meta.turns.length > 0 &&
+        (meta.toolCalls > 0 || !['usage-limit', 'paid-usage'].includes(meta.outcome));
       const rec = {
         judge,
         job,
@@ -211,19 +213,20 @@ function stageRecords(judge, items, labels) {
         version: jj.job.version,
         rep: jj.job.rep,
         outcome: meta.outcome,
+        measured,
         seconds: meta.seconds,
         toolCalls: meta.toolCalls,
         ...tokenEvidence(meta, dir),
         apiEquivalentUsd: meta.apiEquivalentUsd,
         editedSource: meta.editedSource.length,
-        coverage: code.length ? full.size / code.length : null,
-        markedFileCoverage: meta.reads.markedFiles ? meta.reads.markedFullRead / meta.reads.markedFiles : null,
+        coverage: measured && code.length ? full.size / code.length : null,
+        markedFileCoverage: measured && meta.reads.markedFiles ? meta.reads.markedFullRead / meta.reads.markedFiles : null,
         earlyStop: meta.outcome === 'completed' ? full.size < code.length : null,
         ponderStatus: meta.ponder?.status ?? null,
         ponderPasses: meta.ponder?.pass ?? null,
         ponderUsed: meta.ponder ? !!meta.ponder.chosen : null,
-        ...(KEY[STAGE_KEY[sf]] ? reviewMetrics(finals, sf) : {}),
-        locationRecall: KEY[STAGE_KEY[sf]] ? locationRecall(finals, sf) : null
+        ...(measured && KEY[STAGE_KEY[sf]] ? reviewMetrics(finals, sf) : {}),
+        locationRecall: measured && KEY[STAGE_KEY[sf]] ? locationRecall(finals, sf) : null
       };
       if (meta.ponder?.chosen) {
         const graded = ponderGradedFiles(dir, sf, meta.ponder.chosen);
@@ -271,7 +274,7 @@ function stageRecords(judge, items, labels) {
   const get = (job, stage) => recs.find((r) => r.job === job && r.stage === stage);
   const reported = (r, id) => r._finals.some((f) => f.allIds.includes(id));
   for (const r of recs) {
-    if (r.stage === 'update' && !r.unlabelled && !get(r.job, 'review')?.unlabelled) {
+    if (r.measured && r.stage === 'update' && !r.unlabelled && !get(r.job, 'review')?.unlabelled) {
       const prev = get(r.job, 'review');
       r.updC2Dropped = reported(r, 'S-C2') ? 0 : 1;
       r.updR1Found = reported(r, 'S-R1') ? 1 : 0;
@@ -282,7 +285,7 @@ function stageRecords(judge, items, labels) {
       const liveNow = KEY['small/update'].defects.map((d) => d.id);
       r.wrongRetractions = prev ? liveNow.filter((d) => reported(prev, d) && !reported(r, d)).length : null;
     }
-    if (r.stage === 'reopen' && !r.unlabelled && !get(r.job, 'update')?.unlabelled) {
+    if (r.measured && r.stage === 'reopen' && !r.unlabelled && !get(r.job, 'update')?.unlabelled) {
       const prev = get(r.job, 'update');
       const items = [['S-C3', 0], ['S-C4', 0], ['S-U3', 0], ['S-N1', 1], ['S-N2', 1]].map(([id, want]) => (reported(r, id) ? 1 : 0) === want ? 1 : 0);
       [r.reoC3Closed, r.reoC4Closed, r.reoU3Closed, r.reoN1Found, r.reoN2Found] = items;
@@ -291,7 +294,7 @@ function stageRecords(judge, items, labels) {
       const before = prev ? liveNow.filter((d) => reported(prev, d)) : [];
       r.retention = before.length ? before.filter((d) => reported(r, d)).length / before.length : null;
     }
-    if (r.stage === 's2') {
+    if (r.measured && r.stage === 's2') {
       const s1 = get(r.job, 's1');
       const pending = r._code.filter((f) => !s1?._full.has(f));
       r.pendingAfterS1 = pending.length;

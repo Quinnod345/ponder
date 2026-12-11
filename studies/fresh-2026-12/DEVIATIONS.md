@@ -52,6 +52,8 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   window. OpenAI core runs continue before that reset. Three active OpenAI jobs
   were interrupted while replacing the runner. Their spent starts and partial
   artifacts are retained, and they are restarted in fresh sessions.
+  Stages with no launch or a pre-work allowance rejection remain in the
+  operational counts and have blank review and coverage metrics.
 
 ## Before registration (pilot only, not deviations)
 
