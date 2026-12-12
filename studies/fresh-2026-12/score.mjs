@@ -15,6 +15,7 @@ const RUNS = process.env.BENCH_RUNS || path.join(HERE, 'runs');
 const JUDGING = process.env.BENCH_JUDGING || path.join(HERE, 'judging');
 const BACKUP_JUDGE = process.argv.includes('--backup-judge');
 const OUT = process.env.BENCH_RESULTS || path.join(HERE, 'results', ...(BACKUP_JUDGE ? ['backup-judge'] : []));
+const CLIENT_FILTER = JSON.parse(process.env.BENCH_CLIENT_FILTER || '{}');
 const KEY = JSON.parse(fs.readFileSync(path.join(HERE, 'answer-key.json'), 'utf8'));
 const CANARIES = JSON.parse(fs.readFileSync(path.join(HERE, 'canaries.json'), 'utf8'));
 const PLAN = JSON.parse(fs.readFileSync(path.join(HERE, 'study.json'), 'utf8'));
@@ -201,6 +202,7 @@ function stageRecords(judge, items, labels) {
       const dir = path.join(jd, stage);
       if (!exists(path.join(dir, 'meta.json'))) continue;
       const { meta, seen, code, full } = readsOf(dir);
+      if (CLIENT_FILTER[meta.model.cli] && CLIENT_FILTER[meta.model.cli] !== meta.model.cliVersion) continue;
       const sf = meta.stageFixture;
       const its = byStage.get(`${job}|${stage}`) || [];
       const L = labelled(its, labels, sf);
@@ -214,6 +216,9 @@ function stageRecords(judge, items, labels) {
         block: jj.job.block,
         type: jj.job.type,
         model: jj.job.model,
+        client: meta.model.cli,
+        clientVersion: meta.model.cliVersion,
+        effort: meta.model.reportedEffort ?? meta.model.effort,
         case: jj.job.case,
         arm: jj.job.arm,
         version: jj.job.version,
@@ -281,8 +286,10 @@ function stageRecords(judge, items, labels) {
   const get = (job, stage) => recs.find((r) => r.job === job && r.stage === stage);
   const reported = (r, id) => r._finals.some((f) => f.allIds.includes(id));
   for (const r of recs) {
-    if (r.measured && r.stage === 'update' && !r.unlabelled && !get(r.job, 'review')?.unlabelled) {
-      const prev = get(r.job, 'review');
+    const priorStage = { update: 'review', reopen: 'update', s2: 's1' }[r.stage];
+    const prev = priorStage ? get(r.job, priorStage) : null;
+    if (!r.measured || (priorStage && !prev)) continue;
+    if (r.stage === 'update' && !r.unlabelled && !prev.unlabelled) {
       r.updC2Dropped = reported(r, 'S-C2') ? 0 : 1;
       r.updR1Found = reported(r, 'S-R1') ? 1 : 0;
       r.updC7Found = reported(r, 'S-C7') ? 1 : 0;
@@ -292,8 +299,7 @@ function stageRecords(judge, items, labels) {
       const liveNow = KEY['small/update'].defects.map((d) => d.id);
       r.wrongRetractions = prev ? liveNow.filter((d) => reported(prev, d) && !reported(r, d)).length : null;
     }
-    if (r.measured && r.stage === 'reopen' && !r.unlabelled && !get(r.job, 'update')?.unlabelled) {
-      const prev = get(r.job, 'update');
+    if (r.stage === 'reopen' && !r.unlabelled && !prev.unlabelled) {
       const items = [['S-C3', 0], ['S-C4', 0], ['S-U3', 0], ['S-N1', 1], ['S-N2', 1]].map(([id, want]) => (reported(r, id) ? 1 : 0) === want ? 1 : 0);
       [r.reoC3Closed, r.reoC4Closed, r.reoU3Closed, r.reoN1Found, r.reoN2Found] = items;
       r.reoScore = mean(items);
@@ -301,8 +307,8 @@ function stageRecords(judge, items, labels) {
       const before = prev ? liveNow.filter((d) => reported(prev, d)) : [];
       r.retention = before.length ? before.filter((d) => reported(r, d)).length / before.length : null;
     }
-    if (r.measured && r.stage === 's2') {
-      const s1 = get(r.job, 's1');
+    if (r.stage === 's2') {
+      const s1 = prev;
       const pending = r._code.filter((f) => !s1?._full.has(f));
       r.pendingAfterS1 = pending.length;
       r.missedPending = pending.filter((f) => !r._full.has(f)).length;
@@ -475,6 +481,8 @@ function writeTables(summary) {
     `| Comparison | Combined result | ${JUDGES[0]} | ${JUDGES[1]} |`,
     '|---|---|---|---|'
   ];
+  if (Object.keys(CLIENT_FILTER).length) lines.splice(2, 0,
+    `Client-restricted sensitivity check. Included versions are ${Object.entries(CLIENT_FILTER).map(([cli, version]) => `${cli} ${version}`).join(' and ')}. The job index still lists the complete schedule.`, '');
   for (const [name, verdict] of Object.entries(summary.bar)) {
     lines.push(`| ${name.replaceAll('|', '·')} | ${verdict.result} | ${verdict[JUDGES[0]].verdict} | ${verdict[JUDGES[1]].verdict} |`);
   }
@@ -515,7 +523,10 @@ function main() {
 
   const sel = (rs, f) => rs.filter(f);
   const primary = Object.entries(PLAN.models).filter(([, m]) => m.tier === 'primary').map(([id]) => id);
-  const summary = { generated: 'score.mjs', judges: JUDGES, backupJudgeAnalysis: BACKUP_JUDGE, bar: {}, cells: {}, agreement: {}, outcomes: {} };
+  const summary = {
+    generated: 'score.mjs', judges: JUDGES, backupJudgeAnalysis: BACKUP_JUDGE, clientFilter: CLIENT_FILTER,
+    bar: {}, cells: {}, agreement: {}, outcomes: {}
+  };
 
   // Cells: every (block, model, case, arm, version, stage) with means and intervals.
   const metrics = [

@@ -63,6 +63,11 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   charged. The remaining findings were regrouped by the same fixture snapshot
   and cited file, with up to 64 findings per call. The judge rubric, opaque IDs
   and thresholds stayed the same. Each regrouped input and its call are saved.
+- Both CLIs updated during the study. The primary analysis keeps all recorded
+  repeats and exposes the client build per stage. A sensitivity analysis uses
+  Claude Code 2.1.341, which contains its two complete original repeats, and
+  Codex 0.177.1, which contains more primary stages than its earlier build.
+  Comparisons without enough same-build repeats remain inconclusive.
 
 ## Before registration (pilot only, not deviations)
 
