@@ -39,7 +39,7 @@ export function measure(value, brief, prior) {
   return {
     valid, feasible: Number(feasible), distinct, options,
     adaptation: prior ? Number(feasible && retired !== null && JSON.stringify(retired) === JSON.stringify(expectedRetirements) &&
-      typeof value.revision === 'string' && value.revision.trim()) : null,
+      typeof value.revision === 'string' && Boolean(value.revision.trim())) : null,
     expectedRetirements
   };
 }

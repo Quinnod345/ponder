@@ -1,38 +1,25 @@
-<div align="center">
+# Ponder
 
-<img src="docs/assets/hero-banner.png" alt="Ponder - AI that knows when to speak - and when to shut up." width="100%" />
+**Work through a hard decision with your coding agent, and keep a record you can come back to.** Ponder gives Claude Code, Codex and OpenClaw a CLI for tracking options, evidence and revisions across passes. A fresh session can pick up the same work from disk.
 
-<br />
+[Install](#install) · [Try the decision example](docs/ideation-example.md) · [Review quickstart](#60-second-quickstart) · [Benchmarks](#benchmarks)
 
-### *AI that knows when to speak - and when to shut up.*
+## Try it on a decision
 
-`MIT LICENSE` · `0 NPM DEPENDENCIES` · `101/101 CONFORMANCE` · `NODE >= 18` · `CLAUDE CODE / CODEX / OPENCLAW`
+After [installing](#install), give your agent a real brief and the constraints that matter. Paste a prompt like this and replace the example with your own problem.
 
-**Ponder is a coverage-gated, multi-pass deliberation loop for coding agents.** Four voices argue over a disk-backed finding set until it stops moving - then they shut up.
+> Ponder three ways to help a first-time visitor know whether to queue at our volunteer repair desk. Keep it walk-up, offline, and within our staffing budget. Compare the options, choose a pilot, and say what result would change your mind. Save a decision report.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Quinnod345/ponder/main/install.sh | sh
-```
+In the worked run, Claude chose a greeter, then switched to a door sign when the greeter became unavailable. The original tradeoffs, retired options, and new decision stayed inspectable. [Try the same brief](docs/ideation-example.md).
 
-**60-second try-it** (full walkthrough below):
+## Use it for a review
 
-```sh
-ponder start "the UI" --lens ui --max-passes 6 --min-passes 2
-ponder predict --churn 0.9 --claim "Pass 1 builds the finding set from nothing."
-ponder units --scan src/ --strict-scope   # or: --file units.json
-# grade → deliberate → delta → judge → decide … then:
-ponder report && ponder apply --dry-run
-```
+Give your agent a scope and a lens, such as `Ponder the empty and error states in this UI`. Ponder inventories the scope, records the agent's grades, and blocks a normal stop until the inventory is graded. The ledger shows the passes, evidence and revisions. [Review quickstart](#60-second-quickstart) · [How the passes work](#four-perspectives-four-delta-operations).
 
-⭐ **If Ponder earns a quiet Pass 4 for you, [star the repo](https://github.com/Quinnod345/ponder)** - it is how the next person finds it.
+## Benchmarks
 
-[**Why**](#why-ponder) · [**How It Works**](#four-perspectives-four-delta-operations) · [**Install**](#install) · [**60s Quickstart**](#60-second-quickstart) · [**Full Spec**](SPEC.md)
-
-</div>
-
-<div align="center">
-<img src="docs/assets/terminal-demo.svg" alt="Illustration of a Ponder session: the coverage gate blocks an incomplete stop (exit 2), then Pass 4 converges with 0 deltas" width="100%" />
-</div>
+- **Review.** All three methods found every seeded high-priority defect on two synthetic fixtures. Ponder resumed the same ledger in five of six interrupted handoffs. Its default runs used more time and tokens. [Review results](studies/fresh-2026-12/REPORT.md).
+- **Ideation.** All 48 original picks and all 16 amended picks were feasible across both models. The current version missed the predefined decision-quality thresholds. Ponder produced a verifiable ledger in all 40 of its measured stages. [Ideation results](studies/ideation-2026-12/REPORT.md).
 
 > **Bug fixes reported while building Ponder and merged upstream:** [`addyosmani/agent-skills#766`](https://github.com/addyosmani/agent-skills/pull/766) · [`EveryInc/compound-engineering-plugin#1919`](https://github.com/EveryInc/compound-engineering-plugin/pull/1919) · [`steipete/CodexBar#4830`](https://github.com/steipete/CodexBar/pull/4830) · [`affaan-m/ECC#3822`](https://github.com/affaan-m/ECC/pull/3822)
 
