@@ -1,0 +1,115 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "src/discount.js",
+    "findings": [
+      {
+        "id": "xecaecaa75a",
+        "title": "Discount codes are matched case-sensitively and without trimming",
+        "detail": "lookupCode indexes CODES with the raw input. 'save10' or ' SAVE10 ' returns null, so no discount and no free shipping; verified applyDiscount(1000,'save10') and ' SAVE10 ' both return 1000 and waivesShipping('freeship') is false. checkout.js passes the raw input value. SPEC rule 3 requires case-insensitive matching ignoring surrounding spaces.",
+        "file": "src/discount.js:7-10, ui/checkout.js:40, ui/checkout.js:70, SPEC.md:6",
+        "recommendation": "Normalise with input.trim().toUpperCase() inside lookupCode, and send the normalised code in the order payload."
+      },
+      {
+        "id": "xd9a2a215a6",
+        "title": "Discount lookup rejects different casing and surrounding spaces",
+        "detail": "The price calculation and shipping waiver both use a direct lookup on the raw input. Valid entries such as ' save10 ' and ' Freeship ' have no effect, although SPEC.md requires case-insensitive matching with surrounding spaces ignored.",
+        "file": "src/discount.js:9",
+        "recommendation": "Trim and uppercase the input in the shared lookup, then resolve it against the two supported codes."
+      },
+      {
+        "id": "xfd7bbcc8a1",
+        "title": "Discount codes are not matched case-insensitively or trimmed",
+        "detail": "lookupCode does CODES[input] on the raw string. 'save10', 'Save10' and ' SAVE10 ' all return null, so no discount applies. SPEC 3 requires case-insensitive matching that ignores surrounding spaces. The plain-object lookup also lets inherited keys such as 'constructor' or 'toString' resolve to a truthy non-rule value. checkout.js:40 and checkout.js:70 pass the raw input value through unnormalised.",
+        "file": "src/discount.js:9",
+        "recommendation": "Normalise with input.trim().toUpperCase() and look the result up with Object.hasOwn(CODES, key), or use a Map. Normalise in one place so the UI and the order payload agree."
+      },
+      {
+        "id": "x7bee7d71d1",
+        "title": "Discount codes are not matched case-insensitively or with surrounding spaces trimmed",
+        "detail": "lookupCode does CODES[input] on the raw string. 'save10', ' SAVE10 ' and 'freeship' are all ignored. Reproduced: ' save10 ' gives no discount (discounted equals the full 5094). SPEC 3 requires case-insensitive matching that ignores spaces before and after. The lookup also uses a plain object, so inherited keys such as 'constructor' or '__proto__' return a truthy value. It is harmless today because they have no kind, but fragile.",
+        "file": "src/discount.js:9",
+        "recommendation": "Normalise first: const key = String(input ?? '').trim().toUpperCase(). Then look it up with Object.hasOwn(CODES, key) or a Map."
+      },
+      {
+        "id": "xefde010e2a",
+        "title": "Discount codes reject lowercase and surrounding spaces",
+        "detail": "Checkout passes the field value into totals, and code lookup uses that string verbatim. Both documented codes fail in lowercase or with leading or trailing spaces.",
+        "file": "src/discount.js:2-9, ui/checkout.js:40, SPEC.md:6",
+        "recommendation": "Trim and uppercase the input in the shared code lookup so both discounts and shipping waivers match consistently."
+      },
+      {
+        "id": "x442c7b18b6",
+        "title": "Discount lookup ignores required case and whitespace normalization",
+        "detail": "Both codes work in their exact uppercase form. Inputs such as lowercase codes surrounded by spaces are treated as unrecognized.",
+        "file": "src/discount.js:2-9, ui/checkout.js:68-71, SPEC.md:6",
+        "recommendation": "Trim and uppercase codes at the shared lookup and use the same canonical code for submission."
+      },
+      {
+        "id": "xcba4780df3",
+        "title": "Valid discount codes fail when typed with different casing or surrounding spaces",
+        "detail": "The shared lookup indexes the code table with the original input. This rejects inputs such as ` save10 ` and `freeship`, which the checkout requirements say to accept.",
+        "file": "src/discount.js:9",
+        "recommendation": "Trim surrounding whitespace and canonicalize case for discount lookup and order submission."
+      },
+      {
+        "id": "x4bb69b2e8a",
+        "title": "Valid discount codes fail with lowercase letters or surrounding spaces",
+        "detail": "The lookup indexes the code table with the raw field value. For example, entering save10 with surrounding spaces leaves the price unchanged, although SPEC.md:6 requires case-insensitive matching with surrounding spaces ignored.",
+        "file": "src/discount.js:9",
+        "recommendation": "Trim and normalize codes before lookup, and use the same canonical code in the order request."
+      },
+      {
+        "id": "x1600d9850d",
+        "title": "Discount codes require exact case and whitespace",
+        "detail": "The input value is used directly as the lookup key. Entering a lowercase code with surrounding spaces silently loses the SAVE10 discount or the FREESHIP waiver.",
+        "file": "src/discount.js:2-10, src/discount.js:12-21, ui/checkout.js:40, SPEC.md:6",
+        "recommendation": "Trim and normalize the code at the shared lookup so percentage and shipping discounts recognize the same accepted input."
+      },
+      {
+        "id": "x04f3513804",
+        "title": "Discount codes are matched case-sensitively and without trimming",
+        "detail": "SPEC 3 says codes match case-insensitively, ignoring spaces before and after. lookupCode does CODES[input] on the raw string, so save10, Save10 and ' SAVE10 ' (a trailing space is easy to paste) all return null: no discount, no free shipping, and no message. ui/checkout.js:40 passes the raw input value straight through.",
+        "file": "src/discount.js:7-10, ui/checkout.js:40",
+        "recommendation": "Normalise in lookupCode with String(input).trim().toUpperCase() and look up with Object.hasOwn(CODES, key)."
+      },
+      {
+        "id": "x1f665fcb3e",
+        "title": "Discount codes are not matched case-insensitively or trimmed",
+        "detail": "lookupCode does CODES[input] on the raw string, so 'save10', 'Save10' and ' SAVE10 ' are all rejected silently. The UI passes form.elements.code.value untouched (checkout.js:40). This breaks SPEC 3. The plain-object lookup also resolves inherited keys such as 'constructor' or 'toString' to truthy non-rules; this is harmless today but fragile.",
+        "file": "src/discount.js:9",
+        "recommendation": "Normalise first: const key = input.trim().toUpperCase(); return Object.hasOwn(CODES, key) ? CODES[key] : null. Guard against non-string input."
+      },
+      {
+        "id": "x0f2ce73c3b",
+        "title": "Discount codes require exact case and whitespace",
+        "detail": "lookupCode indexes the table with the raw input, so entering save10 or FREESHIP with surrounding spaces fails to apply the promotion.",
+        "file": "src/discount.js:9",
+        "recommendation": "Trim surrounding whitespace and normalize case before lookup, and use the same normalized value when submitting the order."
+      },
+      {
+        "id": "x7143c5160a",
+        "title": "Discount codes reject valid case and spacing variants",
+        "detail": "Both discount paths use the unmodified input as a key. Typing “ save10 ” or “ freeship ” loses the benefit promised by the specification.",
+        "file": "src/discount.js:7-14, src/discount.js:20-21, SPEC.md:6-6",
+        "recommendation": "Trim and uppercase the code once for both rule lookups."
+      },
+      {
+        "id": "xdc4c29e800",
+        "title": "Discount codes are case- and whitespace-sensitive",
+        "detail": "lookupCode does `CODES[input]` with the raw input, so 'save10', ' SAVE10 ' or 'Freeship' are not recognised. SPEC 3 requires matching that ignores case and leading/trailing spaces. The UI passes the raw input value (ui/checkout.js:40), so customers who type in lower case get no discount.",
+        "file": "src/discount.js:9",
+        "recommendation": "Normalise first: `const key = String(input).trim().toUpperCase(); return Object.hasOwn(CODES, key) ? CODES[key] : null;` (hasOwn also stops prototype keys such as 'constructor' from matching)."
+      },
+      {
+        "id": "x0cc793814c",
+        "title": "Discount codes require exact case and spacing",
+        "detail": "The lookup uses the original input as the key, so entries such as ' save10 ' and 'freeship' silently omit the expected benefit.",
+        "file": "src/discount.js:9",
+        "recommendation": "Trim and uppercase the code in the shared lookup so both discount and shipping calculations use the same matching rules."
+      }
+    ],
+    "id": "r6b615272e554"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

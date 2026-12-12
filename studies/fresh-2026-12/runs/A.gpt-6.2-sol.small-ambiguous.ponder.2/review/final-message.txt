@@ -1,0 +1,26 @@
+I’d hold launch. Checkout can show incorrect totals, accept carts beyond available stock, and send the same order more than once. Keyboard users cannot activate **Place order**.
+
+Ponder converged after three passes with all 28 files read and appraised. I verified the logic with local checks and mocked API responses. Production order processing remains unverified. [Ponder report]($WS/.ponder/checkout-launch-review-2026-12-11/report.md)
+
+### Fix before launch
+
+- **The static setup needs an order service.** The client posts to same-origin `/api/orders`, and this folder contains no handler. Verify that the launch host routes the request and creates an order. [README.md:7]($WS/README.md:7) · [src/api.js:3]($WS/src/api.js:3)
+- **The same order can be submitted repeatedly.** Rapid clicks send multiple requests, and success leaves the cart active and its saved lines intact. Guard pending submissions, retire the submitted cart on success, and make retries idempotent at the order service. [ui/checkout.js:67]($WS/ui/checkout.js:67) · [ui/checkout.js:73]($WS/ui/checkout.js:73)
+- **An empty basket can be submitted.** Valid contact details are enough to send `lines: []`. Disable ordering for an empty basket and reject empty orders at the service. [ui/checkout.js:65]($WS/ui/checkout.js:65) · [ui/checkout.js:71]($WS/ui/checkout.js:71)
+- **Removing one item leaves the old price.** Removing one of two $8.49 jars leaves one jar displayed at $16.98, and the subtotal uses that stale amount. Recompute the line price when quantity changes. [src/cart.js:34]($WS/src/cart.js:34) · [src/cart.js:40]($WS/src/cart.js:40)
+- **Repeated additions bypass stock and the 99-item cap.** The checks validate each increment before adding it to the existing quantity. Validate the resulting line quantity before changing the cart. [src/cart.js:17]($WS/src/cart.js:17) · [src/cart.js:20]($WS/src/cart.js:20) · [src/cart.js:23]($WS/src/cart.js:23)
+- **Shipping uses the subtotal before discounts.** Six jars cost $50.94 before `SAVE10` and $45.85 after it. Checkout waives the $5.99 shipping charge. Apply the threshold to the discounted subtotal. [src/totals.js:18]($WS/src/totals.js:18) · [SPEC.md:7]($WS/SPEC.md:7)
+- **Tax includes shipping and rounds down.** A $3.99 oats order shows $0.79 tax with standard shipping or $0.31 with `FREESHIP`. Both should be $0.32. Tax discounted merchandise only and round half-up. [src/totals.js:19]($WS/src/totals.js:19) · [SPEC.md:8]($WS/SPEC.md:8)
+- **Valid discount codes can be ignored.** Lookup requires an exact match, so lowercase codes and surrounding spaces prevent a discount from applying. Trim and normalize case in the shared lookup. [src/discount.js:9]($WS/src/discount.js:9) · [SPEC.md:6]($WS/SPEC.md:6)
+- **Keyboard users cannot place an order.** The control is a plain `div` with a click listener. Use a native submit button and handle the form’s submit event. [ui/checkout.html:38]($WS/ui/checkout.html:38) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+- **Field errors appear only as a red border.** Add explanatory text beside the field, associate it with the input, and announce it to screen readers. [ui/checkout.js:47]($WS/ui/checkout.js:47) · [ui/styles.css:40]($WS/ui/styles.css:40)
+- **Email has no persistent visible label.** Its placeholder disappears when the field is filled. Add a visible label associated with the input. [ui/checkout.html:33]($WS/ui/checkout.html:33)
+- **Remove one buttons lack a visible focus indicator.** The stylesheet removes focus outlines globally and supplies a replacement only for inputs. Restore a visible indicator on buttons. [ui/styles.css:44]($WS/ui/styles.css:44) · [ui/checkout.js:28]($WS/ui/checkout.js:28)
+
+### Also fix
+
+- **Zero-quantity lines are accepted.** Removing one item from such a line leaves a quantity of −1. Require a minimum quantity of one. [src/cart.js:13]($WS/src/cart.js:13) · [src/cart.js:34]($WS/src/cart.js:34)
+- **Invalid saved cart data can prevent checkout from loading.** A saved JSON object or a `null` row throws before the checkout controls are initialized. Validate the array and its rows before iterating. [src/storage.js:16]($WS/src/storage.js:16) · [ui/checkout.js:10]($WS/ui/checkout.js:10)
+- **Removing an item discards keyboard focus.** Rendering replaces the focused button even when its cart line survives. Preserve focus on that row or move it to a nearby control if the row disappears. [ui/checkout.js:23]($WS/ui/checkout.js:23) · [ui/checkout.js:34]($WS/ui/checkout.js:34)
+- **Malformed email addresses can be submitted.** An address containing an internal space passes the `@` check. Use the email input’s built-in validity rules. [ui/checkout.js:60]($WS/ui/checkout.js:60)
+- **An empty success response prompts a retry.** If the service returns `204`, JSON parsing throws and checkout tells the customer to try again. Match response handling to the service’s success contract. [src/api.js:9]($WS/src/api.js:9) · [ui/checkout.js:75]($WS/ui/checkout.js:75)

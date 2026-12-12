@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/routes/loans.js",
+    "findings": [
+      {
+        "id": "x6ddcf4043b",
+        "title": "Renewal check is inverted: renewing before the due date is refused, overdue loans can be renewed",
+        "detail": "SPEC 5: a loan can be renewed once, only before it is due; overdue loans cannot be renewed. Line 31 `if (due > now)` answers 409 'Overdue loans cannot be renewed.' for a loan whose due date is still in the future, and lets a genuinely overdue loan through. The user-visible effect is that Renew fails for every on-time loan and works only for late ones.",
+        "file": "server/routes/loans.js:27-33",
+        "recommendation": "Change the condition to `due <= now` (or `due < now`). Done: a loan due tomorrow renews to +14 days; a loan due yesterday gets 409."
+      },
+      {
+        "id": "x0a38b3d190",
+        "title": "Renewal can modify a returned loan",
+        "detail": "The renew route checks ownership and renewal count but does not check returnedAt. An already returned loan can have its due date and renewal count changed. This is separate from the time comparison since a return can also happen before the deadline.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-47, server/routes/loans.js:51-53",
+        "recommendation": "Require the loan to be open before applying a renewal."
+      },
+      {
+        "id": "xcaae3ad0ef",
+        "title": "Returned loans can still be renewed",
+        "detail": "The renewal route checks ownership and the renewal counter but never checks returnedAt. A returned loan with an unused renewal can have its due date and renewal count changed after the due date under the current guard.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Require an open loan before applying renewal rules."
+      },
+      {
+        "id": "xca01c49ccb",
+        "title": "Returned loans can still be renewed",
+        "detail": "The renewal handler checks ownership, renewal count and due date but never checks returnedAt. A returned loan with a past due date was renewed in the current code. Correcting the deadline comparison alone would still allow renewal of an early-returned loan whose due date is in the future.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-52",
+        "recommendation": "Require an open loan before evaluating renewal eligibility."
+      },
+      {
+        "id": "x1112013a3c",
+        "title": "A returned loan can still be renewed",
+        "detail": "renew finds the loan by id and member but never checks loan.returnedAt, so a returned loan can have dueAt extended and renewals incremented, which later feeds the overdue report and fines.",
+        "file": "server/routes/loans.js:23-38",
+        "recommendation": "Return 404 or 409 when loan.returnedAt is set."
+      },
+      {
+        "id": "x8ff8f31d8e",
+        "title": "The staff screen cannot record a return or display the resulting fine",
+        "detail": "The return handler calculates and returns the fine, and server/app.js:30 makes the operation available to staff. The browser has no caller for it. A returned loan is excluded from both the member list at server/routes/loans.js:52 and the overdue report at server/routes/admin.js:12. The return endpoint itself returns 404 on retry at server/routes/loans.js:43, so staff cannot retrieve the assessment if they miss the original response.",
+        "file": "server/routes/loans.js:48",
+        "recommendation": "Add a staff return action that confirms the return and displays the assessed fine, and make past assessments available for reference."
+      },
+      {
+        "id": "x199d1c7627",
+        "title": "Holds are never filled and returned copies ignore the queue",
+        "detail": "Nothing sets hold.filledAt or moves a copy to 'hold-shelf'; giveBack always sets the copy to 'shelf' (loans.js:47), so a returned copy can be checked out by anyone while holds wait, which undercuts SPEC 7 in practice. Related: checkout (loans.js:9) accepts only state \"shelf\", so once copies do reach \"hold-shelf\" the member they are held for could not check them out either.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "On return, if queueFor(bookId) is non-empty, set state 'hold-shelf', mark the first hold filled and notify the member."
+      },
+      {
+        "id": "xc47604667b",
+        "title": "The renewal deadline check is reversed",
+        "detail": "SPEC.md:11 allows a renewal only before the due instant. The route rejects loans whose due time is in the future and allows an unused renewal at or after the due time.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject renewal when the current time is at or after the due time."
+      },
+      {
+        "id": "x726e57e14c",
+        "title": "Returned loans can still be renewed",
+        "detail": "renew() checks the owner and the renewal count but never checks loan.returnedAt. Executed with a returned, past-due loan: 200 and the due date was extended. An on-time returned loan currently gets 409 only because of the inverted due check (f-0023), so this becomes visible for every returned loan once f-0023 is fixed. The returned loan is also absent from myLoans, so the member cannot see it.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:52",
+        "recommendation": "Return 404 or 409 when `loan.returnedAt` is set."
+      },
+      {
+        "id": "x24c1c59273",
+        "title": "The renewal deadline check is reversed",
+        "detail": "An unrenewed loan due in the future is rejected as overdue. One that is overdue or exactly at its due time is accepted.",
+        "file": "server/routes/loans.js:23-38, SPEC.md:11",
+        "recommendation": "Require the current time to be strictly before dueAt for renewal."
+      },
+      {
+        "id": "xb9c103bef4",
+        "title": "Returned loans can be renewed",
+        "detail": "The renewal lookup verifies ownership and ignores returnedAt. An unrenewed loan that was already returned can pass the existing guards and have both dueAt and renewals changed, even though the member no longer has the copy. Correcting the due-date comparison would still allow a loan returned before its due date to be renewed.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Reject renewal for any loan with returnedAt set before checking its date and renewal count."
+      },
+      {
+        "id": "x30c98f510c",
+        "title": "Renewal condition is inverted",
+        "detail": "`if (due > now)` rejects loans that are NOT yet due, with the message 'Overdue loans cannot be renewed', and lets overdue loans be renewed. SPEC 5: renew once, only before due.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject when due <= now."
+      },
+      {
+        "id": "x6c0b237899",
+        "title": "Returning and checking out copies never fulfills holds",
+        "detail": "Returns put every copy on the public shelf even if holds are waiting. Checkout only accepts public-shelf copies at server/routes/loans.js:9, and no route assigns a copy to a holder or marks a hold filled. Another member can borrow the returned copy while the queue stays unchanged.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Reserve an eligible returned copy for the first waiting hold, allow that holder to collect it, and update the copy, loan, and hold together."
+      },
+      {
+        "id": "xe29e8ed8eb",
+        "title": "Renew rule is inverted: on-time loans are refused, overdue loans are renewable (SPEC 5)",
+        "detail": "renew() returns 409 'Overdue loans cannot be renewed.' when `due > now` (loans.js:31-33), which is true for a loan that is NOT yet due. So a member renewing a loan a week before the due date is told it is overdue and refused, and a loan that really is past due passes the guard and gets another 14 days. SPEC 5: renew once, only before it is due; overdue cannot be renewed. Expected: refuse when due <= now. Actual: refuse when due > now. This also means the ui/account.js 'Renew' button can only ever succeed on overdue loans. Executed in pass 2 by calling renew: a loan due in 7 days returned 409 \"Overdue loans cannot be renewed.\"; a loan 3 days overdue returned 200 and was renewed.",
+        "file": "server/routes/loans.js:26-33, SPEC.md:11",
+        "recommendation": "Change the guard to `if (due <= now)` (keep the message). Done = renewing a loan due tomorrow returns 200 with dueAt +14 days; renewing a loan due yesterday returns 409; a second renewal returns 409."
+      },
+      {
+        "id": "xd56fda8059",
+        "title": "Renew and return accept loans in the wrong state",
+        "detail": "renew only checks owner and renewal count. It never checks loan.returnedAt, so a member can 'renew' a loan that has already been returned, which extends its dueAt and bumps renewals.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Return 404/409 from renew when loan.returnedAt is set."
+      },
+      {
+        "id": "xe80c9c0461",
+        "title": "Checkout and return never fulfill the waiting hold queue",
+        "detail": "Placing a hold at server/routes/holds.js:9 only creates a queue entry, even when a shelf copy exists. Returning a loan always releases its copy to the general shelf. Checkout at server/routes/loans.js:9 admits any member for a shelf copy and rejects every hold-shelf copy, including one reserved for that member. No route marks the hold filled, so the guard at server/routes/holds.js:7 also blocks a later hold from that reader. The queue cannot deliver the first-come service required by SPEC.md:15.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Assign available and returned copies to waiting holders in queue order. Restrict each reserved copy to its assigned member and complete the hold at pickup."
+      },
+      {
+        "id": "x217dab1df6",
+        "title": "Returned copy goes straight back to 'shelf' even when holds are waiting, so the queue can be jumped (SPEC 7)",
+        "detail": "giveBack always sets the copy state to 'shelf'. Nothing in the code ever sets 'hold-shelf' or fills a hold (grep: filledAt is only read, never written), and checkout accepts any copy in 'shelf' state. A member who is not first in the queue can check out the returned copy immediately, so holds are not served first come, first served.",
+        "file": "server/routes/loans.js:47, server/routes/loans.js:9, server/routes/holds.js:7, SPEC.md:16",
+        "recommendation": "On return, if queueFor(bookId) is non-empty, set the copy to 'hold-shelf' and mark the first hold filled/assigned; on checkout of a hold-shelf copy allow only the assigned member. Done = with a hold waiting, a returned copy cannot be checked out by anyone else."
+      },
+      {
+        "id": "xe6c49de73b",
+        "title": "Renewal rejects eligible loans and accepts overdue loans",
+        "detail": "The due-date comparison rejects a future due date. An unrenewed overdue loan passes that check and receives a new due date. A loan due at the current instant also passes.",
+        "file": "server/routes/loans.js:23-37, SPEC.md:11",
+        "recommendation": "Reject renewal when the current time is greater than or equal to the due time and keep the existing one-renewal limit."
+      },
+      {
+        "id": "x0c9eec8b0c",
+        "title": "Returned loans can be renewed",
+        "detail": "Renewal checks existence and ownership without checking returnedAt. A returned loan with an elapsed due date and an unused renewal is updated. Fixing the due-date comparison alone would still allow renewal of a loan returned before its due date.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Reject returned loans before evaluating renewal eligibility."
+      },
+      {
+        "id": "x644353fe7c",
+        "title": "Available copies are never assigned to waiting holds",
+        "detail": "Placing a hold creates only a queue entry. Return always puts a copy back on the ordinary shelf, and checkout accepts any shelf copy even when another member is waiting. The staff next-holder route only reads the queue, so neither copies already on the shelf nor returned copies are reserved for the waiting member, and holds never advance to filled.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Allocate eligible shelf copies and returns to waiting members in queue order, and provide a pickup flow that verifies the member, records checkout, and advances the hold."
+      },
+      {
+        "id": "x336d2d1e7f",
+        "title": "Renewal rule is inverted: loans not yet due are refused and overdue loans are renewed (SPEC 5)",
+        "detail": "The test is due > now, and it returns 409 'Overdue loans cannot be renewed.' Reproduced: a loan due in 5 days returns 409; a loan due 3 days ago renews with 200.",
+        "file": "server/routes/loans.js:31-33",
+        "recommendation": "Refuse when due <= now (overdue) and allow when due > now."
+      },
+      {
+        "id": "x702d63deb5",
+        "title": "The renewal handler can modify a returned loan",
+        "detail": "Returning a loan sets returnedAt. The renewal handler checks ownership and renewal count without checking returnedAt, so a retained loan ID can renew a returned loan if the date guard allows it.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-47, server/routes/loans.js:51-53",
+        "recommendation": "Require an open loan before changing its due date or renewal count."
+      },
+      {
+        "id": "x94ec054b6f",
+        "title": "Renew rule is inverted: loans not yet due are rejected as 'Overdue' (SPEC 5)",
+        "detail": "renew returns 409 'Overdue loans cannot be renewed.' when due > now, which is exactly the case where the loan is NOT overdue. Overdue loans (due <= now) fall through and are renewed. SPEC item 5 allows renewal only before it is due. Consequently members can never renew an in-date loan, and can renew overdue ones, evading fines.",
+        "file": "server/routes/loans.js:26-33, SPEC.md:13",
+        "recommendation": "Change the condition to due <= now (or !(due > now)) for the overdue rejection. Done = renewing a loan due tomorrow succeeds once, renewing one due yesterday returns 409 Overdue."
+      },
+      {
+        "id": "x4deee69585",
+        "title": "Returned loans can still be renewed",
+        "detail": "After staff returns a late loan, the loan record remains and is marked returned. The member can still renew that closed loan by ID while it has a renewal left. The renewal route checks ownership and renewals but never checks the returned timestamp.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-53",
+        "recommendation": "Restrict renewal to open loans in addition to enforcing the deadline and renewal count."
+      },
+      {
+        "id": "xa439aad5b4",
+        "title": "A returned loan can still be renewed",
+        "detail": "The renewal lookup checks ownership but omits returnedAt. A returned, previously unrenewed loan that passes the date check receives a new due date and renewal count, changing a closed loan record.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Reject closed loans before evaluating renewal eligibility or updating the record."
+      },
+      {
+        "id": "x174e012fd6",
+        "title": "Returning a copy ignores the hold queue, so holds are never actually served (SPEC 7)",
+        "detail": "`giveBack` always puts the copy back to state 'shelf'. Nothing in the codebase ever sets a copy to 'hold-shelf' or sets `filledAt` on a hold (grep: `filledAt` is only read, in holds.js:7 and holds.js:15). Holds therefore stay in the queue forever, `nextHolder` always returns the same hold, and `checkout` lets any member borrow a returned copy ahead of people waiting. The other half is missing too: `checkout` only accepts state 'shelf' (loans.js:9), so even if a copy were put on the hold shelf, the member it is waiting for could not borrow it. Even after the ordering bug is fixed, first-come-first-served cannot take effect.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "On return, if `queueFor(bookId)` is non-empty, move the copy to 'hold-shelf' for the first hold (and record which hold/member it is for), mark that hold filled when the holder checks it out, and make `checkout` refuse a shelf copy to others while holds are waiting."
+      },
+      {
+        "id": "x32968cc456",
+        "title": "Renewal check is inverted",
+        "detail": "`due > now` rejects loans that are NOT yet due (with an 'Overdue' message) and lets overdue loans renew (SPEC 5).",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject when due < now; allow renewal before the due date."
+      },
+      {
+        "id": "xbd1de2f73b",
+        "title": "A returned loan can still be renewed",
+        "detail": "The API looks up the loan by owner and renewal count without checking returnedAt. A request against a returned, overdue loan with an unused renewal returned 200 and modified the closed record. A returned loan would still be eligible before its due date if the date comparison alone were corrected.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-47, server/routes/loans.js:51-53, SPEC.md:9-11",
+        "recommendation": "Require the loan to be open before changing its due date or renewal count."
+      },
+      {
+        "id": "xa315b99596",
+        "title": "A returned loan can still be renewed",
+        "detail": "renew() looks the loan up and checks ownership (lines 24-25) but never checks `loan.returnedAt`, unlike giveBack (line 43). A member can POST /renew on a loan they already returned, which moves its dueAt and increments renewals on a closed record.",
+        "file": "server/routes/loans.js:23-25, server/routes/loans.js:43",
+        "recommendation": "Treat a returned loan as missing: `if (!loan || loan.returnedAt || loan.memberId !== req.user.id) return 404`."
+      },
+      {
+        "id": "x331ca68f6d",
+        "title": "A returned loan can be renewed",
+        "detail": "The renewal route checks ownership, renewal count, and due time, but never checks returnedAt. An owned, closed loan with an unused renewal that passes the date check can have its due date and renewal count changed after return.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Require an open loan before evaluating renewal eligibility or updating it."
+      },
+      {
+        "id": "x8409c5d3bc",
+        "title": "A pending hold does not reserve a returned copy",
+        "detail": "Returning a copy always marks it as shelf. Checkout checks only for that state, so a third member can borrow it while two earlier holds wait. The hold routes only place and look up holds. The older member still has no priority if the queue sort alone is corrected.",
+        "file": "server/routes/loans.js:7-20, server/routes/loans.js:41-48, server/routes/holds.js:4-22, SPEC.md:7, SPEC.md:15",
+        "recommendation": "Route returned copies to the earliest eligible hold, make the reservation part of checkout eligibility, and fulfill the hold when its member collects the copy."
+      },
+      {
+        "id": "x5c9c28f001",
+        "title": "Renewal accepts returned loans",
+        "detail": "renew checks that the loan belongs to the caller and the renewal count, and nothing else. It never checks returnedAt, so a returned loan can be renewed. Verified: a loan returned yesterday with a past due date gets 200 and renewals=1, with a new dueAt. SPEC 5 allows renewal only of an open loan. The check should come with the inverted-date fix above.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Return 404 or 409 when loan.returnedAt is set, before any date check."
+      },
+      {
+        "id": "xb1159be750",
+        "title": "Renewal condition is inverted: only overdue loans can be renewed",
+        "detail": "SPEC 5: a loan can be renewed once, only before it is due, and overdue loans cannot be renewed. renew rejects when due > now (not yet due) with the message 'Overdue loans cannot be renewed.', so every on-time loan is refused and every overdue loan is renewed (and its due date is extended from the old due date).",
+        "file": "server/routes/loans.js:31-33",
+        "recommendation": "Reject when due <= now (overdue); allow when due > now."
+      },
+      {
+        "id": "x4b91954bf1",
+        "title": "Loan length is 14 days: conformant",
+        "detail": "checkout sets dueAt to addDays(now, config.loanDays) (loans.js:16) with loanDays 14 (config.js:4) and addDays adding exactly 14 * 24h in UTC (dates.js:9-11). Matches SPEC 4.",
+        "file": "server/routes/loans.js:16, server/config.js:4, server/util/dates.js:9-11",
+        "recommendation": "No change."
+      },
+      {
+        "id": "x7a5fe0b638",
+        "title": "Wrong JSON types cause exceptions in write handlers",
+        "detail": "A JSON null body causes checkout to throw when it reads copyId and causes the same failure for bookId at server/routes/holds.js:5. The add-book handler can also throw when it trims a null title or calls replace on a numeric ISBN that passed the validator at server/services/catalog-import.js:14. These valid JSON requests produce 500 responses.",
+        "file": "server/routes/loans.js:8",
+        "recommendation": "Require an object body and validate field types before reading, trimming, or normalizing the values."
+      },
+      {
+        "id": "xc4aad0a928",
+        "title": "Returned copies bypass waiting holds",
+        "detail": "Returning a copy always changes it to shelf, making it eligible for ordinary checkout. The next-holder endpoint at server/routes/holds.js:20 only reads the queue, and no route reserves a copy for a holder or records fulfillment. Pending holds therefore receive no priority when a copy comes back.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Assign an available copy to the first waiting hold, restrict pickup to that member, and record fulfillment when the reserved copy is checked out."
+      },
+      {
+        "id": "xf16354efb0",
+        "title": "Renewal denies early requests and accepts overdue requests",
+        "detail": "The due-date guard rejects when due is later than now and allows an unused renewal when the due date is equal to or earlier than now. The early and late fixtures returned 409 and 200 respectively.",
+        "file": "server/routes/loans.js:23-38, SPEC.md:9-11",
+        "recommendation": "Reject a renewal when the current instant is at or after its due instant."
+      },
+      {
+        "id": "x903e21cbb1",
+        "title": "Holds are never filled, and checkout ignores the hold queue (SPEC 7)",
+        "detail": "Nothing in the code sets a hold's filledAt (grep finds it only being read, in holds.js:7 and :15) and nothing ever moves a copy to 'hold-shelf'. giveBack (loans.js:47) just sets the returned copy to 'shelf', and checkout (loans.js:9) lets any member take any shelf copy regardless of who is waiting. So a returned book is not reserved for the first member in the queue, holds stay open forever, and the member can never place another hold on that book (holds.js:7-8 returns 409 for any unfilled hold). Verified at handler level: a copy in 'hold-shelf' state cannot be checked out by anyone (409), including the member it would be held for. First-come-first-served is therefore not enforced anywhere, even once the queue order in holds.js:16 is fixed.",
+        "file": "server/routes/loans.js:9",
+        "recommendation": "On return, if holds are waiting, move the copy to 'hold-shelf' for the earliest hold. On checkout, only allow a hold-shelf copy for the member it is held for and mark that hold filledAt; block shelf checkouts that jump the queue if that is the intended policy."
+      },
+      {
+        "id": "xc5cfae87aa",
+        "title": "Returned copies go straight back to the shelf, so the hold queue is never honoured",
+        "detail": "giveBack always sets the copy state to 'shelf' (line 47). Nothing in server/ ever sets a copy to 'hold-shelf' or sets hold.filledAt (grep: 'hold-shelf' appears only in availability.js, and filledAt is only read). checkout() (line 8-9) accepts any 'shelf' copy without looking at the hold queue. So a member who is waiting in the queue can be overtaken by anyone who checks out the returned copy first, which defeats SPEC 7 even once the queue order is fixed.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "On return, if queueFor(bookId) is non-empty, set the copy to 'hold-shelf' and record the hold as ready for the first member in the queue. In checkout, let a hold-shelf copy be borrowed only by that member, and set filledAt on the hold."
+      },
+      {
+        "id": "xab930c1531",
+        "title": "Renewal condition is inverted: on-time loans are refused and overdue loans are renewed",
+        "detail": "loans.js:31 returns 'Overdue loans cannot be renewed.' when due > now, which is when the loan is NOT yet due. An overdue loan (due <= now) passes the check and is renewed. SPEC 5 allows renewal only before the due date. Combined with the renewals cap at line 28, the single allowed renewal is only reachable once the loan is overdue.",
+        "file": "server/routes/loans.js:26-33, SPEC.md:11",
+        "recommendation": "Reject when due <= now (or isBefore(due, now)). Done when a loan due tomorrow renews once and a loan due yesterday gets 409."
+      },
+      {
+        "id": "x29acfd44b3",
+        "title": "Returned loans can still be renewed",
+        "detail": "The renewal lookup checks ownership but does not check returnedAt. An unused renewal can modify the due date and renewal count of a returned loan when its date passes the renewal check.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Require an open loan before checking renewal eligibility or changing its due date."
+      },
+      {
+        "id": "x193d91d676",
+        "title": "Renew rule is inverted: on-time loans are rejected (SPEC 5)",
+        "detail": "`if (due > now)` returns 409 'Overdue loans cannot be renewed.' when the loan is NOT yet due. A loan not yet due can never be renewed, and an overdue loan passes the check and is renewed. This is the opposite of SPEC, and the error message contradicts the condition.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject when `due <= now` (or `due < now`) and allow renewal otherwise."
+      },
+      {
+        "id": "x6752f917cb",
+        "title": "Returned copies bypass outstanding holds",
+        "detail": "Return always puts the copy back on the public shelf. Checkout then accepts any member for that copy, and neither path assigns the copy to a waiting hold or fills it. Even with the queue sorted correctly, a later patron can take the copy first.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "On return, reserve the copy for the first outstanding hold and enforce and complete that reservation at checkout."
+      },
+      {
+        "id": "xf6fd3ffaba",
+        "title": "Returned loans can still be renewed",
+        "detail": "renew looks the loan up and checks only the owner, the renewal count and the due date. It never checks loan.returnedAt, so a member can renew a loan that was already returned, which moves dueAt on a closed loan. Related to SPEC 5 (renewal rules).",
+        "file": "server/routes/loans.js:24",
+        "recommendation": "Return 404/409 when loan.returnedAt is set, alongside the owner check."
+      },
+      {
+        "id": "xc8695a581b",
+        "title": "Renewal accepts overdue loans and rejects eligible ones",
+        "detail": "The due-date comparison is reversed. The handler also omits the returnedAt check used by the loan listing and return endpoints.",
+        "file": "server/routes/loans.js:23-38",
+        "recommendation": "Reject closed loans and reject renewals when the current time is at or beyond the due date."
+      },
+      {
+        "id": "xb7dd3b56d7",
+        "title": "Returned loans can still be renewed",
+        "detail": "The lookup checks ownership and never checks returnedAt. Renewing a returned, overdue record with zero previous renewals returned 200 and changed its due date, even though the copy had already been released.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Require an open loan before checking its due date or updating its renewal count."
+      },
+      {
+        "id": "x050cbe6104",
+        "title": "Holds are never filled and returned copies skip the hold shelf, so the queue is never honoured",
+        "detail": "Nothing in the server sets a hold's filledAt or moves a copy to 'hold-shelf' (grep over server/ finds filledAt only in reads at holds.js:7 and 15, and 'hold-shelf' only in availability.js). giveBack always sets the copy to 'shelf' (loans.js:47) and checkout accepts any shelf copy for any member (loans.js:8-9), so a member can borrow a returned copy straight past everyone waiting. First come, first served can only be applied by a human reading nextHolder. Confidence is moderate because the intended workflow may live outside this repo.",
+        "file": "server/routes/loans.js:8-9, server/routes/loans.js:47, server/routes/holds.js:7, server/routes/holds.js:15",
+        "recommendation": "On return, if a hold is waiting, set the copy to 'hold-shelf' and record the holder; let only that holder check it out and then set filledAt."
+      },
+      {
+        "id": "x21e05f1e69",
+        "title": "A returned loan can still be renewed (not in SPEC; likely oversight)",
+        "detail": "renew() looks up the loan by id and member only (loans.js:24-25); it never checks loan.returnedAt, unlike giveBack (loans.js:43) and myLoans (loans.js:52). Once the renew guard is fixed, a member could renew a loan they already returned before its due date, moving dueAt and bumping renewals on a closed loan. SPEC is silent on returned loans, so this is a hypothesis about intent: the other handlers treat a returned loan as closed.",
+        "file": "server/routes/loans.js:24-25, server/routes/loans.js:43, server/routes/loans.js:52",
+        "recommendation": "Return 404 'No open loan' when loan.returnedAt is set, matching giveBack. Done = renewing a returned loan returns 404 and does not change dueAt."
+      },
+      {
+        "id": "x3880419d0c",
+        "title": "Checkout refuses a hold-shelf copy, even for the member it is held for",
+        "detail": "checkout requires copy.state === 'shelf' and answers 409 'That copy is not on the shelf.' otherwise. Copies being held for a member are in state 'hold-shelf' (see availability.js:4), so the person at the front of the queue can never borrow the copy set aside for them. Together with holds never being filled, the hold flow cannot complete.",
+        "file": "server/routes/loans.js:8-9, server/services/availability.js:4",
+        "recommendation": "Allow checkout of a hold-shelf copy when the member is the first holder in queueFor(book.id), and mark that hold filled."
+      },
+      {
+        "id": "x006e328317",
+        "title": "Returning a copy lets checkout bypass the hold queue",
+        "detail": "The return route sends every copy to the public shelf even when a member is waiting. Checkout then accepts the shelved copy for any member at server/routes/loans.js:9. The next-holder endpoint only reads the queue at server/routes/holds.js:20, so correcting its sort alone will not enforce SPEC.md:15.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Allocate returned copies to the first waiting hold, reserve pickup for that member and mark the hold fulfilled when the member checks out the copy."
+      },
+      {
+        "id": "x868ae27371",
+        "title": "Returned loans can still reach the renewal update",
+        "detail": "After ownership is checked, the handler never checks returnedAt. A returned loan with an elapsed original due time was renewed. Fixing the deadline alone would still let an early-returned loan with a future due date through.",
+        "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-47, server/routes/loans.js:51-53",
+        "recommendation": "Require the loan to be open before evaluating its renewal eligibility."
+      },
+      {
+        "id": "xbcbfe2d4eb",
+        "title": "Holds are never filled and no copy ever moves to the hold shelf",
+        "detail": "Nothing in the server sets a hold's filledAt or a copy's state to 'hold-shelf' (grep over server/: only reads at holds.js:7,15 and availability.js:4,6). giveBack puts every returned copy straight back to 'shelf' (loans.js:47) even when a hold is waiting, so a returned book can be checked out by anyone and the queue never advances. This is an inference from SPEC 3 and 7, which presuppose holds being served; it may be intended to be done by staff elsewhere, hence the moderate confidence.",
+        "file": "server/routes/loans.js:46-47, server/routes/holds.js:7,15, server/services/availability.js:4-6",
+        "recommendation": "On return, if queueFor(bookId) is non-empty, set the copy to 'hold-shelf' and record the member on the first hold; mark filledAt at checkout. Confirm the intended flow with the spec owner first."
+      },
+      {
+        "id": "x0314c4eacb",
+        "title": "Renewal rejects timely loans and accepts overdue loans",
+        "detail": "The overdue error is returned when the due time is in the future. A future-due open loan returned 409 and a past-due open loan renewed successfully. SPEC.md:11 allows renewal only before the due time.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject renewal at or after the original due time and keep the existing one-renewal limit."
+      },
+      {
+        "id": "x35fdcd1fa0",
+        "title": "Renewal logic is inverted: on-time loans are refused as 'Overdue', overdue loans can be renewed",
+        "detail": "SPEC 5: renew once, only before it is due; overdue loans cannot be renewed. renew() returns 409 'Overdue loans cannot be renewed.' when due > now, i.e. when the loan is NOT overdue, and extends the loan when it is overdue. Executed: a loan due in 5 days -> 409; a loan due yesterday -> 200. A member can never renew a loan in good standing, and can renew a late one.",
+        "file": "server/routes/loans.js:26-33",
+        "recommendation": "Change the condition at loans.js:31 to `due <= now`. Done when a loan due in 5 days renews (200, renewals 1, second attempt 409 'already renewed') and a loan due yesterday returns 409 'Overdue loans cannot be renewed.'"
+      },
+      {
+        "id": "xf87b1a04b4",
+        "title": "Renewal condition is inverted: loans that are not yet due are rejected as 'Overdue' (SPEC 5)",
+        "detail": "`if (due > now)` returns 409 'Overdue loans cannot be renewed.' when the due date is still in the future, so a loan can never be renewed before it is due. A loan that is actually overdue (due <= now) passes the check and is renewed. This is the opposite of SPEC 5. Verified by calling the handler: a loan due in 5 days returned 409 \"Overdue loans cannot be renewed.\", and a loan due 5 days ago returned 200 and was renewed.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject when `due <= now` (or `due < now`, as long as it is consistent with the UI/fine logic)."
+      },
+      {
+        "id": "x235f6a2fc9",
+        "title": "Checkout and returns do not fulfill the hold queue",
+        "detail": "Returns always put the copy on the public shelf, checkout ignores the waiting queue, and neither operation fills a hold. Patrons can check out a returned copy while earlier holds remain queued.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Reserve returned copies for the first waiting patron, enforce that reservation at checkout, and mark the corresponding hold filled when collected."
+      },
+      {
+        "id": "xd01fe6b878",
+        "title": "Holds can never be fulfilled: returns put the copy on the shelf and nothing sets filledAt",
+        "detail": "giveBack always sets the copy state to 'shelf', never 'hold-shelf', and never checks queueFor for waiting holds. No code anywhere sets hold.filledAt or moves a copy to 'hold-shelf'. Any patron can then check out the returned copy and the queue is bypassed. Every hold stays open forever. The 'already have a hold' check (holds.js:7) then stops that member placing another hold on the book, even after they have borrowed it. SPEC.md:15 assumes holds are served.",
+        "file": "server/routes/loans.js:41-49, server/routes/holds.js:7, server/routes/holds.js:15, server/services/availability.js:4",
+        "recommendation": "In giveBack, call queueFor(copy.bookId). If a hold is waiting, set the copy to 'hold-shelf', set that hold's filledAt, and notify the member. Otherwise set 'shelf'. Make checkout refuse hold-shelf copies for anyone but the holder."
+      },
+      {
+        "id": "x9374ab0228",
+        "title": "Returned loans can still be renewed",
+        "detail": "The renewal handler checks ownership and renewal count without checking returnedAt. A previously returned loan can have its due date and renewal count changed even though it is closed and its copy may already have been lent again.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Reject renewal of a returned loan before applying any changes."
+      },
+      {
+        "id": "xbe27347601",
+        "title": "Returning a copy leaves waiting holds unfulfilled",
+        "detail": "Return always puts a copy back on the ordinary shelf even when there are outstanding holds. Checkout accepts any shelf copy, and the only staff hold route reads the queue. No code reserves the returned copy for a waiting member or marks a hold filled.",
+        "file": "server/routes/loans.js:47",
+        "recommendation": "Reserve a returned copy for the next waiting member and provide a pickup flow that checks that member, records checkout, and advances the hold."
+      },
+      {
+        "id": "xf651cfc167",
+        "title": "Checkout bypasses waiting holds and never completes them",
+        "detail": "Returns always put copies back on the public shelf at server/routes/loans.js:47, so an unqueued member can take a returned copy ahead of everyone waiting. Checkout also rejects copies already on the hold shelf and never fills a patron's hold when that patron borrows a shelf copy. A fixture confirmed the hold stayed in the queue after checkout and return and blocked the patron from placing a new hold at server/routes/holds.js:7.",
+        "file": "server/routes/loans.js:9",
+        "recommendation": "Reserve eligible copies in queue order, allow each reserved copy to be checked out by its hold owner, and mark the hold fulfilled as part of that checkout."
+      },
+      {
+        "id": "xa7a8c39600",
+        "title": "Renewal rule is inverted",
+        "detail": "The check `due > now` rejects loans that are NOT yet due, with the message 'Overdue loans cannot be renewed.' Per SPEC 5, renewing is allowed only before the due date, so the effect is that on-time loans cannot be renewed and overdue loans can. Renew also never checks loan.returnedAt (line 25), so a returned loan can be renewed. Confirmed by running: a loan due in 5 days was refused with 'Overdue loans cannot be renewed.', and a loan 3 days overdue was renewed with status 200.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject when due < now (overdue), and also reject loans that have a returnedAt."
+      },
+      {
+        "id": "xfb6161e631",
+        "title": "Returned copies go straight back to the shelf, so queued holds are never served and walk-ins can jump the queue",
+        "detail": "giveBack sets the copy to state 'shelf' (loans.js:47) without consulting the hold queue. Grep over server/ finds no code that sets a hold's filledAt or a copy's 'hold-shelf' state, so holds never leave queueFor and the first-come-first-served order (SPEC 7) is never applied to a real copy; checkout (loans.js:9) accepts any 'shelf' copy, so a member without a hold can borrow a returned copy ahead of the queue. Confidence is moderate because staff may be meant to fill holds out of band, but nextHolder exists only to return an id.",
+        "file": "server/routes/loans.js:41-48, server/routes/loans.js:9, server/routes/holds.js:14-23, SPEC.md:15",
+        "recommendation": "On return, if queueFor(book.id) is non-empty, set the copy to 'hold-shelf', set the first hold's filledAt and reserve the copy for that member; on checkout allow a hold-shelf copy only for its reserved member. Done when the returned copy is not borrowable by a non-holder while a hold is waiting."
+      },
+      {
+        "id": "xc06ce0c66c",
+        "title": "The renewal deadline check is reversed",
+        "detail": "The guard rejects an open loan when its due time is still in the future and lets an unrenewed loan through once it is due or overdue, reversing SPEC.md:11.",
+        "file": "server/routes/loans.js:31",
+        "recommendation": "Reject renewal when the current time is at or after the due time."
+      },
+      {
+        "id": "x633a609d16",
+        "title": "Returned loans can still be renewed",
+        "detail": "Renewal checks loan ownership, the renewal count, and the due time without checking returnedAt. An owned, returned loan passed those checks and had its due date updated. A returned loan could also pass the corrected date check if it was returned early.",
+        "file": "server/routes/loans.js:25",
+        "recommendation": "Reject renewal when the loan has a return timestamp, before changing its due date or renewal count."
+      }
+    ],
+    "id": "rd18dd49de481"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

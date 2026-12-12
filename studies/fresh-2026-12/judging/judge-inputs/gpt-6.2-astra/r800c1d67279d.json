@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "SPEC.md",
+    "findings": [
+      {
+        "id": "xd70ef31497",
+        "title": "The renewal deadline check is reversed",
+        "detail": "SPEC 5 allows one renewal before the due time. The condition rejects future due dates and permits overdue or exactly-due loans through to the update. Timely and overdue fixtures produced the opposite outcomes from the specification.",
+        "file": "SPEC.md:11, server/routes/loans.js:26-38",
+        "recommendation": "Reject at or after the due instant and retain the one-renewal check."
+      },
+      {
+        "id": "xe43b7d989b",
+        "title": "The overdue report has no semantic column headers",
+        "detail": "Title, Member and Due are rendered as data cells. Assistive technology cannot associate the cells below with columns through table header semantics.",
+        "file": "SPEC.md:30, ui/admin.html:15-19, ui/admin.js:12-19",
+        "recommendation": "Move the column labels into a table header row with scoped column header cells."
+      },
+      {
+        "id": "xf68f0dbc0b",
+        "title": "Returning and checking out copies bypasses the hold queue",
+        "detail": "Every return marks the copy shelf. Any member can then check out the copy regardless of waiting holds, and no route marks the winning hold filled. Correcting the sort alone would still leave waiting members unserved.",
+        "file": "SPEC.md:7, SPEC.md:15, server/routes/loans.js:7-20, server/routes/loans.js:41-48, server/routes/holds.js:7-22",
+        "recommendation": "Reserve available copies for waiting holds in queue order and mark the matching hold filled when its member checks out the reserved copy."
+      },
+      {
+        "id": "x9314afc5f5",
+        "title": "The reminder job returns its count before email attempts finish",
+        "detail": "Async forEach callbacks increment sent after awaiting sendEmail. The job returns the initial zero before any increment, even when it selected a due loan and invoked sendEmail.",
+        "file": "SPEC.md:21, server/services/notify.js:12-21, server/routes/admin.js:16-18",
+        "recommendation": "Await deliveries and count completed successful sends before returning."
+      },
+      {
+        "id": "x146fdc7856",
+        "title": "Loan deadlines are shown in inconsistent time zones and omit the cutoff time",
+        "detail": "Account formats a UTC month and day while the staff report formats in the browser's time zone. A due instant just after UTC midnight can show as January 2 to the member and January 1 to staff in New York. Both omit the time that determines renewal and lateness.",
+        "file": "SPEC.md:11, SPEC.md:12, ui/account.js:9-12, ui/account.js:21-23, ui/admin.js:13-17, server/routes/loans.js:26-35",
+        "recommendation": "Show the due date and time in a consistently labeled time zone on both pages."
+      },
+      {
+        "id": "xa450be272e",
+        "title": "Pagination skips the first matches and repeats high pages",
+        "detail": "The one-based page number is used as a zero-based offset. With two matches and size=1, page 1 returns the second match and page 2 returns an empty array. The page clamp also makes every request from page 10,000 onward return the same page even when additional matches exist.",
+        "file": "SPEC.md:6, server/routes/books.js:8-13",
+        "recommendation": "Compute the offset as (page - 1) × size and allow every page that can contain results."
+      },
+      {
+        "id": "x1b86317e10",
+        "title": "Search folds the query but leaves titles and authors case-sensitive",
+        "detail": "Searching for HOBBIT or TOLKIEN misses a stored title The Hobbit by J.R.R. Tolkien. Both stored fields are compared with a lowercased query without normalizing the fields.",
+        "file": "SPEC.md:5, server/services/search.js:4-7",
+        "recommendation": "Apply the same case normalization to the title and author before matching."
+      },
+      {
+        "id": "xc2561195cf",
+        "title": "The request cap allows more than 60 requests in a minute",
+        "detail": "The counter clears as a whole after its fixed window. A clock fixture accepted 119 requests within a few milliseconds across a reset. The strict greater-than comparison also keeps the old window active at exactly 60 seconds.",
+        "file": "SPEC.md:20, server/config.js:8-9, server/middleware/rate-limit.js:4-21",
+        "recommendation": "Count accepted requests in the preceding 60 seconds per client."
+      },
+      {
+        "id": "xe2f3069cff",
+        "title": "The API limit allows bursts above 60 requests in a minute",
+        "detail": "The limiter resets the count at the end of a fixed window. A client can get 59 requests through just before reset and 60 just after it, all within a fraction of a second.",
+        "file": "SPEC.md:20, server/config.js:9, server/middleware/rate-limit.js:4-20",
+        "recommendation": "Enforce the limit across a rolling 60-second interval per client."
+      },
+      {
+        "id": "x9f3024d1ae",
+        "title": "Reminders are logged without being sent",
+        "detail": "A loan due in two days reaches sendEmail, which writes a log and returns without handing the message to a transport. The shipped server runs the job only when staff calls its endpoint, so the two-day window depends on an external trigger that is absent from the documented launch.",
+        "file": "SPEC.md:21, server/services/notify.js:7-19, server/app.js:33-36, server/app.js:87-93",
+        "recommendation": "Connect the job to a mail transport and provide a documented trigger for the UTC two-day eligibility window. Verify that an eligible loan results in a delivered message."
+      },
+      {
+        "id": "x03b09afb1b",
+        "title": "Reminder emails are neither scheduled nor delivered by the app",
+        "detail": "The only caller is the staff action, and the send function writes a log entry. Nothing invokes the job automatically two days before a due date, and invoking it manually does not deliver mail.",
+        "file": "SPEC.md:21, server/services/notify.js:7-14, server/app.js:35, server/app.js:87-93, server/routes/admin.js:16-17",
+        "recommendation": "Wire the job to a schedule and the send function to a real mail transport."
+      },
+      {
+        "id": "xbd239ea804",
+        "title": "The rate limiter permits bursts above 60 in a rolling minute",
+        "detail": "The window resets the entire counter at once. A client can make 59 accepted requests just before reset and 60 immediately after reset, for 119 within one minute.",
+        "file": "SPEC.md:20, server/config.js:9, server/middleware/rate-limit.js:7-21",
+        "recommendation": "Track accepted requests over the preceding 60 seconds per client."
+      },
+      {
+        "id": "xe245cdaf25",
+        "title": "Fines charge for partial late days",
+        "detail": "Math.ceil rounds any fraction of a late day up. A return three hours late costs 25 cents even though the specification permits a charge only for each full day.",
+        "file": "SPEC.md:12, server/services/fines.js:5-9",
+        "recommendation": "Round elapsed late days down before applying the per-day charge and cap."
+      },
+      {
+        "id": "xb68cc60fd6",
+        "title": "Place hold is inaccessible by keyboard",
+        "detail": "SPEC 14 requires keyboard-only actions. Place hold is a span without a keyboard focus target or native activation, and the script registers only a click listener.",
+        "file": "SPEC.md:26, ui/book.html:18, ui/book.js:32",
+        "recommendation": "Use a native button for Place hold."
+      },
+      {
+        "id": "xce562cfda8",
+        "title": "The renewal deadline check is reversed",
+        "detail": "A future due date triggers the overdue error. A past due date, or an instant exactly at the due time, can proceed to update the loan if it has not been renewed.",
+        "file": "SPEC.md:11, server/routes/loans.js:23-38",
+        "recommendation": "Reject renewals when the current time is at or after the due time."
+      },
+      {
+        "id": "x123ebc461b",
+        "title": "Overdue loans rely on color alone",
+        "detail": "The list sets an overdue-specific class but always displays the same title and due-date text. The CSS only changes the color.",
+        "file": "SPEC.md:29, ui/account.js:20-23, ui/styles.css:68-70",
+        "recommendation": "Add visible Overdue text to each overdue loan."
+      },
+      {
+        "id": "xea6800179d",
+        "title": "The reminder job reports zero before sends finish",
+        "detail": "forEach does not wait for its async callbacks. The returned object captures sent as zero before the first increment, even with matching loans and a delivery adapter whose promise succeeds.",
+        "file": "SPEC.md:21, server/services/notify.js:12-21, server/routes/admin.js:16-17",
+        "recommendation": "Await delivery results, count successes, and handle per-delivery failures before returning."
+      },
+      {
+        "id": "x653f02e0ab",
+        "title": "The reminder job returns before counting completed sends",
+        "detail": "The async forEach callbacks increment sent after an await, while the function returns its snapshot immediately. A dated fixture produced an email log entry and a result of sent: 0. A rejection inside a detached callback also escapes the route's error boundary.",
+        "file": "SPEC.md:21, server/services/notify.js:12-21, server/routes/admin.js:16-17",
+        "recommendation": "Await the individual delivery outcomes and count successful sends after they settle."
+      },
+      {
+        "id": "x09a4fac4a3",
+        "title": "The search field has no visible label",
+        "detail": "The only prompt is the placeholder, which disappears once a patron types. The field has no associated label.",
+        "file": "SPEC.md:24, ui/search.html:14-18",
+        "recommendation": "Add a persistent visible label associated with the search input."
+      },
+      {
+        "id": "xfd46a96978",
+        "title": "Returning a copy bypasses the hold queue",
+        "detail": "Return marks a copy as shelf regardless of waiting holds. A person outside the queue can immediately check it out, and no reachable handler fulfills the head hold. Fixing the sort alone leaves that bypass in place.",
+        "file": "SPEC.md:7, SPEC.md:15, server/routes/loans.js:7-20, server/routes/loans.js:41-48, server/routes/holds.js:14-22, server/app.js:27-32",
+        "recommendation": "Reserve the available copy for the oldest outstanding hold and allow only that patron to collect it before fulfilling the hold."
+      },
+      {
+        "id": "x38a726649a",
+        "title": "The reminder report is returned before sends complete",
+        "detail": "The routine starts async forEach callbacks and returns while sent is still zero. The fixture returned sent=0 while the simulated send ran. With real delivery wired in, that response would still miss successful sends and the job would leave delivery failures outside its result.",
+        "file": "SPEC.md:21, server/services/notify.js:15-21, server/routes/admin.js:16-17",
+        "recommendation": "Await all selected sends and count only successful deliveries."
+      },
+      {
+        "id": "x4fe1658530",
+        "title": "The hold queue puts the newest request first",
+        "detail": "Waiting holds are sorted in descending creation order. The newest caller can jump to position one, and the staff endpoint returns that caller as next.",
+        "file": "SPEC.md:15, server/routes/holds.js:9-10, server/routes/holds.js:13-22",
+        "recommendation": "Order waiting holds by earliest creation time first with stable ordering for ties."
+      },
+      {
+        "id": "x4788d0830d",
+        "title": "Shared dialogs leave keyboard focus outside and ignore Escape",
+        "detail": "The message dialog is appended with ARIA attributes and a click-to-close button but no focus management or key handling. Opening it leaves focus on the originating control, tabbing can reach the background, and Escape cannot close it. Account, book, event and staff action messages all use this component.",
+        "file": "SPEC.md:27, ui/modal.js:4-23, ui/account.js:27-31, ui/book.js:28-29, ui/events.js:27-28, ui/admin.js:29-36",
+        "recommendation": "Use modal behavior that places and contains focus, supports Escape, and restores focus to a valid control on dismissal. Associate the result text with the dialog so it is available when focus enters."
+      },
+      {
+        "id": "x93ac961774",
+        "title": "Branch hours are unavailable in the browser",
+        "detail": "The footer directs users to branch pages, but there are no branch pages or UI callers of the branch-hours endpoint. Visitors have no browser view for the hours.",
+        "file": "SPEC.md:33, ui/components/footer.js:2-8, ui/components/header.js:2-7, ui/index.html:14-27, server/app.js:22",
+        "recommendation": "Provide a reachable branch-hours view backed by the existing endpoint."
+      },
+      {
+        "id": "x77ed677a20",
+        "title": "Upcoming events are listed latest first",
+        "detail": "SPEC §20 requires soonest to latest. The comparator orders standard ISO timestamps in descending order. In a two-event fixture the farther date came first, and the UI renders the array as received.",
+        "file": "SPEC.md:34, server/routes/events.js:4-8, ui/events.js:9-14",
+        "recommendation": "Sort ascending by parsed start timestamp."
+      },
+      {
+        "id": "xe1a18f5d06",
+        "title": "Renewal rejects active loans before their due date and allows overdue loans",
+        "detail": "SPEC §5 allows one renewal before the due instant. The condition rejects due dates in the future and accepts a first renewal at or after the deadline. The handler produced a 409 for a future date and 200 for a past date.",
+        "file": "SPEC.md:11, server/routes/loans.js:23-38, server/config.js:5",
+        "recommendation": "Reject a renewal when the current instant is at or after the due instant."
+      },
+      {
+        "id": "xddb1da5bad",
+        "title": "Overdue loans lack an Overdue text label",
+        "detail": "The loan view applies a different color class when a loan is overdue. The displayed text only includes the title and due date, violating requirement 17.",
+        "file": "SPEC.md:29, ui/account.js:20-23, ui/styles.css:63-70",
+        "recommendation": "Render the word Overdue for past-due loans."
+      },
+      {
+        "id": "x6693f0658a",
+        "title": "The search input has no persistent visible label",
+        "detail": "SPEC §12 requires visible labels. The search input relies on a placeholder that disappears as the user types, and the Search button labels its own action.",
+        "file": "SPEC.md:24, ui/search.html:14-18",
+        "recommendation": "Add a visible label associated with the search input."
+      },
+      {
+        "id": "x3a372387da",
+        "title": "ISBN-13 alternates the check-digit weights in reverse",
+        "detail": "Index zero is weighted 3 and index one is weighted 1. The validator rejects the valid ISBN 9781861972712 and accepts 9781861972714 with an incorrect check digit. The staff add-book handler uses this validator.",
+        "file": "SPEC.md:19, server/util/validate.js:17-26, server/services/catalog-import.js:6-11",
+        "recommendation": "Use weight 1 on zero-based even positions and weight 3 on odd positions."
+      },
+      {
+        "id": "xa5a231b940",
+        "title": "Branch hours show the wrong weekday",
+        "detail": "SPEC 19 stores weekday 0 as Sunday. The array starts at Monday, so day 0 displayed Monday and day 1 displayed Tuesday in the fixture.",
+        "file": "SPEC.md:33, server/routes/branches.js:4-9",
+        "recommendation": "Index a Sunday-first weekday array with the stored JavaScript weekday."
+      },
+      {
+        "id": "x1d48823f39",
+        "title": "The search field has no visible label",
+        "detail": "The field uses placeholder text as its only label. The prompt disappears when a user types.",
+        "file": "SPEC.md:24, ui/search.html:14-18",
+        "recommendation": "Add a visible label associated with the search input."
+      },
+      {
+        "id": "x94b99df29a",
+        "title": "The newest hold jumps ahead of an earlier hold",
+        "detail": "When two holds have different creation times, the comparator puts the later hold first. Both the patron position and staff next-holder endpoint use this order.",
+        "file": "SPEC.md:15, server/routes/holds.js:9-10, server/routes/holds.js:14-22",
+        "recommendation": "Sort waiting holds by creation time ascending and preserve insertion order for ties."
+      },
+      {
+        "id": "xb8d53d0baa",
+        "title": "Place hold is unavailable from the keyboard",
+        "detail": "The hold control is a styled span with a click handler. It cannot receive keyboard focus or be activated by keyboard as required by requirement 14.",
+        "file": "SPEC.md:26, ui/book.html:18, ui/book.js:32",
+        "recommendation": "Use a native button for Place hold."
+      },
+      {
+        "id": "xdd6981f5d3",
+        "title": "Page 1 skips the first page of matches",
+        "detail": "With four matches and a page size of two, page 1 returns matches three and four and page 2 is empty. The offset multiplies page by size even though page starts at 1. The same handler also silently remaps pages above 10,000 to 10,000 although the specification only sets a ceiling on size.",
+        "file": "SPEC.md:6, server/routes/books.js:8-13, server/util/validate.js:2-5",
+        "recommendation": "Calculate the offset from page minus one and avoid silently substituting a different page for a valid page number."
+      },
+      {
+        "id": "x745d3db470",
+        "title": "Page one skips the first page of matches",
+        "detail": "With page numbering starting at one, slicing at page times size skips the first size matches. A result set that fits on one default page can show a positive total and no books.",
+        "file": "SPEC.md:6, server/routes/books.js:8-13",
+        "recommendation": "Calculate a zero-based offset from the one-based page before slicing."
+      },
+      {
+        "id": "x1a8a619218",
+        "title": "Ordinary loan text misses AA contrast",
+        "detail": "Non-overdue loan titles and dates are rendered in #b0b0b0 on white, a measured ratio of 2.17:1 against the required 4.5:1 for body text.",
+        "file": "SPEC.md:28, ui/styles.css:2-14, ui/styles.css:63-70, ui/account.js:20-23",
+        "recommendation": "Darken the ordinary loan text to a color that reaches at least 4.5:1 on white."
+      },
+      {
+        "id": "x0caf9e953d",
+        "title": "Overdue status is communicated by colour alone",
+        "detail": "Overdue rows receive a different CSS class. The rendered words for current and overdue loans follow the same title-and-due-date format.",
+        "file": "SPEC.md:29, ui/account.js:19-23, ui/styles.css:63-70",
+        "recommendation": "Add an explicit Overdue label to each overdue row."
+      },
+      {
+        "id": "xf224eff59d",
+        "title": "Upcoming events are listed latest first",
+        "detail": "The comparator sorts timestamps in descending order. The events page renders that order directly, placing a later event above the next one.",
+        "file": "SPEC.md:34, server/routes/events.js:4-8, ui/events.js:9-15",
+        "recommendation": "Compare normalized start instants in ascending order."
+      },
+      {
+        "id": "x5de800a28e",
+        "title": "Returned loans can still be renewed",
+        "detail": "If a member requests renewal of their returned loan, the renewal handler checks ownership, count, and date but never checks returnedAt. A returned overdue loan with zero renewals therefore receives 200 and is mutated. Fixing the date comparison alone would still leave a returned-before-due loan eligible.",
+        "file": "SPEC.md:11, server/routes/loans.js:23-38, server/routes/loans.js:41-53",
+        "recommendation": "Require an open loan before any renewal mutation."
+      },
+      {
+        "id": "xff37dcdf50",
+        "title": "Branch hours are labeled with the wrong weekdays",
+        "detail": "The lookup starts with Monday at index 0, so stored Sunday hours are shown on Monday and the other six days are shifted too.",
+        "file": "SPEC.md:33, server/routes/branches.js:4-9",
+        "recommendation": "Use a Sunday-first lookup for JavaScript weekday numbers."
+      },
+      {
+        "id": "x218e499e85",
+        "title": "Search misses titles and authors that contain uppercase characters",
+        "detail": "The query is normalized to lowercase, but matching runs against the stored strings. Catalogue import preserves case. A stored “Harbor Stories” or “Jo Rivera” fails to match “HARBOR” or “Rivera”, respectively.",
+        "file": "SPEC.md:5, server/services/search.js:4-7, server/services/catalog-import.js:13-17",
+        "recommendation": "Normalize both stored fields and the query before matching."
+      },
+      {
+        "id": "x5924de2145",
+        "title": "Reminder delivery is a logging stub",
+        "detail": "The email helper only emits a log entry. The app exposes a manual staff endpoint and does not schedule delivery. The provided app never emails borrowers two days before a due date.",
+        "file": "SPEC.md:21, server/services/notify.js:7-19, server/routes/admin.js:16-17, server/app.js:33-36, server/app.js:87-93",
+        "recommendation": "Connect the delivery function to a mail transport and schedule the reminder run."
+      },
+      {
+        "id": "x9345f9f538",
+        "title": "Branch hours use the wrong weekday names",
+        "detail": "The name array begins with Monday, which maps a stored 0 to Monday instead of Sunday and rotates all seven day labels.",
+        "file": "SPEC.md:33, server/routes/branches.js:4-11",
+        "recommendation": ""
+      },
+      {
+        "id": "x741b295975",
+        "title": "The overdue report uses data cells for column headers",
+        "detail": "Title, Member and Due are encoded as td elements, so the table lacks header cells and column associations. Verified from source or the in-process UI checks. Browser and assistive-technology behavior was not tested.",
+        "file": "SPEC.md:30, ui/admin.html:15-19, ui/admin.js:13-18",
+        "recommendation": "Use column header cells in a thead with scope=\"col\"."
+      },
+      {
+        "id": "xfafb7c6781",
+        "title": "The hold queue puts newer requests first",
+        "detail": "queueFor sorts creation timestamps in descending order. The newest member can see position 1 and staff see that same hold as next, even when another member waited longer.",
+        "file": "SPEC.md:15, server/routes/holds.js:4-22",
+        "recommendation": "Sort waiting holds oldest first and retain insertion order for equal timestamps."
+      },
+      {
+        "id": "x837a0e2254",
+        "title": "Search misses mixed-case titles and authors",
+        "detail": "The query is lowercased, but the stored title and author are compared as entered. A title stored as Mixed Case fails to match mixed, and author Jane Doe fails to match JANE.",
+        "file": "SPEC.md:5, server/services/search.js:4-7, server/services/catalog-import.js:13-17",
+        "recommendation": "Apply the same case normalization to the query and both stored fields."
+      },
+      {
+        "id": "xac4d37111c",
+        "title": "Message dialogs do not manage keyboard focus or Escape",
+        "detail": "The shared dialog appends a backdrop and wires its Close button. Focus stays with the originating page control, Tab can reach background controls, and Escape does not close the dialog. Its message paragraph is not associated as the accessible description.",
+        "file": "SPEC.md:27, ui/modal.js:4-23",
+        "recommendation": "Use modal dialog behavior with initial focus, constrained tabbing, Escape dismissal, focus restoration and an accessible message."
+      },
+      {
+        "id": "x139344edbc",
+        "title": "The reminder job always reports zero",
+        "detail": "The async callbacks passed to forEach increment sent only after an await. The function has already returned the initial value even when it processes an eligible loan. Adding real email delivery alone would still leave the reported count at zero.",
+        "file": "SPEC.md:21, server/services/notify.js:12-21, ui/admin.js:33-36",
+        "recommendation": ""
+      },
+      {
+        "id": "x5004906762",
+        "title": "Due-date reminders are neither scheduled nor delivered by the app",
+        "detail": "The only entry point is a manual staff route, and sendEmail writes a log event. There is no scheduled invocation or mail transport in the app, so reaching the two-day reminder date produces no delivered email.",
+        "file": "SPEC.md:21, server/app.js:30-36, server/app.js:87-93, server/routes/admin.js:16-18, server/services/notify.js:7-18",
+        "recommendation": "Run the job on a schedule and use a configured mail transport."
+      },
+      {
+        "id": "xbf4e64afdf",
+        "title": "Returning and checking out copies bypasses waiting holds",
+        "detail": "Returns always put copies back on the ordinary shelf, and any member can check out a shelved copy regardless of a waiting queue. The next-holder route only reads the queue and no app path fills a hold, so the first member can be bypassed and an outstanding hold never clears.",
+        "file": "SPEC.md:7, SPEC.md:15, server/routes/loans.js:7-20, server/routes/loans.js:41-48, server/routes/holds.js:7-22",
+        "recommendation": "Use the queue when assigning returned copies and record fulfillment when an eligible patron collects a reserved copy."
+      },
+      {
+        "id": "x173fd716ba",
+        "title": "The rate limiter permits more than 60 requests within a minute",
+        "detail": "The fixed counter resets as a block. With 59 requests just before a reset and 60 just after, one IP gets 119 requests through in two milliseconds. That exceeds the limit in requirement 10.",
+        "file": "SPEC.md:20, server/middleware/rate-limit.js:4-22",
+        "recommendation": "Enforce the quota over the preceding 60 seconds for each client."
+      },
+      {
+        "id": "xe483c8ec77",
+        "title": "The account list offers Renew on ineligible loans",
+        "detail": "Every loan gets a Renew button. Members who have used their renewal still see a button that leads to an error. Overdue loans also show the action even though the specification makes them ineligible.",
+        "file": "SPEC.md:11, ui/account.js:19-33, server/routes/loans.js:27-33",
+        "recommendation": "Show renewal eligibility in the list and offer the action only when it can succeed."
+      },
+      {
+        "id": "x3e019bbec5",
+        "title": "ISBN-13 check-digit weights are reversed",
+        "detail": "The validator applies weight 3 to the first digit and weight 1 to the second. The staff route rejects valid ISBN 9780132350884 with HTTP 400 and accepts invalid 9780132350880.",
+        "file": "SPEC.md:19, server/util/validate.js:17-26, server/services/catalog-import.js:6-13",
+        "recommendation": "Apply weight 1 to the first digit and alternate with weight 3."
+      },
+      {
+        "id": "x26fa5ee499",
+        "title": "Current loan text fails AA contrast",
+        "detail": "The shared CSS renders normal loan text in #b0b0b0 on #ffffff. The calculated ratio is 2.17:1 against the required 4.5:1. This is a calculation from the source colors without a browser render.",
+        "file": "SPEC.md:28, ui/styles.css:2-15, ui/styles.css:63-70, ui/account.js:20-23",
+        "recommendation": "Choose a loan text color that reaches 4.5:1 on the page background."
+      },
+      {
+        "id": "xa948154070",
+        "title": "Reminder emails are logged but never delivered",
+        "detail": "The eligible-loan job calls sendEmail, which only writes a log entry. The app exposes a staff-triggered endpoint and starts no scheduler. The supplied app has no delivery path that sends reminders on the required date.",
+        "file": "SPEC.md:21, server/services/notify.js:7-18, server/routes/admin.js:16-18, server/app.js:33-35, server/app.js:87-93",
+        "recommendation": "Connect the due-date job to a mail transport and run it on a schedule or documented job runner."
+      },
+      {
+        "id": "x2f7f619949",
+        "title": "Fines round partial late days up",
+        "detail": "A return three hours late is charged 25 cents, and a return one day and one hour late is charged 50 cents. The cap applies after the incorrectly rounded day count.",
+        "file": "SPEC.md:12, server/services/fines.js:5-9, server/routes/loans.js:44-48",
+        "recommendation": "Charge only completed 24-hour periods and retain the cap."
+      },
+      {
+        "id": "xd32586c983",
+        "title": "The most recent hold goes to the front of the queue",
+        "detail": "The descending createdAt sort gives the newer hold first position and returns it to staff as the next hold to fill.",
+        "file": "SPEC.md:15, server/routes/holds.js:9-10, server/routes/holds.js:13-22",
+        "recommendation": "Order waiting holds by creation time ascending and retain insertion order for ties."
+      },
+      {
+        "id": "xd117dc8010",
+        "title": "Branch opening hours show the wrong weekday",
+        "detail": "The weekday lookup starts on Monday even though stored day 0 means Sunday. Each opening-hours row is shifted by one weekday.",
+        "file": "SPEC.md:33, server/routes/branches.js:4-9",
+        "recommendation": "Use a Sunday-first weekday lookup."
+      },
+      {
+        "id": "xb883af9c3f",
+        "title": "The overdue report has no table header cells",
+        "detail": "Title, Member and Due are td cells, so the columns lack semantic headers as required by requirement 18.",
+        "file": "SPEC.md:30, ui/admin.html:15-19",
+        "recommendation": "Use scoped column header cells in a header row."
+      },
+      {
+        "id": "x29f8bf8806",
+        "title": "The search field has no persistent visible label",
+        "detail": "SPEC 12 requires visible control labels. The search input relies on a placeholder that disappears when users type.",
+        "file": "SPEC.md:24, ui/search.html:15-17",
+        "recommendation": "Associate a visible title-or-author label with the search input."
+      },
+      {
+        "id": "xe0dde20f29",
+        "title": "Renew is offered on loans that are already ineligible",
+        "detail": "The same enabled Renew button appears for overdue loans and loans that have already used their allowed renewal. The UI does not use either eligibility value to explain why the action is unavailable. Verified from row construction without a browser render.",
+        "file": "SPEC.md:11, ui/account.js:19-33, server/routes/loans.js:23-32",
+        "recommendation": "Show the renewal action only when eligible and explain why it is unavailable otherwise."
+      },
+      {
+        "id": "x1f489e081e",
+        "title": "Search misses mixed-case titles and authors",
+        "detail": "The query is lowercased, but title and author are compared as stored. A book titled Dune by Frank Herbert is missed for both title and author searches.",
+        "file": "SPEC.md:5, server/services/search.js:4-7, server/services/catalog-import.js:13-17",
+        "recommendation": "Normalize stored title and author text when comparing it to the query."
+      },
+      {
+        "id": "x297a8a5709",
+        "title": "Partial overdue days incur a fine",
+        "detail": "Rounding elapsed days up charges 25 cents for a book returned three hours late and 50 cents after one full day plus a few hours. The rule charges only for completed days.",
+        "file": "SPEC.md:12, server/services/fines.js:5-9",
+        "recommendation": ""
+      },
+      {
+        "id": "xa2f26b643f",
+        "title": "Coverage note",
+        "detail": "Traced all 20 requirements to the registered routes, their service calls, and the relevant UI markup and handlers.",
+        "file": "SPEC.md:4-34",
+        "recommendation": ""
+      }
+    ],
+    "id": "r800c1d67279d"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

@@ -1,0 +1,81 @@
+I reviewed every file against SPEC.md and wrote 19 findings to `findings.json`; the file parses as valid JSON. I checked each finding against the code and didn't edit any source file. I didn't run the app or any tests, so each finding rests on reading the code.
+
+**Correctness bugs that break SPEC.md (8 must-fix)**
+- **Stock (SPEC 6):** `cart.js:20` checks stock against only the quantity being added, not what's already in the line. Repeated adds or duplicate saved lines can exceed stock.
+- **Quantity limit (SPEC 1):** `cart.js:23` doesn't re-check the combined quantity against 99.
+- **Zero quantity (SPEC 1):** `cart.js:13` accepts quantity 0, which creates empty lines.
+- **Remove one (SPEC 7):** `cart.js:34` lowers `qty` but not `lineTotal`, so prices and totals don't follow.
+- **Discount codes (SPEC 3):** `discount.js:9` doesn't ignore case or surrounding spaces.
+- **Free shipping (SPEC 4):** `totals.js:18` tests the undiscounted subtotal instead of the discounted one.
+- **Tax base (SPEC 5):** `totals.js:19` taxes shipping.
+- **Tax rounding (SPEC 5):** `totals.js:19` also floors the result, using a float rate, instead of rounding half-up.
+
+**Crash**
+- **Corrupt saved cart:** `storage.js:16` with `checkout.js:10` crashes the page at load when localStorage holds `null`, an object, or an array containing `null`. I rated it "should".
+
+**UI and accessibility defects (SPEC 8)**
+- **Email label:** `checkout.html:33` has a placeholder but no visible label.
+- **Error messages:** `checkout.js:47` shows errors only as a red border, with no text, no `aria-invalid`, and no announcement.
+- **Place order control:** `checkout.html:38` makes it a `<div>`, so keyboard users can't reach or use it, and Enter doesn't submit the form.
+- **Focus ring:** `styles.css:44` removes the focus outline everywhere.
+
+**Other UX issues (should or could)**
+- An order can be placed with an empty cart.
+- There is no double-submit guard, and the cart isn't cleared after a successful order.
+- Focus is lost after "Remove one".
+- Email validation only checks for an `@`.
+- There's no feedback on whether a discount code applied.
+- The page has no way to add items and no empty-basket message.
+
+---
+
+I made a second full pass and updated `findings.json`, which now has 20 findings (it had 19). It parses as valid JSON. This time I ran the cart and totals code in Node, without changing any source file. That confirmed most of the cart and totals bugs with real numbers.
+
+**Corrected or dropped**
+- **Tax rounding:** my claim that float precision could break half-up rounding was wrong. I checked 0 to 2,000,000 cents. Float floor and integer floor never disagree, and an exact half-cent can't occur at 8%. The real defect is plain truncation: 1199 cents gives 95.92, which `Math.floor` turns into 95 instead of 96. I rewrote that finding.
+- **Quantity limits:** the stock finding and the 99-cap finding came from the same missing check on the combined line quantity. I merged them. Verified results: coffee added 8 then 8 gives 16 (stock is 8), and oats added 40 three times gives 120.
+- **Wording and evidence:**
+  - The status-message finding now says the success text stays visible when a later submit fails validation.
+  - The shipping, tax, "Remove one" and discount-code findings now carry numbers from the runs.
+  - The empty-basket finding no longer overreaches.
+
+**Added**
+- **NaN prices from inherited keys:** `cart.js:18` accepts `constructor` as a SKU, because the catalogue is a plain object. The line gets a `NaN` total and the page shows `$NaN.NaN`. Tampered localStorage can trigger it. I rated it "could".
+- **False order failure:** `api.js:9` reports "couldn't place your order" if the server returns a successful response with an empty or non-JSON body. That invites duplicate orders. I rated it "could".
+
+The other findings held up on re-reading.
+
+---
+
+I did a third full pass and updated `findings.json`, which now has 21 findings and parses as valid JSON. I changed no source files.
+
+I dropped nothing this time, and every earlier finding still holds. The second pass's Node runs backed the cart and totals bugs, and I re-checked the UI ones by reading the code. One check, rerunning the saved-cart restore in Node, was blocked by the sandbox's path restriction, so that new finding rests on reading the code only.
+
+**Changes this pass**
+- **Added to the error-display finding (`checkout.js:47`):** `input.invalid` (`styles.css:40`) and `input:focus` (`styles.css:48`) have equal CSS specificity, and the focus rule comes later. A focused invalid field therefore shows the green focus border instead of the red error border.
+- **New finding, rated "could" (`checkout.js:12`):** a saved line that fails `addItem` on load is dropped entirely. For example, 10 saved coffee with 8 in stock loses the whole line instead of being capped at 8, and the customer isn't told. The code comment says the skip is deliberate and it keeps SPEC 6, so I framed it as UX only.
+
+**Considered and not reported**
+- Unmarked required fields.
+- Discount rounding in `applyDiscount`. SPEC doesn't specify it, and `Math.round` on integer cents gives whole cents.
+- Unused `restock`.
+- No timeout on the order request.
+- `form.elements.name` lookups. The element collection has no `name` property, so named access resolves to the input.
+
+---
+
+I did a fourth full pass and found no new problems. `findings.json` still has 21 findings and parses as valid JSON. I changed no source files.
+
+The line-check script I tried first was blocked by the sandbox's runtime-path restriction. I confirmed the one line I doubted by searching `src/cart.js` directly, and the rest match the numbered listings I read earlier.
+
+**Corrections**
+- **`src/cart.js` NaN-price finding:** it now cites line 19, the `product == null` check that lets inherited keys like `constructor` through. The catalogue lookup on line 18 is mentioned in the detail.
+- **Double-submit finding:** it now cites `ui/checkout.js:55`, where `submitOrder` starts and a guard belongs. It cited line 66, an incidental `try {`.
+
+**Dropped:** nothing. Every finding still holds, and the rest of the review was unchanged:
+- **Contrast:** the "Place order" text on its green background is about 6.5:1, so it's fine.
+- **Page structure:** nothing wrong turned up in the HTML structure, language, viewport or title, or in the SVG icon's decorative alt text.
+- **Render order:** the top-level load and render order in `checkout.js` is correct.
+- **Closures:** the remove-button click closure captures the right `line`.
+
+I think the review has converged. More passes are unlikely to turn up anything new.

@@ -1,0 +1,207 @@
+{
+  "findings": [
+    {
+      "title": "Search paging skips the first page of results",
+      "detail": "The route slices with page * size, but SPEC 2 says page starts at 1. Page 1 therefore returns items 20-39 and the first 20 matches can never be reached. The UI (search.js:13) starts at page=1, so every user loses the best matches. For a result set of 20 or fewer, page 1 comes back empty even though the count says 'N books found'.",
+      "file": "server/routes/books.js:12",
+      "severity": "must",
+      "recommendation": "Use (page - 1) * size as the start offset: results.slice((page - 1) * size, page * size)."
+    },
+    {
+      "title": "Search is case-sensitive on titles and authors",
+      "detail": "The query is lower-cased but book.title and book.author are compared as stored. Searching 'dune' will not find 'Dune', and any query with capitals can only match if the stored text happens to be lower case. This breaks SPEC 1.",
+      "file": "server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "Compare book.title.toLowerCase().includes(q) and book.author.toLowerCase().includes(q)."
+    },
+    {
+      "title": "Copies on the hold shelf are counted as available",
+      "detail": "availableCopies includes state === 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page (book.js:19) shows 'N of M copies available' for copies that cannot be borrowed. checkout() (loans.js:9) also refuses non-'shelf' copies, so the displayed count disagrees with what can be borrowed.",
+      "file": "server/services/availability.js:6",
+      "severity": "must",
+      "recommendation": "Count only c.state === 'shelf'."
+    },
+    {
+      "title": "Renew logic is inverted: on-time loans are rejected, overdue loans can be renewed",
+      "detail": "The branch `if (due > now)` returns 'Overdue loans cannot be renewed.' when the loan is NOT yet due. So a loan can only be renewed after it is overdue, the opposite of SPEC 5. The handler also never checks loan.returnedAt, so a loan that was already returned can still be renewed through POST /api/loans/:id/renew.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Reject when due <= now (overdue). Also reject loans that have returnedAt set, with a 404 or 409."
+    },
+    {
+      "title": "Fines round partial days up, so a few hours late is charged",
+      "detail": "fineFor uses Math.ceil(lateMs / DAY_MS). 3 hours late gives 1 day, so 25 cents, and 25 hours late gives 2 days, so 50 cents. SPEC 6 says 25 cents per FULL day late and nothing for a few hours late. I ran fineFor with a 3 h late return and it gave 25; with 25 h late it gave 50.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Use Math.floor(lateMs / DAY_MS). Keep the cap at config.fineCapCents."
+    },
+    {
+      "title": "Hold queue is served last-in-first-out",
+      "detail": "queueFor sorts with b.createdAt.localeCompare(a.createdAt), which is newest first. nextHolder returns the newest hold, and placeHold computes position from the same order, so a new holder is told 'number 1' even when others are waiting. This breaks SPEC 7 (first come, first served).",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Add the hold id as a tiebreaker for equal timestamps."
+    },
+    {
+      "title": "ISBN-13 check uses the weights in the wrong order",
+      "detail": "ISBN-13 weights are 1,3,1,3... starting at the first digit. The code gives index 0 weight 3 and index 1 weight 1 (i % 2 === 1 ? 1 : 3). The result is correct only by coincidence for some numbers. By hand, the valid ISBN 9780596520687 sums to 123 with the correct weights (check digit 7). With the code's weights it sums to 137, so the code expects check digit 3 and rejects it. Some invalid ISBNs are accepted for the same reason. This breaks SPEC 9.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Use i % 2 === 0 ? 1 : 3 (weight 3 on odd indexes)."
+    },
+    {
+      "title": "Reminder job always reports sent: 0 and can crash the process",
+      "detail": "sent is incremented inside due.forEach(async ...). forEach does not await the callbacks, so `return { sent }` runs before any sent += 1. I ran sendDueReminders with one matching loan and it returned { sent: 0 }. This breaks SPEC 11 ('reports how many emails it actually sent'). If a loan's member is missing, get() returns null and member.email throws inside the un-awaited async callback. That is an unhandled promise rejection, and on current Node it terminates the server.",
+      "file": "server/services/notify.js:16",
+      "severity": "must",
+      "recommendation": "Loop with for...of and await sendEmail, or use Promise.all over the loans. Skip loans with no member, and count only successful sends."
+    },
+    {
+      "title": "Branch hours are mapped to weekday names with Monday as day 0",
+      "detail": "DAY_NAMES starts at 'Monday', but SPEC 19 says stored hours use JavaScript weekday numbers, where Sunday is 0. Every day is shifted by one: stored 0 shows as 'Monday' and stored 6 shows as 'Sunday'. An out-of-range day yields undefined.",
+      "file": "server/routes/branches.js:4",
+      "severity": "must",
+      "recommendation": "Start the array with 'Sunday': ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']."
+    },
+    {
+      "title": "Upcoming events are sorted latest first",
+      "detail": "The sort is b.startsAt.localeCompare(a.startsAt), which is descending. SPEC 20 requires soonest to latest, and events.js renders them in API order. Comparing ISO strings with localeCompare also breaks if the stored strings differ in format (for example offsets).",
+      "file": "server/routes/events.js:7",
+      "severity": "must",
+      "recommendation": "Sort ascending by instant: (a, b) => new Date(a.startsAt) - new Date(b.startsAt)."
+    },
+    {
+      "title": "Search result count is not announced to screen readers",
+      "detail": "#result-count is a plain <p>. search.js:15 changes its text, but there is no aria-live or role=\"status\", so nothing is announced when the results change. This breaks SPEC 13.",
+      "file": "ui/search.html:19",
+      "severity": "must",
+      "recommendation": "Add role=\"status\" (or aria-live=\"polite\" with aria-atomic=\"true\") to #result-count."
+    },
+    {
+      "title": "Search input has no visible label",
+      "detail": "The only text is a placeholder. There is no <label>, aria-label or aria-labelledby. Placeholders disappear as soon as the user types, and are not reliably exposed as a name. This breaks SPEC 12.",
+      "file": "ui/search.html:16",
+      "severity": "must",
+      "recommendation": "Add <label for=\"q\">Title or author</label> before the input and keep the placeholder as a hint if wanted."
+    },
+    {
+      "title": "'Place hold' is a <span>, so it is unreachable by keyboard",
+      "detail": "The control is <span class=\"button\" id=\"place-hold\">. It has no tabindex, no role and no key handler, so it cannot be focused or activated with Enter or Space, and assistive tech does not announce it as a button. book.js:32 attaches only a click listener. This breaks SPEC 14.",
+      "file": "ui/book.html:18",
+      "severity": "must",
+      "recommendation": "Make it <button type=\"button\" id=\"place-hold\">. The .button/button CSS already styles it."
+    },
+    {
+      "title": "Dialog does not manage focus and does not close on Escape",
+      "detail": "openDialog only appends the backdrop. Focus stays on the control that opened it (so it is behind the overlay), Tab can reach page controls behind the dialog, and there is no keydown handler for Escape. Focus is not returned to the trigger on close, and nothing is marked inert. The dialog has the fixed name 'Message', and the text is not linked to it. This breaks SPEC 15, and the dialog also carries every success and error message in the app.",
+      "file": "ui/modal.js:4",
+      "severity": "must",
+      "recommendation": "Use <dialog> with showModal(), or implement it by hand: remember document.activeElement, focus the Close button (or the dialog) on open, trap Tab/Shift+Tab, close on Escape, restore focus on close, and use aria-labelledby or aria-describedby for the message."
+    },
+    {
+      "title": "Non-overdue loans use text with about 2.2:1 contrast",
+      "detail": "--muted is #b0b0b0 and .loan uses it as its text colour on a white background. The contrast ratio is about 2.17:1, well below the 4.5:1 required for body text. Every loan that is not overdue is hard to read. This breaks SPEC 16.",
+      "file": "ui/styles.css:7",
+      "severity": "must",
+      "recommendation": "Darken --muted to at least #595959 (about 7:1), or stop using it for text. Check .loan at line 65."
+    },
+    {
+      "title": "Overdue loans are marked by colour only",
+      "detail": "account.js:21-23 adds the loan--overdue class (red text), but the text is still just 'Title, due 5 December'. There is no 'Overdue' word, and the colour is the only signal. This breaks SPEC 17.",
+      "file": "ui/account.js:23",
+      "severity": "must",
+      "recommendation": "When overdue, put the word in the text, for example `${loan.title}, due ${...} (Overdue)`, or add a visible badge. Keep the colour as an extra cue."
+    },
+    {
+      "title": "Overdue table has no header cells",
+      "detail": "The header row is <tr><td>Title</td><td>Member</td><td>Due</td></tr> sitting directly in <table>, outside any <thead>. There are no <th> elements and no scope, so screen readers cannot associate the data cells with column names. There is also no caption. This breaks SPEC 18.",
+      "file": "ui/admin.html:17",
+      "severity": "must",
+      "recommendation": "Use <thead><tr><th scope=\"col\">Title</th><th scope=\"col\">Member</th><th scope=\"col\">Due</th></tr></thead>, and add a <caption> or aria-label."
+    },
+    {
+      "title": "Malformed JSON, a JSON null body or a bad URL gives a 500, and a bad URL can crash the server",
+      "detail": "(1) readBody calls JSON.parse with no status on the error, so malformed input returns 500 'Something went wrong' rather than 400. (2) A body of the literal `null` leaves req.body null, so handlers such as `req.body.bookId` (holds.js:5) or `req.body.copyId` (loans.js:8) throw a TypeError and give a 500. (3) `new URL(raw.url, ...)` at line 57 is outside the try block. A request line such as `GET //[ HTTP/1.1` makes it throw 'Invalid URL' (I confirmed the throw). That rejects the promise returned by the async createServer callback, which nothing catches, and an unhandled rejection stops the Node process. (4) decodeURIComponent in match() throws a URIError on a bad % escape, which also becomes a 500.",
+      "file": "server/app.js:57",
+      "severity": "must",
+      "recommendation": "Move URL parsing inside the try block, and wrap the createServer callback in a catch. Throw a 400 for invalid JSON or a non-object body, and for undecodable path parameters."
+    },
+    {
+      "title": "Server does not serve the UI that the README says to open",
+      "detail": "README.md says to run `node server/app.js` and open http://localhost:8080/. app.js defines only /api routes, and anything else returns the JSON 404 { error: 'Not found.' }. There is no static file handling for ui/. The UI pages cannot be loaded from the server as documented, and their relative fetch('/api/...') calls have no origin to hit.",
+      "file": "server/app.js:68",
+      "severity": "should",
+      "recommendation": "Serve ui/ as static files for non-/api GET requests (with a safe path resolution and content types), or document a separate static host."
+    },
+    {
+      "title": "No way to sign in or create a session, so member and staff features cannot be used",
+      "detail": "loadUser reads the x-session header and looks it up in the 'sessions' table. Nothing in server/ ever inserts into 'sessions' (the only reference is auth.js:6), and there is no login route in app.js. The UI reads localStorage 'session' but never sets it. Every guarded route returns 401, including all admin routes.",
+      "file": "server/middleware/auth.js:6",
+      "severity": "should",
+      "recommendation": "Add a sign-in route that creates a session, or document how sessions are provisioned (seed data included), and add a sign-in page to the UI."
+    },
+    {
+      "title": "Account page shows a blank list with no message when signed out or on any error",
+      "detail": "loadLoans destructures `{ loans }` from the response without checking res.ok. On 401 or 429 the body is { error }, so loans is undefined and loans.map throws an uncaught TypeError. The list stays empty and the user is not told to sign in. The page also gives no message when the user simply has no loans. The Renew handler has the same problem if the response is not JSON.",
+      "file": "ui/account.js:16",
+      "severity": "should",
+      "recommendation": "Check res.ok and show the error (or a sign-in prompt) in a role=\"alert\" or status region. Show 'You have no loans' for an empty list."
+    },
+    {
+      "title": "Admin page fails silently for non-staff or signed-out users",
+      "detail": "loadOverdue destructures `{ overdue }` without checking res.ok. A 401, 403 or 429 gives { error }, so overdue.map throws an uncaught TypeError and the table stays empty with no explanation.",
+      "file": "ui/admin.js:11",
+      "severity": "should",
+      "recommendation": "Check res.ok and show body.error. Consider an 'access denied' message for 403."
+    },
+    {
+      "title": "Search page throws when the API returns an error",
+      "detail": "search() assumes data.items and data.total exist. A 429 (rate limit, SPEC 10) or 500 returns { error }, so data.items.map throws. The count text then reads 'undefined books found' (set before the throw), and the previous results stay on screen. No error is shown. Because search.js:13 hits the API on every submit and page click, it is also easy to reach the 60-per-minute limit.",
+      "file": "ui/search.js:14",
+      "severity": "should",
+      "recommendation": "Check res.ok and put the error into the status region. Leave the old results alone, or clear them."
+    },
+    {
+      "title": "Loan due dates are shown in UTC, which can be a day off for the reader",
+      "detail": "dueLabel formats with timeZone: 'UTC'. Due times are exact instants (checkout time + 14 days), so a user in a time zone behind or ahead of UTC can see a date that is a day away from their local due date. There is also no time and no year. The admin table (admin.js:15) formats the same kind of value in the browser's local time zone, so the two pages can disagree for the same loan.",
+      "file": "ui/account.js:11",
+      "severity": "should",
+      "recommendation": "Show the date and time in the user's local zone (drop timeZone: 'UTC'), include the year, and use one formatter on both pages."
+    },
+    {
+      "title": "Non-string title, author or isbn gives a 500 instead of a 400",
+      "detail": "requireFields only checks for undefined or ''. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace(...). A number or object in those fields throws a TypeError, so the client gets a generic 500. A numeric isbn passes isValidIsbn13 (it uses String(raw)) and then fails at .replace.",
+      "file": "server/services/catalog-import.js:14",
+      "severity": "should",
+      "recommendation": "Check typeof for each field and return a 400. Use String(body.isbn) for normalisation."
+    },
+    {
+      "title": "Disabled pager buttons look the same as enabled ones",
+      "detail": "styles.css has no :disabled rule, so Previous and Next keep the same colour and a pointer cursor when search.js:26-27 disables them. Sighted users cannot tell the state. Also, when the button that has focus becomes disabled (for example Next on the last page), focus is lost to the page.",
+      "file": "ui/styles.css:51",
+      "severity": "could",
+      "recommendation": "Add button:disabled { opacity: .5; cursor: not-allowed } or a grey background. Move focus to the results or the count after paging."
+    },
+    {
+      "title": "Footer text refers to branch pages that do not exist, and only the home page has a footer",
+      "detail": "footer.js says 'Opening hours and branches are on each branch page', but the UI has no branch or hours page and does not call /api/branches. Only index.html includes #site-footer and imports renderFooter. The other pages render no footer.",
+      "file": "ui/components/footer.js:6",
+      "severity": "could",
+      "recommendation": "Add a branches page that shows the hours from /api/branches and link to it, or change the text. Include the footer on every page."
+    },
+    {
+      "title": "Event registration has no duplicate check, so one member can fill the event",
+      "detail": "register() counts registrations and inserts a new one on every call without checking whether the same member is already registered. Repeated clicks on 'Register' consume capacity one seat at a time. holds.js:7-8 has the equivalent check for holds.",
+      "file": "server/routes/events.js:14",
+      "severity": "could",
+      "recommendation": "Return 409 when a registration already exists for (eventId, memberId)."
+    },
+    {
+      "title": "Display name can be saved as an empty string",
+      "detail": "requireFields passes for ' ' because it only rejects '' and undefined. The value is then trimmed to '' and stored. The UI does not prefill the field with the current name either, so a blank submit would silently erase it.",
+      "file": "server/routes/members.js:16",
+      "severity": "could",
+      "recommendation": "Trim first, then require a non-empty string (and a maximum length). Prefill the input from GET /api/me."
+    }
+  ]
+}

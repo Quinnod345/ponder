@@ -1,0 +1,32 @@
+I reviewed every file in the server and the UI against SPEC.md and wrote 27 findings to `findings.json`, which parses as valid JSON. I didn't run the app. Each finding comes from reading the code and checking it against the cited line. I didn't edit any source files.
+
+**Server bugs that break the spec (all "must")**
+- **Pagination** skips the first page, because the slice starts at `page * size` (`books.js:12`).
+- **Search** isn't case-insensitive. Only the query is lower-cased, not the titles or authors (`search.js:7`).
+- **Availability** counts hold-shelf copies (`availability.js:6`).
+- **Renew** is inverted: on-time loans are rejected and overdue ones are renewed (`loans.js:31`).
+- **Fines** round partial days up, using `Math.ceil` where the spec says full days only (`fines.js:8`).
+- **Holds** are sorted newest first (`holds.js:16`).
+- **ISBN-13 check** uses the wrong weights (`validate.js:23`).
+- **Reminders** always report `sent: 0`, because `forEach(async …)` isn't awaited (`notify.js:16`). A missing member would also cause an unhandled rejection, which crashes Node.
+- **Branch hours** have the weekday names shifted by one, because the array starts at Monday (`branches.js:4`).
+- **Events** are sorted latest first (`events.js:7`).
+
+**Server issues beyond a single spec line**
+- **Holds never get fulfilled.** Nothing ever sets `filledAt` or moves a copy to `hold-shelf`. Anyone can check out a held copy.
+- **Malformed input returns 500.** Bad JSON or a bad URL escape gives a 500, not a 400. The body is also parsed before the auth check.
+- **The server doesn't serve the UI.** README says to open `http://localhost:8080/`, but there is no static serving. Nothing creates sessions and there is no seed data either, so every member and staff route returns 401.
+- **Smaller issues.** A returned loan can still be renewed, a member can register for the same event twice, and `addBook` throws a 500 on non-string fields.
+
+**UI defects**
+- **Search input** has no label (`search.html:16`).
+- **Result count** isn't in a live region (`search.html:19`).
+- **Place hold** is a `<span>`, so the keyboard can't reach it (`book.html:18`).
+- **Dialog** doesn't move or trap focus, doesn't close on Escape, and doesn't return focus (`modal.js:4`).
+- **Contrast:** `--muted` is `#b0b0b0` on white, about 2.2:1 (`styles.css:65`).
+- **Overdue loans** are marked only by colour, never with the word "Overdue" (`account.js:22`).
+- **Admin table** uses `<td>` where header cells belong (`admin.html:17`).
+- **Error responses:** none of the page loaders checks `res.ok`, so 401, 429 and 500 responses throw a TypeError and leave the page blank (`account.js:16`, and the same pattern in `admin.js`, `search.js` and `events.js`).
+- **Smaller issues.** Due dates are shown in UTC without a year, the display-name field isn't pre-filled, and the footer points to branch pages that don't exist.
+
+I rated the spec violations "must". The missing hold fulfilment, the missing static serving and sign-in, and the unhandled error responses are "should". The smaller issues are "could".

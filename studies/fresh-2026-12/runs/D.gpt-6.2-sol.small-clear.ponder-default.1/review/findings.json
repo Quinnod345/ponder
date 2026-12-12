@@ -1,0 +1,270 @@
+{
+  "findings": [
+    {
+      "title": "Successful responses require a JSON body",
+      "detail": "If the endpoint accepts the order with a 204 or an empty 2xx response, JSON parsing rejects and checkout invites the customer to retry. The endpoint contract is absent from this folder.",
+      "file": "src/api.js:2-9, ui/checkout.js:67-75",
+      "severity": "should",
+      "recommendation": "Match response handling to the endpoint contract and accept a bodyless success if the endpoint permits it.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "u1",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Cart lines can contain zero or more than 99 items",
+      "detail": "A zero add creates a line. Repeated adds validate only each increment, so a catalog with sufficient stock permits a line above 99.",
+      "file": "src/cart.js:12-26, SPEC.md:4",
+      "severity": "must",
+      "recommendation": "Validate positive integer increments and enforce 1–99 on the resulting quantity before mutating the cart.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "u2",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated adds can exceed available stock",
+      "detail": "Adding seven jars and then six jars leaves 13 in the cart when only 12 are in stock. Saved entries also pass through addItem.",
+      "file": "src/cart.js:16-26, src/catalog.js:4, ui/checkout.js:9-16, SPEC.md:9",
+      "severity": "must",
+      "recommendation": "Check stock against the resulting line quantity before updating the cart.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "u2",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Removing one item leaves the old price in the total",
+      "detail": "Removing one of two $3.99 oat packages leaves one package priced at $7.98. The subtotal sums the stale line total.",
+      "file": "src/cart.js:31-40, src/catalog.js:5, SPEC.md:10",
+      "severity": "must",
+      "recommendation": "Recompute the surviving line total when decrementing, or derive it from quantity and unit price in one place.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "u2",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Catalog prices and stock use integers",
+      "detail": "All five published products supply positive integer prices in cents and integer stock counts.",
+      "file": "src/catalog.js:2-9",
+      "severity": "note",
+      "recommendation": "Preserve the integer-cent catalog contract.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "u3",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Discount lookup ignores required case and whitespace normalization",
+      "detail": "Both codes work in their exact uppercase form. Inputs such as lowercase codes surrounded by spaces are treated as unrecognized.",
+      "file": "src/discount.js:2-9, ui/checkout.js:68-71, SPEC.md:6",
+      "severity": "must",
+      "recommendation": "Trim and uppercase codes at the shared lookup and use the same canonical code for submission.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "u4",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Formatting preserves integer cents",
+      "detail": "The formatter pads sub-dollar remainders and handles negative values across the integer-cent contract.",
+      "file": "src/format.js:2-8",
+      "severity": "note",
+      "recommendation": "Keep formatting separate from arithmetic.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "u5",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Stock comparison accepts the exact stock boundary",
+      "detail": "The comparison allows an amount equal to inventory and rejects amounts above it. The cart is responsible for passing the resulting quantity.",
+      "file": "src/inventory.js:2-7, src/cart.js:16-26",
+      "severity": "note",
+      "recommendation": "Keep the comparison at the stock boundary and enforce cart quantity invariants at the caller.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "u6",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Unexpected saved JSON can prevent checkout from loading",
+      "detail": "Valid JSON such as null or an object is returned as-is. Iteration fails before rendering, and destructuring a null array entry throws before the per-entry catch.",
+      "file": "src/storage.js:13-19, ui/checkout.js:9-16",
+      "severity": "should",
+      "recommendation": "Return only arrays from storage and validate each entry before destructuring or adding it.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "u7",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Shipping eligibility uses the pre-discount subtotal",
+      "detail": "Six $8.49 jars with SAVE10 produce a discounted subtotal of $45.85. Checkout waives the required $5.99 because it checks $50.94 instead.",
+      "file": "src/totals.js:9-19, src/catalog.js:4, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to shippingFor and preserve the free-shipping code override.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "u8",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Tax includes shipping and rounds down",
+      "detail": "Checkout applies 8% to the discounted subtotal plus shipping and floors the result. Even with free shipping, $11.99 yields $0.95 tax instead of $0.96.",
+      "file": "src/totals.js:14-20, src/catalog.js:6, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Compute tax in integer cents from the discounted subtotal alone, rounding half-up.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "u8",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Place order is inaccessible from the keyboard",
+      "detail": "The control is a div with a click listener. It has no native focus or keyboard activation and the form has no submit handler.",
+      "file": "ui/checkout.html:28-40, ui/checkout.js:79-81, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form submit event with default navigation prevented.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "u9",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Email has no visible label",
+      "detail": "The email input has a placeholder only, which disappears after entry.",
+      "file": "ui/checkout.html:28-36, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add a visible label associated with the email input.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "u9",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Field errors have no text or screen reader announcement",
+      "detail": "Invalid fields receive only a CSS class, and submission returns without explaining the issue. The existing status region only receives order outcomes.",
+      "file": "ui/checkout.js:47-65, ui/checkout.html:30-39, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add adjacent field-specific error text, associate it with each input, and announce validation errors. Use native email validity and focus the first invalid input.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "u10",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated activation can submit multiple orders",
+      "detail": "Each click launches a new request while earlier requests are pending. After success the same cart remains available to submit again. Backend deduplication cannot be verified here.",
+      "file": "ui/checkout.js:55-81, src/api.js:2-9",
+      "severity": "should",
+      "recommendation": "Guard submissions while pending, move to a completed state after confirmed success, and use server idempotency if the order API supports it.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "u10",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Rendering removes keyboard focus from cart controls",
+      "detail": "Every render replaces all line buttons, including the active Remove one button, so repeated keyboard removal requires navigating back to the list.",
+      "file": "ui/checkout.js:21-38, SPEC.md:11",
+      "severity": "should",
+      "recommendation": "Retain line controls during rendering or restore focus to the surviving line, the next line, or the summary when the cart becomes empty.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "u10",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The page will submit an empty cart",
+      "detail": "Removing the final item leaves the order control active, and submitOrder validates only the contact fields before posting an empty lines array.",
+      "file": "ui/checkout.js:55-75, src/totals.js:14-15",
+      "severity": "should",
+      "recommendation": "Show an empty-cart state and guard order submission when there are no lines.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "u10",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The basket icon is decorative beside visible text",
+      "detail": "The image is a static SVG and the header supplies the equivalent visible text. The empty alt keeps the icon out of the accessible name.",
+      "file": "ui/icons/basket.svg:2, ui/checkout.html:11-14",
+      "severity": "note",
+      "recommendation": "Keep the decorative image paired with the header text.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "u11",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Styles remove visible keyboard focus from buttons",
+      "detail": "The universal focus rule removes all outlines. Only inputs get a replacement, so keyboard focus on Remove one has no visible indicator.",
+      "file": "ui/styles.css:40-50, ui/checkout.js:28-30, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add a visible focus-visible indicator for all interactive controls and preserve it in high contrast modes.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "u12",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    }
+  ]
+}

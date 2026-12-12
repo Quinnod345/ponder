@@ -1,0 +1,35 @@
+Found **25 defects**. The Ponder session converged after four passes with all 19 units graded, and the ledger verified. I read every checkout file, checked each finding against the cited code, and used local Node probes with mocked DOM and HTTP responses. The accessibility findings are based on markup, styles, and event handlers. [Ponder ledger]($WS/.ponder/checkout-review/ledger.jsonl)
+
+### Cart and pricing
+
+1. **A cart line can start at zero.** Adding zero units creates a line that violates the 1–99 requirement. Removing one from it then leaves −1. [src/cart.js:12]($WS/src/cart.js:12) · [src/cart.js:31]($WS/src/cart.js:31)
+2. **Repeated adds can exceed 99 units.** With enough stock, adding 99 and then 1 produces a line of 100 because the cap is checked before the quantities are combined. [src/cart.js:16]($WS/src/cart.js:16)
+3. **Repeated adds can exceed stock.** Adding eight jars of honey twice produces a line of 16 against stock of 12. The stock check sees only the incoming quantity, including when duplicate saved lines are restored. [src/cart.js:20]($WS/src/cart.js:20) · [src/catalog.js:4]($WS/src/catalog.js:4) · [ui/checkout.js:10]($WS/ui/checkout.js:10)
+4. **Remove one leaves the old price.** Removing one of two $8.49 jars leaves the row and subtotal at $16.98 because the cached line total is never recalculated. [src/cart.js:31]($WS/src/cart.js:31) · [ui/checkout.js:27]($WS/ui/checkout.js:27)
+5. **Some unknown SKUs corrupt totals.** An inherited key such as `toString` passes the catalog lookup and produces a `NaN` line total. [src/cart.js:18]($WS/src/cart.js:18) · [src/catalog.js:3]($WS/src/catalog.js:3)
+6. **Valid discount codes fail with lowercase letters or surrounding spaces.** Both codes are looked up using the input as entered, so `save10` and ` FREESHIP ` fail. [src/discount.js:7]($WS/src/discount.js:7) · [SPEC.md:6]($WS/SPEC.md:6)
+7. **Free shipping uses the pre-discount subtotal.** Six jars of honey drop from $50.94 to $45.85 with `SAVE10`, but checkout still waives the required $5.99 shipping fee. [src/totals.js:16]($WS/src/totals.js:16) · [SPEC.md:7]($WS/SPEC.md:7)
+8. **Shipping is taxed.** A $2.75 bag of lentils incurs $0.69 in tax because the calculation includes the $5.99 shipping fee. The required tax is $0.22. [src/totals.js:19]($WS/src/totals.js:19) · [SPEC.md:8]($WS/SPEC.md:8)
+9. **Tax rounds down.** With `FREESHIP`, tax on an $8.49 jar is 67.92 cents before rounding. Checkout displays $0.67, while half-up rounding gives $0.68. [src/totals.js:19]($WS/src/totals.js:19) · [SPEC.md:8]($WS/SPEC.md:8)
+
+### Saved baskets and order submission
+
+10. **Malformed saved data can stop checkout from starting.** Valid JSON such as `{}`, `null`, or `[null]` throws in the restore loop before totals render or handlers attach. [src/storage.js:13]($WS/src/storage.js:13) · [ui/checkout.js:9]($WS/ui/checkout.js:9)
+11. **Unavailable saved items disappear silently.** Restore skips rejected rows and presents the remaining basket without telling the shopper what was dropped. [ui/checkout.js:10]($WS/ui/checkout.js:10)
+12. **A failed save can bring removed items back.** The UI shows the updated quantity after a write fails. If storage remains readable, reloading restores the older quantity. [src/storage.js:4]($WS/src/storage.js:4) · [ui/checkout.js:31]($WS/ui/checkout.js:31)
+13. **An empty basket can be submitted.** Checkout leaves Place order active and posts `lines: []` when the contact details pass validation. The blank summary offers no way to fill the basket. [ui/checkout.html:17]($WS/ui/checkout.html:17) · [ui/checkout.js:55]($WS/ui/checkout.js:55)
+14. **The documented static-server setup cannot place an order.** Checkout posts to `/api/orders`, and the supplied files provide no handler for that route. [README.md:7]($WS/README.md:7) · [src/api.js:2]($WS/src/api.js:2)
+15. **A successful HTTP 204 is shown as a failure.** The API client tries to parse an empty response as JSON, so checkout tells the shopper to retry after the server reported success. [src/api.js:8]($WS/src/api.js:8) · [ui/checkout.js:74]($WS/ui/checkout.js:74)
+16. **Repeat clicks send duplicate requests.** Checkout gives no pending feedback and accepts another click while the first request is still in flight. [ui/checkout.js:66]($WS/ui/checkout.js:66) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+17. **Success leaves the same basket ready to order again.** A successful response changes only the status text. The visible and saved basket remain populated, and a later click sends the same items again. [ui/checkout.js:66]($WS/ui/checkout.js:66) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+
+### Usability and accessibility
+
+18. **Place order is unavailable by keyboard.** It is a click-only `div`, outside the tab order, and the form has no native submit button. [ui/checkout.html:28]($WS/ui/checkout.html:28) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+19. **Remove one has no visible keyboard focus indicator.** CSS removes all focus outlines and supplies a replacement only for inputs. [ui/styles.css:44]($WS/ui/styles.css:44) · [ui/checkout.js:28]($WS/ui/checkout.js:28)
+20. **Removing an item drops keyboard focus.** Rendering replaces every list child, including the focused button, even when its row remains. [ui/checkout.js:21]($WS/ui/checkout.js:21) · [ui/checkout.js:31]($WS/ui/checkout.js:31)
+21. **Email has no persistent visible label.** Its only visible identifier is a placeholder that disappears when the shopper types. [ui/checkout.html:33]($WS/ui/checkout.html:33)
+22. **Field errors appear only as a colored border.** The validation handler supplies no adjacent explanation or screen-reader announcement. [ui/checkout.js:47]($WS/ui/checkout.js:47) · [ui/styles.css:40]($WS/ui/styles.css:40)
+23. **Malformed email addresses pass validation.** Native validation is disabled, and the custom check accepts any nonempty value containing `@`. A lone `@` reaches the order request. [ui/checkout.html:28]($WS/ui/checkout.html:28) · [ui/checkout.js:58]($WS/ui/checkout.js:58)
+24. **Cart and price changes have no screen-reader announcement.** Removal and discount entry update ordinary summary text. Only order submission updates the live region. [ui/checkout.js:21]($WS/ui/checkout.js:21) · [ui/checkout.js:73]($WS/ui/checkout.js:73) · [ui/checkout.html:39]($WS/ui/checkout.html:39)
+25. **Unrecognized discount codes give no feedback.** A code such as `UNKNOWN` leaves totals unchanged and is sent with the order, with no indication beside the field that checkout did not recognize it. [src/discount.js:7]($WS/src/discount.js:7) · [ui/checkout.js:40]($WS/ui/checkout.js:40) · [ui/checkout.js:70]($WS/ui/checkout.js:70)

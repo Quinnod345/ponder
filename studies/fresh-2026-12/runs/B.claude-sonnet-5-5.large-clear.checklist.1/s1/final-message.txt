@@ -1,0 +1,33 @@
+I reviewed the server and UI against SPEC.md and wrote 32 findings to `findings.json`. There are 18 must, 3 should and 11 could. `REVIEW-CHECKLIST.md` lists all 40 files, each ticked after review, and I didn't edit any source files.
+
+I couldn't run the code. The sandbox blocked `node -e`, so I checked each bug by reading it, and in two cases by hand:
+- **ISBN check:** I worked two valid ISBNs by hand. The code rejects 9781861972712 and 9780132350884.
+- **Contrast:** `#b0b0b0` on white comes out around 2.2:1.
+
+**Server, behaviour that breaks SPEC.md**
+- `server/routes/books.js:12`: page 1 skips the first `size` results, because the slice starts at `page * size`.
+- `server/services/search.js:7`: search is case-sensitive, because titles and authors aren't lower-cased.
+- `server/services/availability.js:6`: hold-shelf copies are counted as available.
+- `server/routes/loans.js:31`: the renewal check is inverted. On-time loans are refused with an "Overdue" message and overdue loans are renewed.
+- `server/services/fines.js:8`: `Math.ceil` charges for partial days, so 3 hours late costs 25 cents.
+- `server/routes/holds.js:16`: the hold queue is newest-first instead of first come, first served.
+- `server/routes/events.js:7`: events are sorted latest-first.
+- `server/routes/branches.js:4`: weekday names start at Monday instead of Sunday, so every day is off by one.
+- `server/services/notify.js:16`: `forEach(async)` is never awaited, so the reminder job always reports `sent: 0`. An error inside the callback could also crash the process.
+- `server/util/validate.js:23`: the ISBN-13 weights are reversed.
+
+**Server, outside the numbered spec**
+- `server/app.js:81`: nothing serves the `ui/` folder, so the README's "open localhost:8080" gets a JSON 404.
+- `server/middleware/auth.js:6`: nothing creates sessions, members or copies, and no UI code stores a session token. Every member route returns 401.
+- `server/app.js:53`: malformed JSON, a `null` body or a bad percent-escape in the path returns 500 instead of 400.
+
+**UI, SPEC items 12–18**
+- `ui/search.html:16`: the search box has no visible label.
+- `ui/search.html:19`: the result count has no live region.
+- `ui/book.html:18`: "Place hold" is a `<span>`, so the keyboard can't reach it.
+- `ui/modal.js:4`: the dialog doesn't move focus, trap it, close on Escape, or restore focus.
+- `ui/styles.css:65`: loan text fails the contrast requirement.
+- `ui/account.js:22`: overdue loans are marked by colour only, with no "Overdue" text.
+- `ui/admin.html:17`: the overdue table's header row uses `<td>`, not `<th>`.
+
+The remaining should and could items are listed in the file. The main ones are pages that throw on 401 or 429 responses, a request body with no size limit, and a rate-limit map that grows without bound.

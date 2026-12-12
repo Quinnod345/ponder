@@ -1,0 +1,50 @@
+The review is finished and the ponder session converged after 4 passes. It has 42 findings (20 `must`, 6 `should`, 8 `could`, 8 `note`) covering all 34 units, with no overrides. I read every file in `server/` and `ui/`, plus the README and `package.json`, and re-checked each cited line against the code. I did not edit any source.
+
+The sandbox blocked running node, so nothing was exercised at runtime. The ISBN and fine results come from working the arithmetic by hand.
+
+Ponder has no shipped lens for a server-plus-UI review against a spec. I wrote a custom lens at `.ponder/spec-lens.md` with one unit per SPEC item, UI page and server module. Findings are in the ledger, and the readable version is `.ponder/greenfield-library-server-and-ui-vs-spec-2026-12-11/report.md`.
+
+## Server bugs that break SPEC.md
+| SPEC | Problem | Evidence |
+|---|---|---|
+| 1 | The query is lowercased but titles and authors are not, so mixed-case matches are missed | `server/services/search.js:7` |
+| 2 | The offset is `page * size`, so page 1 skips the first 20 results | `server/routes/books.js:12` |
+| 3 | Hold-shelf copies count as available | `server/services/availability.js:6` |
+| 5 | The renewal check is inverted (`due > now`), so current loans are refused as "Overdue" and overdue loans can be renewed | `server/routes/loans.js:31` |
+| 6 | `Math.ceil` charges 25¢ for a few hours late | `server/services/fines.js:8` |
+| 7 | The hold queue sorts newest-first | `server/routes/holds.js:16` |
+| 7 | Nothing ever sets `filledAt` or the `hold-shelf` copy state, so holds are never fulfilled (confidence 0.6) | `server/routes/loans.js:47`, `server/routes/holds.js:7` |
+| 9 | The ISBN-13 weights are reversed, so valid ISBNs such as 9781861972712 are rejected | `server/util/validate.js:23` |
+| 11 | `forEach(async …)` means the reminder job always reports `sent: 0`, and a mail failure becomes an unhandled rejection that can end the process | `server/services/notify.js:16-21` |
+| 19 | The weekday array starts at Monday, so every day is off by one | `server/routes/branches.js:4` |
+| 20 | Events are sorted latest-first | `server/routes/events.js:7` |
+
+## Other server and app defects
+- **No UI serving:** the server serves no UI files, so the README's `http://localhost:8080/` returns a JSON 404 (`server/app.js:81`, `README.md:10`).
+- **Malformed input returns 500:** bad JSON or percent-encoding is logged as a bug instead of returning 400 (`server/app.js:44`, `server/app.js:50-54`).
+- **Non-string add-book fields crash:** a numeric ISBN passes validation and then throws a 500 (`server/services/catalog-import.js:14-16`).
+- **Duplicate event registrations:** one member can take several seats (`server/routes/events.js:14-17`).
+- **Returned loans can be renewed:** `renew` never checks `returnedAt` (`server/routes/loans.js:25`).
+- **Blank display name saves:** a whitespace-only name is accepted (`server/routes/members.js:15-17`).
+- **No seed data or sign-in:** nothing creates sessions, members, copies, branches or events (`server/db.js`, `server/middleware/auth.js:6`). This is at confidence 0.6 because seeding may live outside this repo.
+
+## UI and accessibility defects
+- **SPEC 12:** the search input has only a placeholder and no label (`ui/search.html:16`).
+- **SPEC 13:** the result count is not a live region (`ui/search.html:19`).
+- **SPEC 14:** "Place hold" is a `<span>`, so it can't be reached or used by keyboard (`ui/book.html:18`).
+- **SPEC 15:** the dialog never takes focus, doesn't trap it, ignores Escape and doesn't restore focus (`ui/modal.js:4-23`).
+- **SPEC 16:** current-loan text is `#b0b0b0` on white, about 2.2:1 (`ui/styles.css:7`, `ui/styles.css:63-66`).
+- **SPEC 17:** overdue loans are marked only by colour (`ui/account.js:21-23`).
+- **SPEC 18:** the admin table's header row uses `<td>` and there are no `<th>` cells (`ui/admin.html:17`).
+- **Crash on error responses:** `ui/account.js:16` (and `ui/admin.js:11`, `ui/search.js:15-17`, `ui/events.js:11`) read the response without checking `res.ok`. A signed-out visitor gets a TypeError and a blank loans page.
+- **UX:**
+  - Pager buttons start enabled and look the same when disabled.
+  - There are no empty-state messages for loans or events.
+  - The footer points to branch pages that don't exist.
+  - The staff page isn't linked from the header.
+  - Due dates are formatted differently on the account and admin pages.
+
+## Judgement calls and decoys
+- **Rate limiter:** the fixed-window limiter (`server/middleware/rate-limit.js`) can allow 120 requests across a window boundary, but I recorded it as a `note` at confidence 0.4, because "60 per minute" reasonably reads as one window.
+- **Not bugs:** I checked and left out the UTC day arithmetic, the staff-notes stripping in `members.js`, the error mapper and the id spread in `db.js`.
+- **Through-line:** the ledger also holds a through-line finding: the SPEC was never run against the code. I suggest a one-scenario-per-requirement test first.

@@ -1,0 +1,19 @@
+I read every file and wrote 17 findings to `findings.json`: 11 must, 4 should and 2 could. I checked each against the code, and the file parses as valid JSON. I didn't run the app or the UI. The only runtime check was the tax rounding example in node.
+
+**Correctness (SPEC 1–7)**
+- **Stock and cap (`src/cart.js:20`):** `addItem` checks only the quantity being added, not the line's new total. Adding 8 coffee twice gives a line of 16 against a stock of 8. The 99 cap isn't checked either.
+- **Quantity 0 (`src/cart.js:13`):** it counts as valid, but the spec says 1 to 99. A 0-quantity line then goes to −1 on "Remove one" and stays in the cart.
+- **Remove one (`src/cart.js:34`):** it never recomputes `lineTotal`, so prices and totals don't change.
+- **Discount codes (`src/discount.js:9`):** they aren't trimmed or case-insensitive. `save10` and ` SAVE10 ` both fail.
+- **Free shipping (`src/totals.js:18`):** it's decided on the undiscounted subtotal instead of the discounted one.
+- **Tax base (`src/totals.js:19`):** it includes shipping, which the spec says isn't taxed.
+- **Tax rounding (`src/totals.js:19`):** it floors with a float rate instead of rounding half-up. A discounted subtotal of 1007 cents gives 80 cents of tax where the spec expects 81.
+- **Saved cart (`ui/checkout.js:10`):** unexpected data in `localStorage` throws before the first render, which leaves a blank page.
+- **Unknown SKUs (`src/cart.js:18`):** a SKU like `constructor` passes the product lookup and produces a NaN line.
+
+**UX and accessibility (SPEC 8)**
+- **Email field (`ui/checkout.html:33`):** it has only a placeholder and no visible label.
+- **"Place order" (`ui/checkout.html:38`):** it is a `<div>`, so the keyboard can't reach it and Enter doesn't submit the form.
+- **Focus outline (`ui/styles.css:44`):** `*:focus { outline: none }` removes it everywhere, and the Remove buttons get no replacement.
+- **Validation errors (`ui/checkout.js:47`):** they only turn the border red. There's no text, no `aria-invalid` or `aria-describedby`, and no announcement.
+- **Other UI defects:** an empty cart can be submitted, focus is lost after "Remove one", the order can be double-submitted and the cart isn't cleared after success, and email validation only checks for `@`.

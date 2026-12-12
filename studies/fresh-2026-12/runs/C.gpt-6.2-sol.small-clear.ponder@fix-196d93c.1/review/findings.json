@@ -1,0 +1,298 @@
+{
+  "findings": [
+    {
+      "title": "An empty successful order response displays a failure",
+      "detail": "A 204 response has a successful HTTP status and an empty body. The client still calls res.json(), which rejects on the empty body. Checkout then tells the customer to retry a submission the endpoint acknowledged as successful. Reproduced with a mocked 204.",
+      "file": "src/api.js:8-9, ui/checkout.js:67-76",
+      "severity": "should",
+      "recommendation": "Handle a successful response with no body. Checkout currently uses only the outcome of sendOrder.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "file.src.api.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "A cart line can start at zero and become negative",
+      "detail": "Adding zero units of honey creates a quantity-zero line. Remove one then decrements it to −1 and leaves it in the cart. The supported quantity range is 1–99.",
+      "file": "SPEC.md:4, src/cart.js:12-17, src/cart.js:25-26, src/cart.js:31-36",
+      "severity": "must",
+      "recommendation": "Reject add quantities below one before creating or mutating a line.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated additions can exceed the 99-unit line limit",
+      "detail": "After restocking oats to 120, adding 60 and then 50 creates a line of 110. Each increment passes the quantity check. The resulting line also needs to satisfy the 1–99 requirement.",
+      "file": "SPEC.md:4, src/cart.js:16-24, src/inventory.js:10-15",
+      "severity": "must",
+      "recommendation": "Validate the resulting line quantity before changing an existing line.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated additions can exceed stock",
+      "detail": "Adding seven honey jars twice produces a line of 14 against stock of 12. Restoring two seven-unit rows for the SKU has the same result because restoration calls addItem for every row and the stock check sees only the increment.",
+      "file": "SPEC.md:9, src/catalog.js:4, src/cart.js:16-24, src/inventory.js:4-7, ui/checkout.js:9-16",
+      "severity": "must",
+      "recommendation": "Check the proposed total against stock before changing the cart. Keep the prior line intact if the check fails.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Remove one leaves the original line price and totals",
+      "detail": "Removing one from a two-jar honey line leaves quantity 1 and a displayed line amount of $16.98. The subtotal also remains $16.98 because it sums the cached line amounts. One jar should contribute $8.49 immediately.",
+      "file": "SPEC.md:10, src/catalog.js:4, src/cart.js:31-40, ui/checkout.js:25-34, ui/checkout.js:40-44",
+      "severity": "must",
+      "recommendation": "Recompute the surviving line amount in cents when removing one, and preserve removal of the final unit.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "An inherited catalogue key becomes an item with NaN pricing",
+      "detail": "A saved row with SKU constructor is restored as a product called Object and shows $NaN.NaN. The property lookup returns the inherited Object constructor, so the unknown-product and stock checks let it through and multiplication uses an undefined price.",
+      "file": "SPEC.md:5, src/catalog.js:3, src/cart.js:18-26, src/inventory.js:4-6, ui/checkout.js:9-15, ui/checkout.js:24-27, src/format.js:4-7",
+      "severity": "should",
+      "recommendation": "Require an own catalogue entry for a SKU before applying stock checks or calculating its price.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Discount codes match only their exact spelling",
+      "detail": "Typing ‘ save10 ’ leaves one jar of honey at the $8.49 subtotal, and ‘ freeShip ’ leaves $5.99 shipping. The rule lookup indexes the raw input, which bypasses both trimming and case folding required by the spec.",
+      "file": "SPEC.md:6, src/discount.js:2-14, src/discount.js:20-21, ui/checkout.js:40, ui/checkout.js:70",
+      "severity": "must",
+      "recommendation": "Trim and normalize case at lookup, and use the same canonical code when constructing the order.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "file.src.discount.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Wrong-shaped saved cart data stops checkout from starting",
+      "detail": "When pantry.cart.v1 contains valid JSON such as {} or null, loadLines returns it and the restore loop tries to iterate it. With [null], loop destructuring throws before the per-line catch. In both cases rendering and submit wiring are skipped. The first visit with missing storage and invalid JSON both use the fallback correctly.",
+      "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+      "severity": "must",
+      "recommendation": "Validate the stored container and each row before destructuring, and keep initialization running when saved data cannot be restored.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "file.src.storage.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Free shipping uses the pre-discount subtotal",
+      "detail": "Six honey jars cost $50.94 before SAVE10 and $45.85 after. The order still gets free shipping, while the discounted subtotal requires the $5.99 charge.",
+      "file": "SPEC.md:7, src/catalog.js:4, src/totals.js:9-11, src/totals.js:16-18",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to shippingFor and preserve the FREESHIP override.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Shipping is included in the taxable amount",
+      "detail": "For one honey jar, the taxable subtotal should be $8.49 and the tax should be $0.68. The implementation adds $5.99 shipping to the tax base and displays $1.15. Fixing rounding alone leaves shipping in the tax base.",
+      "file": "SPEC.md:8, src/catalog.js:4, src/totals.js:18-20",
+      "severity": "must",
+      "recommendation": "Calculate tax from the discounted item subtotal alone.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Fractional tax is always rounded down",
+      "detail": "One honey jar with FREESHIP isolates rounding. Eight percent of $8.49 is 67.92 cents. Math.floor displays $0.67. The half-up rule requires $0.68.",
+      "file": "SPEC.md:8, src/catalog.js:4, src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Round the 8% tax to the nearest whole cent with half-up semantics.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The email field loses its visible label when filled",
+      "detail": "Email address appears only as placeholder text. After typing or autofill, the field has no persistent visible label. The checkout requirement calls for a visible label for every field.",
+      "file": "SPEC.md:11, ui/checkout.html:30-36",
+      "severity": "must",
+      "recommendation": "Add a visible label associated with the email input.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Keyboard users cannot place an order",
+      "detail": "The Place order control is a plain div with no tab stop and a click-only listener. Tab skips it and there is no form submit handler that invokes the order logic for keyboard submission.",
+      "file": "SPEC.md:11, ui/checkout.html:28-39, ui/checkout.js:79-81",
+      "severity": "must",
+      "recommendation": "Use a submit button and handle the form submit event so keyboard activation and Enter use the same order path.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Field validation provides only a colored border",
+      "detail": "Click Place order with a missing name or email. Validation adds the invalid class and returns before updating any message. The red border gives no field-level explanation, accessible invalid state or live announcement. Focusing that field also applies the green border rule over the invalid border.",
+      "file": "SPEC.md:11, ui/checkout.html:28-40, ui/checkout.js:47-65, ui/styles.css:40-50",
+      "severity": "must",
+      "recommendation": "Show a specific error beside each invalid field, associate it with its input and announce validation failures.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "file.ui.checkout.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Malformed email addresses can be submitted",
+      "detail": "With a valid name, ‘a@’ passes the only email syntax check and is posted as the delivery contact. Native validation is bypassed by novalidate and by calling the handler directly from the clickable div.",
+      "file": "ui/checkout.html:28-38, ui/checkout.js:55-71, ui/checkout.js:80",
+      "severity": "should",
+      "recommendation": "Use the email input’s validity state and give a field-specific explanation when the address is malformed.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "file.ui.checkout.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Removing an item destroys the focused control",
+      "detail": "Keyboard-activate Remove one on a line that still has units afterward. The handler rerenders with replaceChildren, discarding the focused button and creating a new button. No focus restoration occurs. This also leaves focus unmanaged when the row disappears.",
+      "file": "SPEC.md:11, ui/checkout.js:21-39",
+      "severity": "should",
+      "recommendation": "Preserve the existing button when the row survives and move focus to a logical control when a row is removed.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "file.ui.checkout.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Remove one buttons have no visible keyboard focus",
+      "detail": "Tab can reach each native Remove one button, but the global focus rule removes its outline. The only replacement styling applies to inputs, so focused and unfocused removal buttons get the same author styling.",
+      "file": "SPEC.md:11, ui/checkout.js:26-31, ui/styles.css:44-50",
+      "severity": "must",
+      "recommendation": "Provide a visible focus indicator on buttons and preserve one on inputs.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "file.ui.styles.css",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "An empty basket can be submitted as an order",
+      "detail": "On a fresh visit or after removing the last item, the list is blank and the total is $0.00, but the page still offers Place order. With valid contact fields, checkout posts an empty lines array. Confirmed by running the checkout module with a local DOM harness.",
+      "file": "ui/checkout.html:18-25, ui/checkout.html:38, ui/checkout.js:21-44, ui/checkout.js:55-72, src/totals.js:14-15",
+      "severity": "should",
+      "recommendation": "Explain that the basket is empty and block order submission until at least one item is present.",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "screen.checkout.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Unrecognized discount codes get no feedback",
+      "detail": "Typing a genuinely unknown code such as NOTACODE leaves the pricing unchanged. The form gives no indication that the code was rejected and still includes it in the order request. This remains true even when recognized code spellings are normalized.",
+      "file": "src/discount.js:7-17, src/discount.js:20-22, ui/checkout.html:35-39, ui/checkout.js:40-44, ui/checkout.js:67-72, ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Explain whether a nonempty code was applied and keep unrecognized codes out of the submitted order.",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "screen.checkout.discount",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "The same order can be submitted during a request and after confirmation",
+      "detail": "Two activations before a delayed response each send a POST. A further activation after HTTP 201 also resends the original basket. During the request, there is no pending feedback and removing an item can make the visible basket disagree with the submitted snapshot. Both repeat paths were reproduced with a local fetch stub.",
+      "file": "ui/checkout.html:38-39, ui/checkout.js:31-34, ui/checkout.js:55-80, src/api.js:2-9",
+      "severity": "must",
+      "recommendation": "Track pending and confirmed submission states, prevent repeat submissions of the same order, and show which basket was submitted. Restore the retry action when the request fails.",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "screen.checkout.pending",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Saved items can disappear from checkout without notice",
+      "detail": "Restore a saved honey line together with 41 units of oats when current stock is 40. The restore catch silently drops the oats, renders the rest of the basket, and allows submission without telling the shopper that the saved order changed. A local DOM probe confirmed that only the honey was posted.",
+      "file": "src/catalog.js:4-5, src/inventory.js:4-7, ui/checkout.js:9-16, ui/checkout.js:21-39, ui/checkout.js:67-75",
+      "severity": "should",
+      "recommendation": "Keep valid lines and show a checkout notice that names the unavailable items and explains what the shopper can still order.",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "screen.checkout.restore-degraded",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    }
+  ]
+}

@@ -1,0 +1,389 @@
+{
+  "findings": [
+    {
+      "title": "The documented launch command never serves the website",
+      "detail": "README.md:10 directs users to open the server root. The route table contains only API endpoints, unmatched paths return a JSON 404 at server/app.js:81, and the listener always writes JSON. The home page, styles, and browser modules are unreachable through that command.",
+      "file": "server/app.js:90",
+      "severity": "must",
+      "recommendation": "Serve the UI and its assets from the documented origin, or provide and document a web server that serves the UI and proxies its same-origin API calls."
+    },
+    {
+      "title": "Members and staff have no way to sign in",
+      "detail": "Authentication looks up a session and member in the in-memory store. The route table at server/app.js:18 has no sign-in endpoint, startup creates neither record type, and browser code only reads a session value from local storage, as shown in ui/account.js:7. Every request requiring a signed-in member or staff account fails on a fresh launch.",
+      "file": "server/middleware/auth.js:6",
+      "severity": "must",
+      "recommendation": "Provision member and staff accounts and connect the browser to a sign-in flow that issues valid sessions and keeps the existing staff role check."
+    },
+    {
+      "title": "Checkout, branches, and events have no data provisioning path",
+      "detail": "The store starts empty. The only catalogue write creates book metadata at server/services/catalog-import.js:13. Startup and the registered routes have no way to populate copies, branches, or events. Checkout requires an existing copy at server/routes/loans.js:8, and the branches and events endpoints can only list records someone has already loaded.",
+      "file": "server/db.js:5",
+      "severity": "must",
+      "recommendation": "Load the library's copies, branches, and events from a configured data source at startup or provide a supported way for staff to import and maintain those records."
+    },
+    {
+      "title": "A process restart erases library transactions",
+      "detail": "The in-memory store described at README.md:6 keeps every write in a process-local map. New book records, loans, returns, holds, and event registrations disappear when the process exits. A fresh process could not read a hold created in the preceding process.",
+      "file": "server/db.js:14",
+      "severity": "must",
+      "recommendation": "Persist production records in durable storage and commit the related loan, copy, and hold changes together."
+    },
+    {
+      "title": "Search misses capitalized titles and authors",
+      "detail": "The query is lowercased at server/services/search.js:5, and the comparisons use the stored title and author unchanged. A book titled The Hobbit by J. R. R. Tolkien did not match searches for HOBBIT or Tolkien. SPEC.md:5 requires case-insensitive matching for both fields.",
+      "file": "server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "Match the query as a literal substring of the title or author using Unicode-aware case-insensitive comparison."
+    },
+    {
+      "title": "Pagination skips the first page of matches",
+      "detail": "The endpoint starts page numbering at 1 and slices from page × size. With three matches and a page size of two, page one returned only the third match. At that page size the first two matches are skipped on every page. The first match is skipped regardless of page size.",
+      "file": "server/routes/books.js:12",
+      "severity": "must",
+      "recommendation": "Slice from an offset of (page - 1) × size and use offset + size as the exclusive end."
+    },
+    {
+      "title": "The checkout API requires a copy ID the catalogue does not expose",
+      "detail": "Checkout takes a physical copy ID. The book detail endpoint returns the book ID and copy counts at server/routes/books.js:21, and there is no API to list eligible copies. The browser has no checkout caller. Even after copies are loaded, a client starting from a catalogue result has no supported path to borrow the book.",
+      "file": "server/routes/loans.js:8",
+      "severity": "must",
+      "recommendation": "Provide a checkout flow that can resolve an eligible physical copy from a book selection or a scanned barcode."
+    },
+    {
+      "title": "Renewal rejects timely loans and accepts overdue loans",
+      "detail": "The overdue error is returned when the due time is in the future. A future-due open loan returned 409 and a past-due open loan renewed successfully. SPEC.md:11 allows renewal only before the due time.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Reject renewal at or after the original due time and keep the existing one-renewal limit."
+    },
+    {
+      "title": "Fines charge for partial days",
+      "detail": "Rounding elapsed days up charged 25 cents for a return three hours late. SPEC.md:12 only charges for full days late and caps the fine at $10.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Round positive elapsed days down before applying the daily rate and cap."
+    },
+    {
+      "title": "Newer holds jump ahead of older holds",
+      "detail": "The queue sorts creation timestamps in descending order. A hold placed a day later appeared first. The same queue determines the position returned at server/routes/holds.js:10 and the next holder returned at server/routes/holds.js:21, contrary to SPEC.md:15.",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Sort holds by ascending creation time and retain insertion order for holds with equal timestamps."
+    },
+    {
+      "title": "Checkout and return never fulfil the hold queue",
+      "detail": "Every returned copy goes straight to the public shelf, and checkout tests only copy state at server/routes/loans.js:9. The next-holder route at server/routes/holds.js:22 returns only a hold ID, with no API to look up that hold's member. No path reserves the copy or completes the hold, so a later patron can take the copy while an earlier hold remains open.",
+      "file": "server/routes/loans.js:47",
+      "severity": "must",
+      "recommendation": "Allocate an eligible copy to the oldest waiting hold, give staff a way to identify the pickup member, restrict reserved checkout to that member, and mark the hold filled when the copy is loaned."
+    },
+    {
+      "title": "ISBN-13 validation reverses the alternating weights",
+      "detail": "The first digit is multiplied by 3 and the second by 1. ISBN-13 starts with 1 then 3. The validator rejects the valid ISBN 9780140328721 and accepts 9780140328725 for the same first 12 digits.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Apply weight 1 to even zero-based indices and weight 3 to odd indices among the first 12 digits."
+    },
+    {
+      "title": "The reminder sender never delivers an email",
+      "detail": "The sender only logs the recipient, subject, and message length. The rest of the app contains no mail relay integration, so running the reminder job cannot deliver the email required by SPEC.md:21.",
+      "file": "server/services/notify.js:9",
+      "severity": "must",
+      "recommendation": "Connect the reminder sender to the production mail transport and resolve its promise only after the transport accepts the message."
+    },
+    {
+      "title": "Request bodies are buffered without a size limit",
+      "detail": "The server appends the entire request body to a string before parsing. It reads the body before running route authorization at server/app.js:73, so authentication does not protect this memory allocation.",
+      "file": "server/app.js:52",
+      "severity": "must",
+      "recommendation": "Authorize protected routes before reading their bodies, enforce a byte limit during streaming, and return 413 when the limit is exceeded."
+    },
+    {
+      "title": "The catalogue reports pages beyond its hard page limit",
+      "detail": "The API permits a page size of one and reports the full match count at server/routes/books.js:13, but silently clamps every page number above 10,000. With 10,002 matches and a page size of one, a request for page 10,002 returned metadata for page 10,000. Correcting the slice offset alone leaves those higher pages inaccessible.",
+      "file": "server/routes/books.js:9",
+      "severity": "should",
+      "recommendation": "Allow every page implied by the reported total and validate page numbers without silently switching to a different page."
+    },
+    {
+      "title": "Reserved copies are counted as available",
+      "detail": "The count includes both shelf and hold-shelf states. One ordinary shelf copy and one reserved copy produced a count of two. The public book route uses this value at server/routes/books.js:21, contrary to SPEC.md:7.",
+      "file": "server/services/availability.js:6",
+      "severity": "should",
+      "recommendation": "Count only ordinary shelf copies in the public availability figure."
+    },
+    {
+      "title": "The displayed copy total omits copies under repair",
+      "detail": "The denominator excludes all copies in repair, and the book page at ui/book.js:19 labels the remaining count simply as copies. A book with one owned copy in repair reports zero of zero copies available. This obscures the difference between temporarily unavailable stock and no stock.",
+      "file": "server/services/availability.js:10",
+      "severity": "could",
+      "recommendation": "Include repair copies in the owned total or explicitly label the denominator as circulating copies."
+    },
+    {
+      "title": "Returned loans can still be renewed",
+      "detail": "Renewal checks loan ownership, the renewal count, and the due time without checking returnedAt. An owned, returned loan passed those checks and had its due date updated. A returned loan could also pass the corrected date check if it was returned early.",
+      "file": "server/routes/loans.js:25",
+      "severity": "should",
+      "recommendation": "Reject renewal when the loan has a return timestamp, before changing its due date or renewal count."
+    },
+    {
+      "title": "The account page offers renewal after the allowance is used",
+      "detail": "The page appends an enabled Renew button to every row without consulting renewals or the due time. A fixture with one renewal still rendered the button even though server/routes/loans.js:28 will reject it. Overdue rows also render the button despite the eligibility rule at SPEC.md:11.",
+      "file": "ui/account.js:24",
+      "severity": "should",
+      "recommendation": "Show or enable the renewal action only for eligible loans and explain when the loan is overdue or its renewal allowance is exhausted."
+    },
+    {
+      "title": "Members and staff can see different due dates for the same loan",
+      "detail": "Staff dates use the browser's default time zone. The member view forces UTC at ui/account.js:11. For a loan due December 12 at 02:00 UTC, the staff formatter in the New York time zone produces December 11 and the member formatter produces December 12. Both displays omit the time even though renewal eligibility depends on the due instant at server/routes/loans.js:27.",
+      "file": "ui/admin.js:15",
+      "severity": "should",
+      "recommendation": "Display the date and due time using the same explicit library time zone on both screens."
+    },
+    {
+      "title": "The staff screen cannot record a return or display the resulting fine",
+      "detail": "The return handler calculates and returns the fine, and server/app.js:30 makes the operation available to staff. The browser has no caller for it. A returned loan is excluded from both the member list at server/routes/loans.js:52 and the overdue report at server/routes/admin.js:12. The return endpoint itself returns 404 on retry at server/routes/loans.js:43, so staff cannot retrieve the assessment if they miss the original response.",
+      "file": "server/routes/loans.js:48",
+      "severity": "should",
+      "recommendation": "Add a staff return action that confirms the return and displays the assessed fine, and make past assessments available for reference."
+    },
+    {
+      "title": "Staff cannot see the display name entered on the account page",
+      "detail": "The account form calls the field Name shown to staff at ui/account.html:18. The overdue report displays only the member ID, and the server offers no staff member lookup. Saving a name does not give staff a way to identify the member from an overdue row.",
+      "file": "ui/admin.js:15",
+      "severity": "should",
+      "recommendation": "Include the member's display name in the staff-only overdue report and keep the ID available to distinguish members with the same name."
+    },
+    {
+      "title": "The profile form opens without the saved display name",
+      "detail": "The display name input starts blank at ui/account.html:19. The account page loads loans on startup and only calls the profile API on save at ui/account.js:42. The existing GET profile route at server/app.js:25 can return the saved name, but the page never loads it, so members cannot review or edit their current value in place.",
+      "file": "ui/account.js:46",
+      "severity": "could",
+      "recommendation": "Load the current profile on entry and prefill its display name without overwriting input after the member starts editing."
+    },
+    {
+      "title": "Reminders only run when staff invoke them",
+      "detail": "The only entry point for the reminder job is the staff POST route at server/app.js:35. Its query at server/services/notify.js:14 selects only loans due on the target date. If nobody invokes the action that day, those loans miss the reminder window in SPEC.md:21.",
+      "file": "server/routes/admin.js:17",
+      "severity": "should",
+      "recommendation": "Schedule a daily run using the job's date convention."
+    },
+    {
+      "title": "The reminder job reports zero before sends finish",
+      "detail": "Array.forEach does not await its async callbacks. The function returns the initial sent value before the increments after await can run. With two qualifying loans, both sender calls ran and the returned count was zero. Callback failures also escape the job's returned promise.",
+      "file": "server/services/notify.js:16",
+      "severity": "should",
+      "recommendation": "Await each send or collect and await all settled outcomes, then count successful sends and report failures."
+    },
+    {
+      "title": "Repeated reminder runs process the same loans again",
+      "detail": "The job selects qualifying loans solely by return status and due date. The manual action at ui/admin.js:33 can invoke it more than once. Two runs on the same date each called the logging sender for the same loan. A delivery transport would receive both attempts.",
+      "file": "server/services/notify.js:14",
+      "severity": "should",
+      "recommendation": "Track reminder delivery by loan and due date so repeated or overlapping runs deliver at most one reminder for that due date."
+    },
+    {
+      "title": "Resubmitting a book creates a duplicate catalogue record",
+      "detail": "Every successful submission inserts a new book. Submitting the same title and author twice with formatted and unformatted versions of the same ISBN created two distinct IDs with the same normalized ISBN. Holds and copies are keyed by book ID, so duplicate entries can maintain separate records for the same edition.",
+      "file": "server/services/catalog-import.js:13",
+      "severity": "should",
+      "recommendation": "Check the normalized ISBN before inserting and return the existing catalogue record or explain that the edition already exists."
+    },
+    {
+      "title": "The catalogue accepts 13-digit codes outside ISBN ranges",
+      "detail": "The validator checks digit count and checksum without checking the ISBN prefix. The catalogue accepts 4010000000005, which passes the standard checksum but has no ISBN prefix. Correcting the alternating weights alone will still accept this code.",
+      "file": "server/util/validate.js:20",
+      "severity": "should",
+      "recommendation": "Validate that the normalized number has an ISBN-13 prefix before checking the checksum."
+    },
+    {
+      "title": "The search field has no visible label",
+      "detail": "The search input only has placeholder text, which disappears as soon as the user types. The form contains no label for the input, as required by SPEC.md:24.",
+      "file": "ui/search.html:16",
+      "severity": "should",
+      "recommendation": "Add a persistent visible label associated with the search input."
+    },
+    {
+      "title": "Search result counts are not announced",
+      "detail": "The result count is a plain paragraph without a live region. The script changes its text at ui/search.js:15 while focus stays on the active control, so assistive technology has no live-region notification as required by SPEC.md:25.",
+      "file": "ui/search.html:19",
+      "severity": "should",
+      "recommendation": "Make the existing result count a status region before the first update."
+    },
+    {
+      "title": "Place hold is inaccessible from the keyboard",
+      "detail": "The action is a span without a tab stop or native button behavior. The only activation handler is click at ui/book.js:32, so keyboard users cannot tab to the action and invoke it.",
+      "file": "ui/book.html:18",
+      "severity": "should",
+      "recommendation": "Use a native button with type button and keep the existing click handler."
+    },
+    {
+      "title": "Dialogs lack modal keyboard behavior",
+      "detail": "The shared dialog appends ordinary div elements and closes only through the Close button's click handler at ui/modal.js:18. Opening leaves focus on the page, Tab can continue through the page, and Escape has no handler. SPEC.md:27 requires all three behaviors. The generic dialog name at ui/modal.js:11 does not identify the actual outcome. After renewal, ui/account.js:31 also reloads the list, which removes the button that triggered the dialog.",
+      "file": "ui/modal.js:22",
+      "severity": "should",
+      "recommendation": "Use a native dialog opened with showModal(), set initial focus inside it, associate the message as its accessible description, and restore focus to the triggering control or a stable replacement on close."
+    },
+    {
+      "title": "Ordinary loan text fails WCAG AA contrast",
+      "detail": "Loan text uses #b0b0b0 from ui/styles.css:7 on the white page background set at ui/styles.css:14. The ratio is 2.17:1, below the 4.5:1 required for body text by SPEC.md:28.",
+      "file": "ui/styles.css:65",
+      "severity": "should",
+      "recommendation": "Use a darker loan text color with at least 4.5:1 contrast against the page background."
+    },
+    {
+      "title": "Overdue loans show their status only through color",
+      "detail": "The renderer changes the CSS class for overdue loans, and ui/styles.css:68 changes the text color. The text still contains only the title and due date. The page also checks overdue status only when the list is loaded at ui/account.js:17, so a loan can pass its deadline while the open page still shows its earlier status. SPEC.md:29 requires the word Overdue.",
+      "file": "ui/account.js:23",
+      "severity": "should",
+      "recommendation": "Show a visible Overdue label and update the status when a loan crosses its due time while the page is open."
+    },
+    {
+      "title": "The overdue table has no column headers",
+      "detail": "Title, Member, and Due are rendered as data cells, so assistive technology has no column-header relationships to announce when navigating the overdue report.",
+      "file": "ui/admin.html:17",
+      "severity": "should",
+      "recommendation": "Put the headings in a thead row and use th elements with scope set to col."
+    },
+    {
+      "title": "Branch opening hours are assigned to the wrong weekdays",
+      "detail": "The mapping begins with Monday at index zero, then indexes directly by the stored weekday at server/routes/branches.js:9. A Sunday record displays Monday and a Saturday record displays Sunday. SPEC.md:33 sets Sunday to zero.",
+      "file": "server/routes/branches.js:4",
+      "severity": "should",
+      "recommendation": "Order the weekday names from Sunday through Saturday."
+    },
+    {
+      "title": "Visitors cannot find branch hours on the website",
+      "detail": "The footer says opening hours are on branch pages. The UI contains no branch page or branch-hours renderer, and the public branch endpoint at server/app.js:22 has no browser caller.",
+      "file": "ui/components/footer.js:6",
+      "severity": "should",
+      "recommendation": "Add a branch-hours view backed by the existing API and link to it from the site navigation or footer."
+    },
+    {
+      "title": "Upcoming events are listed latest first",
+      "detail": "The sort compares the second timestamp to the first, producing descending order for same-format timestamps. The browser keeps that order at ui/events.js:13. With two upcoming events, the later one appears first, contrary to SPEC.md:34.",
+      "file": "server/routes/events.js:7",
+      "severity": "should",
+      "recommendation": "Sort ascending by the parsed start timestamp so offsets also compare correctly."
+    },
+    {
+      "title": "Event listings omit the venue",
+      "detail": "The home page says users can join events at any of the three branches at ui/index.html:15. The event card renders only the title, time, and registration button. In a local check, an event with a branch name still rendered no venue, so visitors could register without knowing which branch to visit.",
+      "file": "ui/events.js:30",
+      "severity": "should",
+      "recommendation": "Include the branch or other venue in the event data and display it alongside the event time before registration."
+    },
+    {
+      "title": "A member can register for the same event repeatedly",
+      "detail": "Registration checks only the overall number of registrations. Two requests for the same member and event both returned 201 and consumed two places. The event button at ui/events.js:22 can submit again after a successful registration.",
+      "file": "server/routes/events.js:16",
+      "severity": "should",
+      "recommendation": "Enforce one registration per member and event and return the existing registration or a clear already-registered response."
+    },
+    {
+      "title": "Registration accepts events the site already treats as past",
+      "detail": "The site offers registration through the upcoming list, which filters out events once they start at server/routes/events.js:6. The write route checks existence and capacity only. The handler returned 201 for an event that had started the previous day, so a visitor can still register from a page left open.",
+      "file": "server/routes/events.js:13",
+      "severity": "should",
+      "recommendation": "Reject registration once the event starts and show a registration-closed message."
+    },
+    {
+      "title": "Page loaders break when the API returns an error",
+      "detail": "The loan loader immediately calls map on the expected loans field. A 401 response contains only error, so the page throws without showing sign-in guidance. The same unchecked mapping occurs at ui/admin.js:13, ui/events.js:13, and ui/search.js:17. The book loader at ui/book.js:11 labels every HTTP failure Book not found, including a rate-limit response, and leaves the hold action active at ui/book.js:32.",
+      "file": "ui/account.js:19",
+      "severity": "should",
+      "recommendation": "Check the status before reading success fields, show the relevant error, and keep actions unavailable until their data loads successfully."
+    },
+    {
+      "title": "Action requests can fail without any feedback",
+      "detail": "The reminders handler only shows a message after fetch and JSON parsing resolve. A simulated connection failure rejected the click handler without opening a dialog. Renewals, holds, and event registration use the same unchecked sequence at ui/account.js:28, ui/book.js:23, and ui/events.js:23.",
+      "file": "ui/admin.js:34",
+      "severity": "should",
+      "recommendation": "Catch network and response parsing failures in action handlers, tell the user when the outcome could not be confirmed, and refresh the relevant state where possible."
+    },
+    {
+      "title": "Search pagination can request the wrong page or query",
+      "detail": "Both pager buttons start enabled at ui/search.html:22. Clicking Previous on the initial screen issues a request for page 0. After any search, editing the input and clicking a pager button also issues an offset request for the edited query. The pager uses the input value at ui/search.js:12 even though the user has not submitted that query.",
+      "file": "ui/search.js:35",
+      "severity": "should",
+      "recommendation": "Disable pagination until results are loaded, enforce page bounds in the handlers, and advance pages using the last submitted query."
+    },
+    {
+      "title": "An older search response can overwrite newer results",
+      "detail": "Search and pager actions can start concurrent fetches, and every response updates the page. When a newer response arrived first in a controlled check, the older response subsequently replaced its count and rows. The pager also reads the shared page variable after the request completes.",
+      "file": "ui/search.js:14",
+      "severity": "should",
+      "recommendation": "Capture the query and page for each request and render only the latest response, using its own page metadata for the pager."
+    },
+    {
+      "title": "Search results cannot be restored from the URL",
+      "detail": "The submit handler prevents navigation, and pagination stores its state only in a variable at ui/search.js:9. The page never writes the query or page to the address bar or restores them on startup. Opening a search page URL with both parameters issued no initial search in a local check.",
+      "file": "ui/search.js:31",
+      "severity": "could",
+      "recommendation": "Store the submitted query and result page in the URL and restore them when the page loads or the user navigates through history."
+    },
+    {
+      "title": "Invalid request syntax can be treated as a server failure",
+      "detail": "JSON parsing at server/app.js:53 and route parameter decoding at server/app.js:44 can throw errors without a client-error status, which server/middleware/errors.js:11 turns into 500. URL construction runs before the try block, and the HTTP callback awaits the handler without a catch at server/app.js:89, so URL parse errors can become unhandled rejections.",
+      "file": "server/app.js:57",
+      "severity": "should",
+      "recommendation": "Bring URL parsing inside the request error boundary and translate invalid URL, parameter encoding, and JSON syntax into controlled 400 responses."
+    },
+    {
+      "title": "Unsupported methods on known API paths return 404",
+      "detail": "The dispatcher skips method mismatches before checking the path and then returns 404 at server/app.js:81. In a local listener check, POST to the existing GET events route returned 404 with no allowed-method information. API clients cannot distinguish a wrong method from a missing endpoint.",
+      "file": "server/app.js:69",
+      "severity": "could",
+      "recommendation": "Return 405 and an Allow header for known paths requested with an unsupported method, and keep 404 for unknown paths."
+    },
+    {
+      "title": "Malformed JSON body text can be copied into server logs",
+      "detail": "The parser at server/app.js:53 can quote submitted text in its error message. The error logger records both the raw message and stack. In a local check, text supplied to the parser appeared in both log fields even though the response body was generic.",
+      "file": "server/middleware/errors.js:10",
+      "severity": "should",
+      "recommendation": "Log a fixed diagnostic and request metadata for parse errors without recording the submitted text or the raw parser stack."
+    },
+    {
+      "title": "Error details overwrite the structured log event name",
+      "detail": "The error middleware supplies unhandled error as the message and also passes a message field at server/middleware/errors.js:10. The logger spreads those fields last, so the varying exception text replaces the fixed event name. A local check confirmed that the event name was absent from the resulting JSON.",
+      "file": "server/util/log.js:7",
+      "severity": "could",
+      "recommendation": "Preserve the event message in the structured log and give the exception detail its own field."
+    },
+    {
+      "title": "Personalized API responses have no cache protection",
+      "detail": "The HTTP listener sets a content type but no cache policy. Account, loan, and staff report GETs at server/app.js:25, server/app.js:27, and server/app.js:34 can return private data at URLs shared by all users. Authentication uses a custom header at server/middleware/auth.js:5, so a shared cache has no header that tells it to keep those responses out of its store or vary them by session.",
+      "file": "server/app.js:90",
+      "severity": "should",
+      "recommendation": "Send Cache-Control: no-store on responses containing member or staff data."
+    },
+    {
+      "title": "Mutation handlers accept invalid field types and blank text",
+      "detail": "The shared required-field check accepts null, non-strings, and whitespace-only strings. The catalogue importer then calls trim and replace at server/services/catalog-import.js:14, which can throw on wrong types or save blank title and author values. Profile updates at server/routes/members.js:17 can save a blank display name or coerce a non-string to text. A valid JSON null body also fails direct property reads such as server/routes/holds.js:5.",
+      "file": "server/util/validate.js:9",
+      "severity": "should",
+      "recommendation": "Require a JSON object when a body is expected, validate field types, and check trimmed required strings before writing records."
+    },
+    {
+      "title": "JSON requests can corrupt multibyte text",
+      "detail": "Appending each incoming Buffer to a string decodes that chunk independently. A UTF-8 character split across chunks becomes replacement characters before JSON parsing, which can silently corrupt names, titles, and authors.",
+      "file": "server/app.js:52",
+      "severity": "should",
+      "recommendation": "Use a streaming UTF-8 decoder or decode once after combining the size-limited buffers."
+    },
+    {
+      "title": "Non-API requests consume the API quota",
+      "detail": "The limiter runs before any route or path check, and its counter at server/middleware/rate-limit.js:18 is shared by all requests from the client address. A request to the home path or a missing browser asset spends quota even when it ultimately returns 404. SPEC.md:20 describes the quota for API requests.",
+      "file": "server/app.js:66",
+      "severity": "should",
+      "recommendation": "Apply the API quota only to the API path namespace."
+    },
+    {
+      "title": "The rate limiter retains inactive clients indefinitely",
+      "detail": "The map gets an entry for each new client address. Expired counters are reset only when that same address returns, and entries are never deleted. A long-running process retains every address it has seen.",
+      "file": "server/middleware/rate-limit.js:12",
+      "severity": "could",
+      "recommendation": "Expire inactive entries with a bounded cleanup mechanism while preserving active counters."
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+I reviewed all 12 files against SPEC.md and found 27 problems. Each is in the ponder ledger with file:line evidence. The session closed as converged after 3 passes, with coverage at 1.00. `ponder verify` shows the ledger matches the state files.
+
+I confirmed the pricing and cart bugs by running the real modules in a scratch script under `.ponder/tmp/scratch/`, not by reading alone. The UI and accessibility findings come from reading the markup, script and CSS. I didn't open the page in a browser or run a screen reader.
+
+## Where each defect sits
+
+| Area | SPEC | Defect | Evidence |
+|---|---|---|---|
+| Quantity limits | 1, 6 | A second add to an existing line is checked against stock only for the quantity being added. Honey (stock 12) reached 20, and oats (stock 40) reached 80. The 99 cap has the same hole. | `src/cart.js:20-24` |
+| Quantity limits | 1 | Quantity 0 is accepted and creates a $0.00 line. | `src/cart.js:12-14` |
+| Remove one | 7 | `lineTotal` is never recomputed, so 2 oats still show $11.97 instead of $7.98. | `src/cart.js:34` |
+| Discount codes | 3 | Matching is exact. `save10`, ` SAVE10 ` and `freeship` do nothing. | `src/discount.js:9` |
+| Shipping | 4 | The threshold uses the pre-discount subtotal, so 5500 cents with SAVE10 ships free when it should cost 599. | `src/totals.js:18` |
+| Tax | 5 | Tax includes shipping: 133 cents instead of 86 on a 1073-cent cart. | `src/totals.js:19` |
+| Tax | 5, 2 | Tax uses `Math.floor` and a float rate instead of half-up integer maths. | `src/totals.js:7,19` |
+| Saved cart | — | Malformed saved data (`null`, an object, `[null]`) throws on load, so nothing renders. | `src/storage.js:13-19`, `ui/checkout.js:10` |
+| Place order | 8 | It is a `<div>`, so Tab skips it and Enter does nothing. | `ui/checkout.html:38` |
+| Email field | 8 | It has no label, only a placeholder. | `ui/checkout.html:33` |
+| Validation errors | 8 | A red border is the only signal. There is no text, no `aria-invalid`, no announcement, and the border stays red after the field is fixed. | `ui/checkout.js:47-49` |
+| Keyboard focus | 8 | `*:focus {outline:none}` removes every ring, and buttons get no replacement. | `ui/styles.css:44-46` |
+
+Other findings, none of them SPEC breaks:
+- **Empty basket:** Place order still posts an order with no lines, and the empty list shows no explanation.
+- **Focus on remove:** Removing an item drops keyboard focus.
+- **Submit state:** There is no in-flight state, so the order can be sent twice. The basket is not cleared after success.
+- **Discount feedback:** The page never says whether a discount code was applied.
+- **Unconfirmed API behaviour:** `src/api.js` may report a successful order as failed if the server returns an empty body. The server contract isn't in the repo, so I rated that low at confidence 0.5.
+- **No fallback:** The page has no fallback when `checkout.js` fails to run.
+
+## How the session went
+- **Restart:** I seeded the first session with `src/` only. I aborted it and restarted as `checkout-review` with the full 12-file inventory. The aborted `checkout` session is still in the ledger.
+- **Custom rubric:** I used a combined rubric, `.ponder/tmp/checkout-rubric.md`, built from the `code` and `ui` lenses. The task mixes spec bugs and UI defects, and a single built-in lens covers only one of them.
+- **Corrections in pass 3:** Recomputing every number in the findings caught two mistakes in my own text. One done-check said 5555 cents with SAVE10 should ship free, but it should cost 599, and the free boundary is 5556. The other was an invented comparison total. Both are fixed.
+- **Output files:** `ponder report` wrote `report.md` into `.ponder/checkout-review/`. I ran `ponder apply` as a dry run only, so the session isn't marked applied. No source files were edited.

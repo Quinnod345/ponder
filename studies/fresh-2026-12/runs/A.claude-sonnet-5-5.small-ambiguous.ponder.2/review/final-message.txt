@@ -1,0 +1,37 @@
+Yes, there are several things to fix before launch. I found 23 items (10 must, 7 should, 2 could, 4 notes) and the ponder session finished as converged after 3 passes. I didn't edit any source files. I ran the cart, totals and discount code to confirm the money bugs, and the UI findings come from reading the code.
+
+## Must fix
+
+**Money and stock (`SPEC.md` rules 1, 3, 4, 5, 6 and 7 are broken)**
+- **Stock overrun (`src/cart.js:20-24`):** `addItem` checks only the quantity being added. Adding 8 coffee twice (stock is 8) leaves a quantity of 16, and 40 oats twice leaves 80, past the 99 cap.
+- **Stale line total (`src/cart.js:31-37`):** `removeOne` lowers the quantity but not `lineTotal`. After removing one of three honey jars, the line still shows 2 × $8.49 = $25.47.
+- **Discount codes (`src/discount.js:7-10`):** matching is case-sensitive and doesn't trim. `save10` and ` SAVE10 ` both give no discount.
+- **Free shipping (`src/totals.js:18`):** the $50 threshold is tested on the pre-discount subtotal, not the discounted one.
+- **Tax on shipping (`src/totals.js:19`):** the tax base includes shipping. One honey jar gets tax of 115 cents where the spec gives 68.
+- **Tax rounding (`src/totals.js:19`):** `Math.floor` truncates instead of rounding half-up (67.92 becomes 67, not 68).
+
+**Checkout form (`SPEC.md` rule 8)**
+- **Email label (`ui/checkout.html:33`):** the email field has only a placeholder, no label.
+- **Place order control (`ui/checkout.html:38`, `ui/checkout.js:80`):** "Place order" is a `<div>` with a click handler. Keyboard users can't reach it and Enter doesn't submit the form.
+- **Focus outline (`ui/styles.css:44-46`):** `*:focus { outline: none }` removes the focus indicator everywhere.
+- **Validation errors (`ui/checkout.js:47-49`):** errors are only a red border, with no text, no screen reader announcement and no focus move.
+
+## Should fix
+- **Qty 0 accepted (`src/cart.js:13`):** the range check allows 0. A qty-0 line then goes to -1 on `removeOne` and is never removed.
+- **Double submit (`ui/checkout.js:55-77`):** nothing blocks a second click while an order is in flight, and there is no idempotency key, so a double click can place two orders.
+- **Empty basket (`ui/checkout.js:55-72`):** an empty basket can be submitted as an order.
+- **Cart not cleared (`ui/checkout.js:73`):** the cart isn't cleared after a successful order, so a reload shows it again and it can be re-ordered.
+- **Corrupt saved cart (`src/storage.js:16`, `ui/checkout.js:10`):** a malformed saved cart (`{}`, `null` or `[null]`) throws at page load and leaves a blank page.
+- **Lost focus (`ui/checkout.js:23-35`):** each re-render destroys the Remove-one button that had focus, so keyboard focus drops to the top of the page.
+- **No tests (`src/totals.js:14-21`):** there are no tests or `package.json` in the folder, and the bugs above are the kind unit tests catch.
+
+## Minor
+- **Email check (`ui/checkout.js:60`):** it accepts anything containing `@`.
+- **Order response (`src/api.js:9`):** a non-JSON response body after a successful POST would show "couldn't place order", and a retry would duplicate it. I rated this low (confidence 0.45) because the server contract isn't in this folder.
+- **Unused exports:** `pluralize` (`src/format.js:10`) and `restock` (`src/inventory.js:10`).
+
+I found no defects in `catalog.js` or `basket.svg`. I couldn't check server-side pricing, stock enforcement or the `/api/orders` behaviour, because the backend isn't in this folder. Confirm that the server re-prices the order and re-checks stock rather than trusting the browser.
+
+One of my own first-pass claims was wrong and I retracted it. I had said floating-point `0.08` made tax rounding unsafe. I tested every amount up to 2,000,000 cents and only the `Math.floor` truncation is a problem.
+
+The full report is at `.ponder/checkout-code-pre-launch-review-2026-12-11/report.md`. I left scratch files in `.ponder/tmp/`.

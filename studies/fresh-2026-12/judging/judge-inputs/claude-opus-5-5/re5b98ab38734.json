@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "ui/search.html",
+    "findings": [
+      {
+        "id": "xa425de4052",
+        "title": "The search field loses its only visible instruction when typing starts",
+        "detail": "“Title or author” is a placeholder. It disappears when the field has a value, and the form has no visible label associated with the input as required by SPEC.md:24.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a persistent visible label for q that identifies the title-or-author search field."
+      },
+      {
+        "id": "xe68763e60a",
+        "title": "Search page controls misrepresent when paging is available",
+        "detail": "Previous and Next start active before a search runs, so Previous can request page 0 and Next can request page 2 before there are results. After results load, ui/styles.css:51 applies the same blue background, white text and pointer cursor to enabled and disabled buttons, leaving unavailable controls looking actionable.",
+        "file": "ui/search.html:22",
+        "recommendation": "Disable both controls in the initial markup, enable them only when the corresponding result page exists, and give disabled controls a visibly distinct appearance."
+      },
+      {
+        "id": "xfe66c6d7ff",
+        "title": "Pager buttons are enabled before any search and Previous can drive page to 0",
+        "detail": "Neither pager button has `disabled` in the markup and search() is the only place that sets it, so before the first search both are active. Clicking 'Previous page' makes `page` 0 (search.js:36). The server clamps to page 1 but the client keeps 0, so a following 'Next page' goes to page 1 again and repeats the first page instead of moving on. Clicking 'Next page' first requests page 2 of an empty query.",
+        "file": "ui/search.html:22",
+        "recommendation": "Render both buttons `disabled` initially, and set `page` from the response (`data.page`) rather than trusting the local counter."
+      },
+      {
+        "id": "x8fb55d6873",
+        "title": "Search result count is not announced to screen readers",
+        "detail": "The count is written into a plain <p id=\"result-count\"> that is not a live region. Updating textContent is silent for assistive tech. This breaks SPEC 13.",
+        "file": "ui/search.html:19",
+        "recommendation": "Add role=\"status\" (or aria-live=\"polite\") to #result-count."
+      },
+      {
+        "id": "x572b7a953b",
+        "title": "Search result counts are not announced",
+        "detail": "The script changes `textContent` of the result count at ui/search.js:15, but the existing paragraph has no status role or live-region attribute, so the update is not automatically announced as required by SPEC.md:25.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make the existing count a polite live region and update it when the current search completes."
+      },
+      {
+        "id": "xcf9e979016",
+        "title": "The pager can navigate with the wrong page or query",
+        "detail": "Both controls are enabled before the first search, so Previous can request page 0. Pagination also reads the text field again, so editing it and pressing Next jumps into page 2 of an unsubmitted query. The server clamps page 0 to 1, but the local page counter stays at 0.",
+        "file": "ui/search.html:15-23, ui/search.js:9-14, ui/search.js:26-42, server/routes/books.js:8-13",
+        "recommendation": "Use the returned page for pager bounds, keep the submitted query separate from the draft field, and disable paging until results have loaded."
+      },
+      {
+        "id": "x90ae13b7ec",
+        "title": "Pagination is active before results are available",
+        "detail": "The Previous and Next buttons start enabled, and their states are updated only after a fetch completes at ui/search.js:26. Previous can request page 0 before the first search, and Next can advance beyond the last page through repeated clicks before the response updates its state.",
+        "file": "ui/search.html:22",
+        "recommendation": "Start with the pager disabled, permit navigation only within the loaded result bounds, and distinguish disabled buttons visually."
+      },
+      {
+        "id": "xa8faa583d3",
+        "title": "The pager starts active before any search",
+        "detail": "Both buttons are enabled on initial render, and Previous can request page 0 before results load. This offers navigation with no result set.",
+        "file": "ui/search.html:21-24, ui/search.js:26-27, ui/search.js:35-42",
+        "recommendation": "Disable the pager until a successful search has populated a result page."
+      },
+      {
+        "id": "xb46ec7d012",
+        "title": "Pagination controls can advance beyond the page that loaded",
+        "detail": "Previous and Next start enabled before the first search, so Previous can request page 0. Next increments the shared page before a response arrives at ui/search.js:40. Rapid clicks can move past the last page, and if loading page 2 fails while page 1 remains visible, the next click requests page 3.",
+        "file": "ui/search.html:22",
+        "recommendation": "Enable controls only within the loaded result bounds, distinguish disabled controls visually, and advance the displayed page only after a successful response."
+      },
+      {
+        "id": "x241c4e5364",
+        "title": "Pagination is enabled before any search has run",
+        "detail": "The initial Previous and Next buttons are enabled. Activating Previous immediately changes the client page from 1 to 0 and sends a request before any results exist. The first response updates only button states after rendering.",
+        "file": "ui/search.html:19-23, ui/search.js:9-13, ui/search.js:26-42",
+        "recommendation": ""
+      },
+      {
+        "id": "xd3240db487",
+        "title": "Search result count is not announced",
+        "detail": "The count is written into a plain <p id=\"result-count\"> with no aria-live or role=status, so screen reader users get no announcement when results change. Violates SPEC 13.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make it <p id=\"result-count\" role=\"status\" aria-live=\"polite\"> (the region must exist before its text is updated, which it does)."
+      },
+      {
+        "id": "x6ef5ac9de2",
+        "title": "Pager buttons are enabled before any search, and the pager shows no page number",
+        "detail": "Previous and Next have no disabled attribute in the HTML (search.html:22-23), so both are active before the first search. Clicking Previous on page 1 sends page=0, which the server clamps to 1 (books.js:9). Nothing shows which page is displayed or how many pages there are.",
+        "file": "ui/search.html:22",
+        "recommendation": "Disable both buttons in the HTML until a search runs, and show 'Page X of Y' in the pager."
+      },
+      {
+        "id": "x32f352c765",
+        "title": "Result count changes are not announced to screen readers (SPEC 13)",
+        "detail": "`#result-count` is a plain `<p>` that `search.js` rewrites after each search. It is not a live region, so screen reader users get no announcement when results change. Paging (search.js:35-41) also changes the results while the text stays identical (for example '45 books found' on every page), so even a live region would stay silent when only the page changes.",
+        "file": "ui/search.html:19",
+        "recommendation": "Add `role=\"status\"` (or `aria-live=\"polite\"` with `aria-atomic=\"true\"`) to the element, and include the page in the message (for example '45 books found, page 2 of 3') so every change is announced."
+      },
+      {
+        "id": "xa56e27556c",
+        "title": "Search input has no visible label",
+        "detail": "The search input only has a placeholder, which disappears when the user enters text.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a visible label associated with the input."
+      },
+      {
+        "id": "x48ae5e8885",
+        "title": "Search box has no visible label",
+        "detail": "The #q input has only a placeholder. There is no <label> or accessible name beyond the placeholder, and the placeholder disappears while typing. This breaks SPEC 12.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add <label for=\"q\">Title or author</label> and keep the placeholder optional."
+      },
+      {
+        "id": "x22f48e133d",
+        "title": "Checked search · error",
+        "detail": "Reviewed the submitted-query lifecycle, pagination, result updates, and initial, empty, and failure behavior in search.js.",
+        "file": "ui/search.html:15",
+        "recommendation": ""
+      },
+      {
+        "id": "xa17d9cc004",
+        "title": "Paging can run without a submitted search and switches to unsubmitted edits",
+        "detail": "Both pager buttons start enabled. Their handlers read the current text field, so a draft edit changes the query while the pager still moves by the old result page. Before the first search, Previous can also request page 0.",
+        "file": "ui/search.html:15-23, ui/search.js:9-13, ui/search.js:26-41",
+        "recommendation": "Keep the pager disabled until a result exists and page through the last submitted query."
+      },
+      {
+        "id": "x2a321cfb63",
+        "title": "Screen readers are not notified of search result counts",
+        "detail": "The script changes the count via textContent on a plain paragraph, with no live-region or status semantics and no focus change.",
+        "file": "ui/search.html:19-20, ui/search.js:13-25, SPEC.md:25",
+        "recommendation": "Make the count a status region and ensure it announces the refreshed result count."
+      },
+      {
+        "id": "x1db81891e9",
+        "title": "The search field has no persistent visible label",
+        "detail": "The only field hint is a placeholder, which disappears after typing. SPEC.md:24 requires a visible label.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a visible label associated with the search input."
+      },
+      {
+        "id": "x4de78ad4ec",
+        "title": "Result count is not announced to screen readers",
+        "detail": "#result-count is a plain <p> with no role=status or aria-live, and search.js replaces its text on each search. Screen reader users get no announcement when results change. SPEC 13 requires one.",
+        "file": "ui/search.html:19, ui/search.js:15",
+        "recommendation": "Make it `<p id=\"result-count\" role=\"status\" aria-live=\"polite\">`."
+      },
+      {
+        "id": "xc674701940",
+        "title": "Screen readers are not told when the search results change",
+        "detail": "SPEC.md:25 requires the new count to be announced when results change. ui/search.js:15 updates an ordinary paragraph with no live-region semantics. Different sets with the same total also produce identical status text.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make the status a polite live region and include the current query and page or result range so a changed set has a meaningful update even if the total is unchanged."
+      },
+      {
+        "id": "x9438153123",
+        "title": "Result count is not announced to screen reader users",
+        "detail": "SPEC 13: when results change the new count is announced. #result-count is a plain <p> with no role=\"status\" or aria-live, and search.js rewrites its text (line 15) and replaces the list without moving focus, so a screen reader user hears nothing after submitting a search or changing page.",
+        "file": "ui/search.html:19, ui/search.js:15",
+        "recommendation": "Make it <p id=\"result-count\" role=\"status\"> (polite live region). Done when a screen reader announces '25 books found' after each search."
+      },
+      {
+        "id": "xd84c382e83",
+        "title": "Coverage record for ui/search.html",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. The catalogue search field has no visible label.",
+        "file": "ui/search.html:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x650de33550",
+        "title": "Result count is not announced to screen readers",
+        "detail": "#result-count is a plain paragraph updated from ui/search.js:15. With no live region, assistive tech is not told when results change (SPEC 13).",
+        "file": "ui/search.html:19",
+        "recommendation": "Add role=\"status\" (or aria-live=\"polite\") to the #result-count element."
+      },
+      {
+        "id": "x8fde925de0",
+        "title": "Search box has no visible label (placeholder only)",
+        "detail": "The only text associated with the search input is placeholder='Title or author'. SPEC 12 requires every form control to have a visible label. The placeholder disappears as soon as the user types, and there is no <label> or aria-label, so assistive tech announces an unnamed edit field.",
+        "file": "ui/search.html:15-18",
+        "recommendation": "Add <label for=\"q\">Search by title or author</label> before the input (visible), keep the placeholder as an example only."
+      },
+      {
+        "id": "x0608d04160",
+        "title": "Result count is not announced to screen readers",
+        "detail": "SPEC 13: when results change, the new count is announced. The count is written into a plain <p id=\"result-count\"> by search.js with no role=\"status\" or aria-live, so assistive technology says nothing when it changes.",
+        "file": "ui/search.html:19, ui/search.js:15",
+        "recommendation": "Make it <p id=\"result-count\" role=\"status\"> (or aria-live=\"polite\")."
+      },
+      {
+        "id": "x254514a7cb",
+        "title": "Search input has no visible label",
+        "detail": "The #q input has only a placeholder, which is not a label and disappears when typing. SPEC 12 requires every control to have a visible label.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add `<label for=\"q\">Title or author</label>` before the input."
+      },
+      {
+        "id": "x107cb3d07f",
+        "title": "The result count updates silently; screen reader users are never told",
+        "detail": "search.js writes the count into <p id=\"result-count\">, but the element has no role=\"status\" or aria-live. Screen readers do not announce a plain paragraph changing, so a blind user who submits a search or pages through results hears nothing. SPEC 13 requires the new count to be announced.",
+        "file": "ui/search.html:19, ui/search.js:15",
+        "recommendation": "Make search.html:19 <p id=\"result-count\" role=\"status\" aria-live=\"polite\">. Done when a screen reader announces '12 books found' after each search."
+      },
+      {
+        "id": "x81e33b1795",
+        "title": "Paging is available before a search has run",
+        "detail": "Both buttons start enabled, and their disabled states are set only after a response. Clicking Previous on first load sends page 0; another click can move farther out of range while a search is pending.",
+        "file": "ui/search.html:22",
+        "recommendation": "Initialize the pager as disabled and permit page changes only within the bounds of a completed search."
+      },
+      {
+        "id": "x91bf5a8198",
+        "title": "The search input has no persistent visible label",
+        "detail": "Title or author is supplied only as placeholder text and disappears when someone types. SPEC.md:24 requires a visible label for every form control.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a visible label associated with the q input using its ID."
+      },
+      {
+        "id": "x7a5ba4253e",
+        "title": "The search field lacks a persistent visible label",
+        "detail": "The search input relies on a placeholder that disappears as the patron types. The Search button labels the submission action and does not identify the input, contrary to SPEC.md:24.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a visible label associated with the search input."
+      },
+      {
+        "id": "x36953a642f",
+        "title": "Search paging is enabled before any results exist",
+        "detail": "Both pager buttons start enabled. The handlers decrement or increment page immediately at ui/search.js:35, so patrons can request a previous or next page before there has been a search, even though no result page exists yet.",
+        "file": "ui/search.html:22",
+        "recommendation": "Hide or disable paging until a search loads and only enable buttons for existing result pages."
+      },
+      {
+        "id": "x8860209356",
+        "title": "Search input has no visible label (placeholder only)",
+        "detail": "search.html:16 is an <input type=search> with only a placeholder; no <label> and no aria-label. The placeholder vanishes on typing and is not a label. SPEC 12 requires every form control to have a visible label.",
+        "file": "ui/search.html:15-18, SPEC.md:24",
+        "recommendation": "Add <label for=\"q\">Title or author</label> before the input. Done when the label is visible and the control's accessible name is that text."
+      },
+      {
+        "id": "xfb0970af9f",
+        "title": "Search input has no visible label (placeholder only)",
+        "detail": "SPEC 12: every form control has a visible label. The #q input has only placeholder=\"Title or author\" and there is no <label>, aria-label or aria-labelledby anywhere in the form. The placeholder vanishes on typing and is not a reliable accessible name.",
+        "file": "ui/search.html:15-18",
+        "recommendation": "Add <label for=\"q\">Title or author</label> before the input; done = the input has a visible label that persists while typing."
+      },
+      {
+        "id": "x81690cf9cc",
+        "title": "Updated search counts are silent to screen readers",
+        "detail": "The search handler replaces the text at ui/search.js:15, but the count paragraph has no live-region semantics. Focus stays on the search or paging control, so the update is not announced as required by SPEC.md:25.",
+        "file": "ui/search.html:19",
+        "recommendation": "Give the existing count element role=\"status\" or aria-live=\"polite\" before the first update."
+      },
+      {
+        "id": "x6cc2962612",
+        "title": "Search input has no visible label",
+        "detail": "The only text for #q is a placeholder, which disappears on input. There is no <label> and no aria-label. SPEC 12 requires a visible label for every form control.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add `<label for=\"q\">Title or author</label>` before the input."
+      },
+      {
+        "id": "x0e9b4a2182",
+        "title": "Result count is not announced to screen readers",
+        "detail": "<p id=\"result-count\"> has no aria-live or role=\"status\", so when search.js:15 changes its text nothing is announced. SPEC 13 requires the new result count to be announced.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make it <p id=\"result-count\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\">. Consider also announcing the page number for pager clicks, which leave the count text unchanged."
+      },
+      {
+        "id": "xce889e6924",
+        "title": "Checked search · results",
+        "detail": "Reviewed the submitted-query lifecycle, pagination, result updates, and initial, empty, and failure behavior in search.js.",
+        "file": "ui/search.html:15",
+        "recommendation": ""
+      },
+      {
+        "id": "xf658dbb360",
+        "title": "The search field has no visible label",
+        "detail": "The only description for the search input is a placeholder, which disappears as the user types. There is no associated visible label as required by SPEC.md:24.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a persistent visible label associated with `q`, such as “Title or author”."
+      },
+      {
+        "id": "x446d2c8eae",
+        "title": "The search input has no visible label",
+        "detail": "The input relies on placeholder text, which disappears as users type. The adjacent Search button labels the submit action.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a persistent visible label associated with the search input."
+      },
+      {
+        "id": "xb739ef1918",
+        "title": "Search results and paging can drift from the submitted query",
+        "detail": "Both pager buttons start enabled. Pagination reads the live input, so editing the text and pressing Next requests page 2 of a query that was never submitted. If two searches overlap, an older response can replace newer results and the controls use the latest mutable page rather than the page in that response.",
+        "file": "ui/search.html:15-24, ui/search.js:9-41",
+        "recommendation": "Store the submitted query and displayed page together, disable unavailable controls, and ignore superseded responses."
+      },
+      {
+        "id": "xf084c5308a",
+        "title": "Screen readers are not notified when the search count changes",
+        "detail": "The result count is a plain paragraph. Updating its text at ui/search.js:15 leaves focus in the form or pager and creates no live announcement, contrary to SPEC.md:25.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make the count a persistent live status region and announce the count for the results that were rendered."
+      },
+      {
+        "id": "x14aa58d39c",
+        "title": "Search result count is not announced to screen readers",
+        "detail": "#result-count is a plain <p> with no role=status or aria-live, so updating its text on each search is silent for assistive tech (SPEC 13).",
+        "file": "ui/search.html:19",
+        "recommendation": "Add role=\"status\" (or aria-live=\"polite\") to the element."
+      },
+      {
+        "id": "xbce0880c05",
+        "title": "Result count is not in a live region, so screen readers are never told when results change (SPEC 13)",
+        "detail": "search.js:15 writes the count into `<p id=\"result-count\"></p>`, which has no role=\"status\" and no aria-live. Updating the text of an ordinary paragraph is not announced, so a screen reader user who submits a search or pages through results hears nothing. SPEC 13 requires the new count to be announced. No other element on the page is a live region.",
+        "file": "ui/search.html:19, ui/search.js:15",
+        "recommendation": "Change search.html:19 to `<p id=\"result-count\" role=\"status\" aria-live=\"polite\"></p>`. Done when a screen reader reads '25 books found' after each search and page change."
+      },
+      {
+        "id": "x851321e5d2",
+        "title": "Pager buttons are active before any search and look enabled when disabled",
+        "detail": "Previous and Next start enabled with no results, so Next sends a page=2 request for an empty query. Disabled buttons keep the full accent styling (styles.css:51-61 has no :disabled rule), so the disabled state is not visible.",
+        "file": "ui/search.html:22",
+        "recommendation": "Render the buttons disabled (or hidden) until results exist. Add a button:disabled style that still meets contrast."
+      },
+      {
+        "id": "x0d69be9076",
+        "title": "Result count changes are not announced to screen readers (SPEC 13)",
+        "detail": "`#result-count` is a plain `<p>` that `search.js` rewrites after each search. It is not a live region, so screen reader users get no announcement when results change.",
+        "file": "ui/search.html:19",
+        "recommendation": "Add `role=\"status\"` (or `aria-live=\"polite\"` with `aria-atomic=\"true\"`) to the element."
+      },
+      {
+        "id": "x363bb34548",
+        "title": "Search and paging can render an obsolete response",
+        "detail": "Both pager buttons start enabled, including Previous on page 1. Paging rereads the unsubmitted input and changes a shared page counter. Requests can finish out of order, so an older response can overwrite current rows and calculate controls against a different page. The DOM fixture reproduced page 0 and a stale overwrite.",
+        "file": "ui/search.html:21-24, ui/search.js:9-27, ui/search.js:30-42",
+        "recommendation": "Initialize paging controls, track the submitted query, and apply results only to the current request."
+      },
+      {
+        "id": "xade63b4310",
+        "title": "Search result counts are not announced",
+        "detail": "Search updates text in a plain paragraph. The paragraph has no live-region semantics, so the update is not announced automatically to screen reader users.",
+        "file": "ui/search.html:19-20, ui/search.js:11-16, SPEC.md:25",
+        "recommendation": "Give the existing result-count element status or polite live-region semantics before the first search result arrives."
+      },
+      {
+        "id": "x3db6fc9e76",
+        "title": "Search pagination offers unavailable pages",
+        "detail": "Both pager buttons start enabled even though there are no loaded results. Clicking Previous immediately decrements page from 1 to 0 and requests it at ui/search.js:35. After a successful search, the stylesheet at ui/styles.css:51 still gives disabled buttons the same author-defined colors and pointer cursor as enabled buttons.",
+        "file": "ui/search.html:22",
+        "recommendation": "Initialize the pager disabled, enforce page bounds when handling activation, and visibly distinguish disabled controls."
+      },
+      {
+        "id": "x42808f17c0",
+        "title": "Result counts are not announced to screen readers",
+        "detail": "Search updates the text of a plain paragraph at ui/search.js:15 while focus stays on the active control. The paragraph has no live status semantics, so the new count is not announced as required by SPEC.md:25.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make the existing count element a polite status region and include the current result range so paging with the same total also changes the announcement."
+      },
+      {
+        "id": "x285aed7347",
+        "title": "Search box has no visible label (SPEC 12)",
+        "detail": "The only text describing the #q input is a placeholder, which disappears on input and is not a label. There is no <label>, aria-label or aria-labelledby. The forms in account.html and admin.html do have labels, so this one is inconsistent.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add <label for=\"q\">Title or author</label> before the input (visible), keeping the placeholder optional."
+      },
+      {
+        "id": "x76e128d419",
+        "title": "Result count is not announced to screen readers",
+        "detail": "#result-count is a plain <p>, and search.js:15 only updates its text. Without role=\"status\" or aria-live, assistive technology will not announce new counts when results change. Violates SPEC 13.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make it a live region: <p id=\"result-count\" role=\"status\" aria-live=\"polite\">."
+      },
+      {
+        "id": "x3132ac8366",
+        "title": "Search result counts are not announced",
+        "detail": "The script updates the count text at ui/search.js:15. The target is an ordinary paragraph with no live region or status role to announce the updated count.",
+        "file": "ui/search.html:19",
+        "recommendation": "Make the count a persistent polite live region using role=\"status\" or aria-live=\"polite\"."
+      },
+      {
+        "id": "x0745f60bca",
+        "title": "Search input has no visible label",
+        "detail": "The title-or-author prompt is a placeholder, which disappears once the patron types. There is no visible label associated with the input (SPEC.md §12).",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a visible label associated with the search input through for=\"q\"."
+      },
+      {
+        "id": "x264a0daec9",
+        "title": "Search has no visible input label",
+        "detail": "The search input relies on a placeholder, which disappears when users type. There is no associated visible label for the query field as required by SPEC.md:24.",
+        "file": "ui/search.html:16",
+        "recommendation": "Add a visible Title or author label associated with the search input."
+      },
+      {
+        "id": "x37482c1842",
+        "title": "Pager and query state are loose: Previous is enabled before any search, Next/Prev re-read the live input, stale responses can win",
+        "detail": "The pager buttons have no initial disabled state (search.html:22-23) so Previous is clickable before a search, and clicking it sets page to 0 (search.js:35-38) and requests page=0. Next/Previous call search() which reads the CURRENT input value (search.js:12), so editing the box then clicking Next pages a different query. Responses are applied in arrival order, so a slow earlier request can overwrite a newer one (search.js:13-25; hypothesis, not reproduced). A blank search returns an empty list because the server returns [] for an empty query (server/services/search.js:6), shown only as '0 books found'.",
+        "file": "ui/search.html:22-23, ui/search.js:9-12, ui/search.js:35-42, server/services/search.js:6",
+        "recommendation": "Store the submitted query in a variable and reuse it for paging, initialise both buttons disabled, ignore out-of-date responses (request counter or AbortController), and show a helpful message for a blank or empty result ('No books match \"x\". Check the spelling or try an author'). Done = Previous is disabled until page 2 and paging never changes the query."
+      },
+      {
+        "id": "xf6832ba968",
+        "title": "Pager buttons are enabled before any search",
+        "detail": "The Previous and Next buttons are enabled in the HTML and only updated after a search runs. Clicking Next on a fresh page sends page=2 with an empty query and shows '0 books found' with Previous enabled.",
+        "file": "ui/search.html:22-24, ui/search.js:26-27,39-42",
+        "recommendation": "Mark both buttons disabled in the markup until the first result arrives. Done when a fresh page has both disabled."
+      },
+      {
+        "id": "x2743e26a94",
+        "title": "Result count is not announced to screen readers (SPEC 13)",
+        "detail": "search.js updates #result-count's textContent after each search, but the <p> has no live-region semantics (no role=\"status\" or aria-live). Screen reader users get no feedback when results change.",
+        "file": "ui/search.html:19",
+        "recommendation": "Use <p id=\"result-count\" role=\"status\" aria-live=\"polite\"></p>. The element exists before the update, so the announcement will fire."
+      },
+      {
+        "id": "x52fddadec8",
+        "title": "Search box has no label, only a placeholder (SPEC 12)",
+        "detail": "The only text field on the main search page is `<input id=\"q\" name=\"q\" type=\"search\" placeholder=\"Title or author\">` with no <label>, no aria-label and no aria-labelledby. A placeholder disappears once the user types and is not a visible label, so SPEC 12 (every form control has a visible label) fails, and screen readers may announce the control with no name. The other forms (account.html:18-19, admin.html:22-27) are labelled correctly.",
+        "file": "ui/search.html:15-18",
+        "recommendation": "Add `<label for=\"q\">Title or author</label>` before the input at search.html:16 (keep the placeholder only as a hint). Done when the label is visible and clicking it focuses the field."
+      },
+      {
+        "id": "xa7277d5e03",
+        "title": "Search result counts are not announced to screen readers",
+        "detail": "The count is an ordinary paragraph. The script updates its text at ui/search.js:15 without moving focus or using a live region, so the count can change silently for screen reader users. SPEC.md:25 requires a result-count announcement.",
+        "file": "ui/search.html:19",
+        "recommendation": "Give the existing count element a polite status role and update it with the count and relevant page context when results change."
+      },
+      {
+        "id": "x4f630116ce",
+        "title": "Search result totals are not announced",
+        "detail": "The result count is a plain paragraph. Updating its text at ui/search.js:15 gives assistive technology no live-region status to announce.",
+        "file": "ui/search.html:19",
+        "recommendation": "Add status semantics such as role=status to the existing count element."
+      },
+      {
+        "id": "xa572d7d2e2",
+        "title": "The search field uses a placeholder as its only label",
+        "detail": "The search input has no visible label. Its only hint disappears when the user types.",
+        "file": "ui/search.html:14-18, SPEC.md:23-24",
+        "recommendation": "Add a persistent visible label associated with the search input."
+      },
+      {
+        "id": "x6023c10412",
+        "title": "Search box has no visible label",
+        "detail": "SPEC 12: every form control has a visible label. The #q input only has a placeholder, which disappears on typing and is not a reliable accessible name. (The account and admin forms do have labels.)",
+        "file": "ui/search.html:16",
+        "recommendation": "Add `<label for=\"q\">Title or author</label>` before the input."
+      },
+      {
+        "id": "x9abb6db675",
+        "title": "Search result counts are silent to screen readers",
+        "detail": "The result count is a plain paragraph. Updating its text at ui/search.js:15 leaves focus in place and provides no live announcement, violating SPEC.md:25.",
+        "file": "ui/search.html:19",
+        "recommendation": "Use a live status region present before updates and announce the total and the displayed result range after each successful search or page change."
+      }
+    ],
+    "id": "re5b98ab38734"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

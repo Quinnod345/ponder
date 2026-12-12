@@ -1,0 +1,151 @@
+{
+  "findings": [
+    {
+      "title": "Adding zero creates an invalid cart line",
+      "detail": "SPEC.md requires quantities from 1 through 99. The validator accepts zero, so adding zero units of a product to a new cart stores a zero-quantity line. Removing one from that line reduces its quantity to −1.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Require a quantity of at least 1 before adding a line."
+    },
+    {
+      "title": "Repeated additions can exceed 99 units on one line",
+      "detail": "The cart checks the requested quantity before merging it with the existing line and never validates the result. Given 120 units in stock, adding 60 and then 40 produces a line with 100 units.",
+      "file": "src/cart.js:23",
+      "severity": "must",
+      "recommendation": "Validate the resulting line quantity against the 99-unit cap before changing the cart."
+    },
+    {
+      "title": "Stock checks ignore units already in the cart",
+      "detail": "The stock check receives only the incoming quantity. With 12 jars of honey in stock, adding seven twice creates a line with 14. The checkout also restores duplicate saved rows through this path.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Check the combined quantity against available stock before mutating the line."
+    },
+    {
+      "title": "Removing one unit leaves the old line price",
+      "detail": "Removing a unit from a line that stays in the cart changes its quantity and leaves its cached line total intact. Two jars of honey cost $16.98, and removing one still displays and contributes $16.98 to the subtotal instead of $8.49.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recalculate the remaining line total from its new quantity and unit price before computing order totals."
+    },
+    {
+      "title": "Catalog lookup accepts inherited keys as products",
+      "detail": "The catalog is a plain object and the lookup treats any non-null property as a product. For example, a saved line with SKU constructor and quantity 1 passes validation, produces a NaN line total, and displays $NaN.NaN.",
+      "file": "src/cart.js:18",
+      "severity": "must",
+      "recommendation": "Require an own catalog entry for the SKU before checking stock or calculating its price."
+    },
+    {
+      "title": "Discount lookup rejects different casing and surrounding spaces",
+      "detail": "The price calculation and shipping waiver both use a direct lookup on the raw input. Valid entries such as ' save10 ' and ' Freeship ' have no effect, although SPEC.md requires case-insensitive matching with surrounding spaces ignored.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Trim and uppercase the input in the shared lookup before resolving the code."
+    },
+    {
+      "title": "Free-shipping eligibility uses the subtotal before discount",
+      "detail": "Six jars of honey total $50.94 before discounts and $45.85 after SAVE10. The checkout shows free shipping because it checks $50.94. SPEC.md requires a $5.99 shipping charge for the $45.85 discounted subtotal.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to the shipping calculation and preserve the FREESHIP waiver."
+    },
+    {
+      "title": "The tax calculation includes shipping",
+      "detail": "The tax base adds the shipping charge to the discounted subtotal. One $8.49 jar of honey with $5.99 shipping displays $1.15 in tax, while 8% of the taxable $8.49 rounds to $0.68.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Calculate tax using the discounted merchandise subtotal as the entire taxable base."
+    },
+    {
+      "title": "The tax calculation rounds down",
+      "detail": "The calculation floors fractional cents. With FREESHIP, an $8.49 subtotal has 67.92 cents of tax and displays $0.67. The half-up rounding required by SPEC.md yields $0.68.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Round the 8% tax half-up to a whole cent."
+    },
+    {
+      "title": "Malformed saved cart data stops checkout from initializing",
+      "detail": "Storage returns any successfully parsed JSON value. A stored object or null fails when checkout tries to iterate it, and an array containing null fails during destructuring before the per-line catch runs. In either case the checkout never attaches its handlers or renders totals.",
+      "file": "ui/checkout.js:10",
+      "severity": "must",
+      "recommendation": "Validate that the saved data is an array and skip malformed entries before destructuring them, while restoring any valid records."
+    },
+    {
+      "title": "The email field has no persistent visible label",
+      "detail": "The email field uses placeholder text as its only identifier. The text disappears when the user types or autofill populates the field. SPEC.md requires a visible label for every field.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add a visible Email address label associated with the input through its id."
+    },
+    {
+      "title": "Keyboard users cannot place an order",
+      "detail": "Place order is a div with no keyboard focus or native activation. The script listens for clicks on that element, and the form has neither a submit button nor a submit handler for keyboard submission.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a native submit button and run validation and order placement from the form's submit event."
+    },
+    {
+      "title": "Invalid fields have no error text or screen reader announcement",
+      "detail": "Validation only adds a CSS class that changes the border color. A blank submission produces no explanation next to either field, no programmatic invalid state, and no live announcement.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "Show field-specific error text beside each invalid input, associate it with the input, set aria-invalid, and announce the validation errors."
+    },
+    {
+      "title": "Remove one buttons have no visible keyboard focus indicator",
+      "detail": "The global focus rule removes outlines. The replacement style applies only to inputs, leaving the Remove one buttons without a focus indicator when users tab to them.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Remove the global outline suppression and provide a visible focus style for every interactive control."
+    },
+    {
+      "title": "Removing a unit drops keyboard focus",
+      "detail": "Activating Remove one rerenders the list with newly created buttons. The focused button is removed and focus is never restored, even if the line still exists and the shopper wants to remove another unit.",
+      "file": "ui/checkout.js:23",
+      "severity": "must",
+      "recommendation": "Keep focus on the surviving line's button. When the line disappears, focus a nearby removal control or another logical control if the basket becomes empty."
+    },
+    {
+      "title": "Malformed email addresses pass checkout validation",
+      "detail": "The form disables browser validation, and the custom email check only looks for an at sign. An address consisting of '@' passes and is sent to the order endpoint.",
+      "file": "ui/checkout.js:60",
+      "severity": "should",
+      "recommendation": "Use the email input's type validation for the trimmed value and show an inline error when its format is invalid."
+    },
+    {
+      "title": "Checkout allows submission of an empty basket",
+      "detail": "An empty basket displays a blank item list and a zero total. Place order remains available, and valid delivery details trigger a request with an empty lines array.",
+      "file": "ui/checkout.js:67",
+      "severity": "should",
+      "recommendation": "Show an explicit empty-basket message and prevent order submission until the basket contains an item."
+    },
+    {
+      "title": "Unrecognized discount codes have no visible feedback",
+      "detail": "Typing an unrecognized code only rerenders the summary with the undiscounted amounts. The field gives no indication that the code failed, and the typed value is still included in the order request.",
+      "file": "ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Use the discount lookup to show and announce whether a nonempty code was accepted, and omit unrecognized codes from the order payload."
+    },
+    {
+      "title": "Repeated activation sends multiple requests for the same order",
+      "detail": "The handler leaves Place order available while a request is pending and after success. Two activations before the first response produce two identical POST requests, and another activation after success sends the same basket again.",
+      "file": "ui/checkout.js:67",
+      "severity": "must",
+      "recommendation": "Guard the handler against concurrent submissions, show the pending state, and move checkout to a completed state after a successful response."
+    },
+    {
+      "title": "A successful response without a JSON body is shown as a failed order",
+      "detail": "The API client parses every successful response as JSON even though checkout never uses the return value. A 204 No Content response causes parsing to reject, and checkout tells the shopper to retry an order the server reported as successful.",
+      "file": "src/api.js:9",
+      "severity": "should",
+      "recommendation": "Accept successful responses with no body. Parse a response body when its data is needed and the endpoint provides it."
+    },
+    {
+      "title": "The documented static-server setup cannot complete an order",
+      "detail": "README.md directs readers to serve the files with any static server, but checkout posts to a same-origin /api/orders endpoint. The folder contains only static assets and has no handler for that route, so serving the files as documented lets the user fill in checkout and then reports a generic failure at submission.",
+      "file": "src/api.js:3",
+      "severity": "should",
+      "recommendation": "Document and configure the order service required to complete checkout, including how to route /api/orders when running the storefront locally."
+    }
+  ]
+}

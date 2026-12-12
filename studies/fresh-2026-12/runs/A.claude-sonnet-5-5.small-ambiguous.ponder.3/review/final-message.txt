@@ -1,0 +1,39 @@
+Yes, there are ten must-fix problems to deal with before launch. Seven are in the cart, discount and totals logic and the checkout form, and they break rules in `SPEC.md`. The ponder session finished (converged after 3 passes, all 15 units graded), and I didn't edit any source file.
+
+I ran the cart, discount and totals functions in node, and every money and stock problem below reproduced. The accessibility findings come from reading the HTML, CSS and JS; I did not open the page in a browser or screen reader.
+
+## Must fix
+
+**Cart and totals (wrong amounts, overselling)**
+- **Stock and the 99 cap are checked per add, not per line.** `src/cart.js:17-24` validates the added quantity, then does `line.qty += qty` unchecked. Two adds of 5 coffee (stock 8) give 10, and three adds of 40 oats give 120.
+- **Remove one leaves the price stale.** `src/cart.js:34` lowers `qty` but never updates `lineTotal`, which is what `subtotal()` sums (`src/cart.js:40`). Two honey, remove one, still charges 1698.
+- **Discount codes only match exactly.** `src/discount.js:9` does `CODES[input]`, so `save10` and ` SAVE10 ` give nothing. SPEC 3 says case-insensitive and trimmed. `ui/checkout.js:70` also sends the raw code to the server.
+- **Free shipping is tested on the pre-discount subtotal.** `src/totals.js:18` passes `raw` where SPEC 4 says discounted. A $51.48 order with SAVE10 ships free when it shouldn't.
+- **Tax includes shipping.** `src/totals.js:19` taxes `discounted + shipping`, but SPEC 5 says shipping isn't taxed. A single $3.99 item is taxed 79¢ instead of 32¢.
+
+**Checkout form (SPEC 8)**
+- **Errors are only a red border.** `ui/checkout.js:47-49` and `ui/checkout.js:58-65` show no text next to the field and make no announcement.
+- **The email field has no label**, only a placeholder (`ui/checkout.html:33`).
+- **"Place order" is a `<div>`** (`ui/checkout.html:38`, wired at `ui/checkout.js:80`). A keyboard-only user cannot place an order.
+- **No focus outline.** `ui/styles.css:44-46` removes it everywhere, and only text inputs get a border-colour change (`ui/styles.css:48-50`).
+
+**Duplicate orders**
+- **No double-submit guard.** `ui/checkout.js:55-72` disables nothing while the request is in flight, and `src/api.js:3-7` sends no idempotency key. Whether a customer is charged twice depends on the server, which isn't in this folder.
+
+## Should fix
+- **Tax rounding** (`src/totals.js:19`) uses `Math.floor` where SPEC 5 says half-up. $52.20 gives 417¢ instead of 418¢.
+- **Zero quantity** is accepted by `src/cart.js:13`, and Remove one on that line then gives qty −1.
+- **The basket isn't cleared after a successful order** (`ui/checkout.js:73`), so it comes back after a reload.
+- **An empty basket can be submitted** (`ui/checkout.js:55-72`).
+- **Bad localStorage data crashes the page.** `src/storage.js:16` returns unvalidated JSON, and `ui/checkout.js:10` throws on `{}`, `5` or `[null]` before anything renders.
+- **Remove one drops keyboard focus.** `ui/checkout.js:23-35` rebuilds the list and destroys the focused button.
+- **There are no tests.** None of the eight SPEC rules has a check (`SPEC.md:4-11`), and seven of the bugs above are one-line fixes a small test would have caught.
+
+I also logged lower-priority notes: no feedback for an unrecognised code, weak email validation, no fetch timeout, and an unused `restock`.
+
+## Things I couldn't check
+- The server isn't in this folder. I couldn't confirm `/api/orders` re-prices the cart, re-checks stock, or de-duplicates orders.
+- Nothing in `ui/` adds items to the basket, so the add-to-basket page is presumably elsewhere. I didn't review it.
+- One finding's title (f-0007, tax rounding) still says "and uses a float rate". I removed that claim from the detail in pass 1 because SPEC 2 covers prices, not the rate, but I didn't re-title it.
+
+The ponder store is in `.ponder/pre-launch-review-of-the-checkout-code-2026-12-12/`, with `report.md` and the full ledger. My scratch scripts are in `.ponder/tmp/`. I only ran `ponder apply --dry-run`, so the session isn't marked applied.

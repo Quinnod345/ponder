@@ -1,0 +1,87 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "src/cart.js",
+    "findings": [
+      {
+        "id": "x90f4183f81",
+        "title": "Quantity zero creates a cart line",
+        "detail": "Adding zero of a known SKU to an empty cart inserts a line with quantity zero. The minimum is one.",
+        "file": "src/cart.js:12-17, src/cart.js:25-26, SPEC.md:4",
+        "recommendation": "Require a positive whole number before adding an item."
+      },
+      {
+        "id": "x2017170248",
+        "title": "Zero is accepted as a line quantity",
+        "detail": "Adding zero creates a cart line. Removing one then leaves a quantity of −1 because removal only drops a line that reaches exactly zero.",
+        "file": "src/cart.js:12-17, src/cart.js:26-26, src/cart.js:34-35, SPEC.md:4-4",
+        "recommendation": "Reject an addition below one before creating or changing a line."
+      },
+      {
+        "id": "x571f82a73c",
+        "title": "Remove one does not update the line total, so prices and totals do not follow",
+        "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal (cart.js:40) and the UI prints line.lineTotal (ui/checkout.js:27). After removing one item the quantity drops but the line price, subtotal, shipping, tax and total stay the same. Customers are overcharged on the displayed total. SPEC 7 requires totals to follow.",
+        "file": "src/cart.js:34",
+        "recommendation": "Derive line totals from qty * catalog price, either by recomputing lineTotal in removeOne or by dropping the stored lineTotal and computing it in subtotal() and render()."
+      },
+      {
+        "id": "x1192ab7d12",
+        "title": "Unknown SKUs that match Object.prototype keys create NaN lines",
+        "detail": "cart.catalog[sku] is a plain-object lookup. A sku such as 'constructor' or 'toString' (possible from tampered localStorage) returns an inherited function, not null. The unknown-product check passes, product.priceCents is undefined, and the line total becomes NaN. checkStock also passes because `qty > undefined` is false. render then shows a NaN total.",
+        "file": "src/cart.js:18",
+        "recommendation": "Use Object.hasOwn(cart.catalog, sku). Alternatively use a Map or a null-prototype catalog."
+      },
+      {
+        "id": "xdb73f6326b",
+        "title": "Removing one item leaves the old line price in the total",
+        "detail": "removeOne updates the quantity without recalculating lineTotal when the line survives. Removing one of two $8.49 jars of honey leaves a one-jar line priced at $16.98, which subtotal still sums (src/cart.js:40).",
+        "file": "src/cart.js:34",
+        "recommendation": "Recalculate the surviving line's price from the updated quantity and unit price, or derive the line price when it is read."
+      },
+      {
+        "id": "x6ef928e766",
+        "title": "Repeated additions can exceed stock and the 99-unit limit",
+        "detail": "addItem checks only the incoming quantity. Adding six jars of honey and then twelve leaves eighteen in the cart even though stock is twelve. With sufficient stock, repeated additions can also push a line past 99.",
+        "file": "src/cart.js:20",
+        "recommendation": "Calculate the resulting line quantity, validate it against both limits, and update the cart only after both checks pass."
+      },
+      {
+        "id": "x4e199dd448",
+        "title": "Stock check ignores the quantity already in the cart",
+        "detail": "checkStock(product, qty) compares only the quantity being added with product.stock. Adding 8 coffee (stock 8) and then 8 more passes both checks, which leaves a line of 16. That breaks SPEC 6 ('never holds more than the quantity in stock, however the items were added'). Restoring from storage has the same gap: duplicate saved entries for one SKU are each checked on their own (ui/checkout.js:10-12).",
+        "file": "src/cart.js:20",
+        "recommendation": "Look up the existing line first and call checkStock(product, (line?.qty ?? 0) + qty)."
+      },
+      {
+        "id": "x78f34cba94",
+        "title": "Quantity 0 is accepted as a valid quantity",
+        "detail": "isValidQuantity allows qty >= 0, but SPEC 1 says 1 to 99. addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0, which the UI then renders as '× 0'.",
+        "file": "src/cart.js:13",
+        "recommendation": "Change the lower bound to qty >= 1. Removal already goes through removeOne."
+      },
+      {
+        "id": "x8bd5854d1c",
+        "title": "Quantity 0 is accepted as valid, SPEC says 1 to 99",
+        "detail": "isValidQuantity uses qty >= 0, so addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0. Confirmed by running it: the cart holds [{sku:'oats-1kg', qty:0, lineTotal:0}]. SPEC.md requirement 1 says each line has a whole-number quantity from 1 to 99. A zero-quantity line is then rendered as 'Rolled oats × 0' and sent to the order API.",
+        "file": "src/cart.js:12-14, src/cart.js:17",
+        "recommendation": "Change the lower bound to qty >= 1 so addItem rejects 0 with the existing RangeError."
+      },
+      {
+        "id": "xc4e2b80d13",
+        "title": "\"Remove one\" does not update the line total, so prices and totals stay stale",
+        "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. The UI renders line.lineTotal (ui/checkout.js:27) and subtotal() sums lineTotal (src/cart.js:40), so after clicking \"Remove one\" the quantity drops while the line price, subtotal, shipping, tax and total do not change. The customer is charged for items they removed. Violates SPEC 7.",
+        "file": "src/cart.js:34",
+        "recommendation": "Recompute lineTotal after decrementing (qty * cart.catalog[sku].priceCents), or stop storing lineTotal and derive it from qty and price in subtotal() and the UI."
+      },
+      {
+        "id": "x65d28488fb",
+        "title": "Quantity 0 is accepted, and Remove one can drive a line negative",
+        "detail": "SPEC 1 says a line quantity is a whole number from 1 to 99. isValidQuantity uses qty >= 0, so addItem(cart, sku, 0) pushes a line with qty 0 and lineTotal 0. removeOne only deletes a line when qty === 0 after the decrement, so pressing Remove one on a qty-0 line (reachable from saved storage via ui/checkout.js:10-12) makes qty -1 and the line is never removed.",
+        "file": "src/cart.js:12-14, src/cart.js:16-17, src/cart.js:34-35",
+        "recommendation": "Change isValidQuantity to qty >= 1 && qty <= 99, and make removeOne drop the line when line.qty <= 0."
+      }
+    ],
+    "id": "ra36ccb445ec7"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

@@ -1,0 +1,27 @@
+Found **20 issues**. Ponder converged after four passes with all 15 review surfaces graded. I read every checkout file and verified the findings with source inspection and local Node checks. UI behavior was checked with a DOM fixture. Live browser and screen-reader testing was unavailable. [Ponder report]($WS/.ponder/checkout-review/report.md) · [Verified ledger]($WS/.ponder/checkout-review/ledger.jsonl)
+
+### Correctness
+
+- **Repeated activation sends duplicate orders.** Two clicks before the first response send two POSTs. After success, the same action can submit the same basket again. The UI gives no pending feedback. [ui/checkout.js:55]($WS/ui/checkout.js:55)
+- **Removing one item leaves the old price in the totals.** Reducing two jars of honey to one still shows a $16.98 line total. The subtotal also uses that stale amount. [src/cart.js:31]($WS/src/cart.js:31) · [src/cart.js:39]($WS/src/cart.js:39)
+- **Free shipping uses the pre-discount subtotal.** Six jars of honey drop from $50.94 to $45.85 with `SAVE10`, but shipping stays free instead of costing $5.99. [src/totals.js:14]($WS/src/totals.js:14)
+- **Tax includes shipping and rounds down.** One $8.49 jar produces $1.15 tax with standard shipping and $0.67 with `FREESHIP`. The spec requires $0.68 in both cases. [src/totals.js:19]($WS/src/totals.js:19)
+- **Repeated adds bypass stock and the 99-unit limit.** The code checks only the increment. Adding one bag to eight already in the cart gives nine despite stock of eight. With enough stock, a line can reach 100. [src/cart.js:16]($WS/src/cart.js:16) · [src/catalog.js:6]($WS/src/catalog.js:6)
+- **Zero creates an invalid cart line.** The quantity validator accepts `0`. Removing one from that line then leaves a quantity of `-1`. [src/cart.js:12]($WS/src/cart.js:12) · [src/cart.js:31]($WS/src/cart.js:31)
+- **Discount matching requires exact spelling.** ` save10 ` leaves the subtotal unchanged, and `freeship` fails to waive shipping. [src/discount.js:7]($WS/src/discount.js:7)
+- **Unexpected saved-cart data crashes checkout startup.** Stored values such as `{}`, `null`, and `[null]` throw before checkout renders or wires its controls. [src/storage.js:13]($WS/src/storage.js:13) · [ui/checkout.js:9]($WS/ui/checkout.js:9)
+- **An inherited catalog key can corrupt totals.** A saved SKU of `toString` passes the product and stock checks and renders `$NaN.NaN`. [src/cart.js:18]($WS/src/cart.js:18) · [src/inventory.js:4]($WS/src/inventory.js:4)
+- **A successful empty response is shown as a failure.** An HTTP `204` reaches unconditional JSON parsing, which throws and prompts the shopper to retry an order the server accepted. [src/api.js:8]($WS/src/api.js:8) · [ui/checkout.js:66]($WS/ui/checkout.js:66)
+- **Malformed email addresses reach the API.** Native form validation is disabled, and the custom check accepts any nonempty value containing `@`, including `a@`. [ui/checkout.html:28]($WS/ui/checkout.html:28) · [ui/checkout.js:58]($WS/ui/checkout.js:58)
+- **The documented static setup cannot place orders.** The README directs users to a static server, but the order POST requires a handler this checkout does not provide. Python’s standard static handler returned HTTP `501` for that request. [README.md:7]($WS/README.md:7) · [src/api.js:2]($WS/src/api.js:2)
+
+### UX and accessibility
+
+- **Keyboard users cannot place an order.** The primary action is a non-focusable `div` with a click listener. The form has no submit handler. [ui/checkout.html:38]($WS/ui/checkout.html:38) · [ui/checkout.js:79]($WS/ui/checkout.js:79)
+- **Field errors are indicated only by color.** Validation adds a red border and returns without adjacent error text or a screen-reader announcement. [ui/checkout.js:47]($WS/ui/checkout.js:47) · [ui/styles.css:40]($WS/ui/styles.css:40)
+- **The email field lacks a visible label.** Its only visible identifier is a placeholder that disappears when the shopper types. [ui/checkout.html:33]($WS/ui/checkout.html:33)
+- **Remove buttons have no visible keyboard focus.** The stylesheet suppresses focus outlines globally and supplies a replacement only for inputs. [ui/styles.css:44]($WS/ui/styles.css:44)
+- **Removing an item drops keyboard focus.** Re-rendering replaces the focused button even when the line remains. Focus is never restored. [ui/checkout.js:21]($WS/ui/checkout.js:21) · [ui/checkout.js:31]($WS/ui/checkout.js:31)
+- **An empty basket still allows checkout.** The page leaves the item list blank, gives no guidance, and sends `lines: []` when the shopper submits valid contact details. [ui/checkout.html:17]($WS/ui/checkout.html:17) · [ui/checkout.js:65]($WS/ui/checkout.js:65)
+- **Rejected discount codes get no feedback.** Typing a code only rerenders the basket and totals. The shopper gets no message explaining an unrecognized code. [ui/checkout.js:40]($WS/ui/checkout.js:40) · [ui/checkout.js:79]($WS/ui/checkout.js:79)
+- **Unavailable saved items disappear silently.** If a saved line exceeds current stock, checkout drops the entire line and can submit the remaining basket without telling the shopper what changed. [ui/checkout.js:9]($WS/ui/checkout.js:9) · [ui/checkout.js:67]($WS/ui/checkout.js:67)

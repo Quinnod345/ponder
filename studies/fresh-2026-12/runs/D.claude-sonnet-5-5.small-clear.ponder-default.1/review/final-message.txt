@@ -1,0 +1,34 @@
+I pondered the checkout code and it isn't ready to ship. The session converged after 4 passes with all 11 files graded. It found 15 open findings at "should" or above, and 9 of them are must-fix.
+
+**Billing and cart logic (`src/`):**
+- **Stock cap:** `addItem` checks only the quantity being added, not the line total. Adding 5 coffee twice gives 10 against 8 in stock (SPEC 6). It can also go past 99. (`src/cart.js:20-24`)
+- **Remove one:** `removeOne` doesn't update `lineTotal`, so prices and totals don't follow (SPEC 7). (`src/cart.js:31-37`)
+- **Discount codes:** codes aren't trimmed or case-insensitive, so `save10` fails (SPEC 3). (`src/discount.js:7-10`)
+- **Free shipping:** the threshold uses the pre-discount subtotal. A $52 cart with SAVE10 comes to $46.80 but ships free (SPEC 4). (`src/totals.js:18`)
+- **Tax:** it includes shipping and rounds down instead of half-up (SPEC 5). (`src/totals.js:19`)
+
+**Checkout form (`ui/`):**
+- **Place order:** it's a `<div>`, so keyboard and screen reader users can't submit. (`ui/checkout.html:38`)
+- **Email field:** it has no label, only a placeholder. (`ui/checkout.html:33`)
+- **Validation errors:** they're only a red border, with no text and no screen reader announcement. (`ui/checkout.js:47-65`)
+- **Focus outline:** `*:focus { outline: none }` removes the focus indicator everywhere. (`ui/styles.css:44-50`)
+
+The should-level findings cover:
+- quantity 0 being accepted
+- no guard against double submit or an empty cart
+- a non-array in saved storage crashing the page
+- no timeout or idempotency key on `sendOrder`
+- no feedback on an unrecognised code
+
+**Process notes:**
+- **Restart:** I restarted the session once. My first survey enumerated only 3 files because `--files` overrode `--scan`. The aborted session is still on disk.
+- **Late units:** the three `ui/` files were added in pass 1 as `unit-add` deltas and graded there.
+- **SPEC citations:** my first-pass SPEC line citations were off by one. Pass 2 corrected them, and that edit accounts for pass 2's churn.
+- **Retraction:** pass 2 retracted one weak note about discount rounding.
+- **Not run:** I didn't run the app or any tests. These are findings from reading the code against `SPEC.md`.
+- **Source files:** ponder didn't edit any of them.
+
+Files are in `$WS`:
+- `ponder-report.md` has the full report.
+- `.ponder/checkout-review/` holds the session ledger.
+- `ponder apply --dry-run --severity must,should` prints the ordered fix plan.

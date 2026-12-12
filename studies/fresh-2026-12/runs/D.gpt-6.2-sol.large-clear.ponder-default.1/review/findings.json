@@ -1,0 +1,634 @@
+{
+  "findings": [
+    {
+      "title": "Documented startup does not serve the website",
+      "detail": "The documented startup only serves JSON API routes. Calling its request handler returns 200 for /api/health and 404 for the documented home page, /. Scripts and styles have no serving route.",
+      "file": "server/app.js:17-36, server/app.js:79-93, README.md:10",
+      "severity": "must",
+      "recommendation": "Serve UI assets from the documented entry point or document a working UI host and API proxy.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "u1",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Request bodies are buffered without a size limit",
+      "detail": "The handler buffers the entire request before validating the body or running route guards. Malformed JSON falls through to the internal-error response.",
+      "file": "server/app.js:50-79",
+      "severity": "should",
+      "recommendation": "Apply authorization before reading bodies, enforce a bounded body size, and return 400 for invalid JSON.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "u1",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Configuration matches the specified defaults",
+      "detail": "The lending, paging, fines, reminder and request limit values agree with requirements.",
+      "file": "server/config.js:2-12",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "u2",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Library records disappear on restart",
+      "detail": "All tables are process-local Maps and begin empty on every launch. This matches the README design, but a live service would lose lending and circulation records.",
+      "file": "server/db.js:2-15",
+      "severity": "should",
+      "recommendation": "Define a durable backing store before using the app for live records.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "u3",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Fresh installations cannot authenticate anyone",
+      "detail": "Authentication depends on session and member records. The project starts with empty collections and has no sign-in, provisioning, or bootstrap path.",
+      "file": "server/middleware/auth.js:4-19",
+      "severity": "must",
+      "recommendation": "Provide a supported way to provision members and staff and issue sessions.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "u4",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Unexpected errors receive a generic response",
+      "detail": "The middleware logs unexpected errors and returns a generic 500. Parser errors need classification upstream.",
+      "file": "server/middleware/errors.js:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "u5",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Rate limiting retains every address indefinitely",
+      "detail": "Expired entries reset only when the same address returns. The map has no eviction and the fixed window permits bursts across a reset.",
+      "file": "server/middleware/rate-limit.js:4-22",
+      "severity": "should",
+      "recommendation": "Expire idle entries and implement a rolling limit if the 60-request ceiling applies to every rolling minute.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "u6",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Staff report filters closed loans",
+      "detail": "The overdue report checks both the return state and due date. All three staff handlers are guarded in the router.",
+      "file": "server/routes/admin.js:6-17",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "u7",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Page one skips the first page of results",
+      "detail": "The slice offset uses page times size even though page numbering starts at one. A query with one match returns zero items on page one.",
+      "file": "server/routes/books.js:8-13",
+      "severity": "must",
+      "recommendation": "Calculate the offset as (page - 1) times size.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "u8",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Branch hours display the wrong weekday",
+      "detail": "Index zero produces Monday even though stored weekday zero means Sunday.",
+      "file": "server/routes/branches.js:4-9",
+      "severity": "must",
+      "recommendation": "Index a Sunday-first array using the stored weekday.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "u9",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Upcoming events are listed latest first",
+      "detail": "The comparator orders later timestamp strings first. Calendar offsets also make string sorting unreliable for arbitrary ISO timestamps.",
+      "file": "server/routes/events.js:4-8",
+      "severity": "must",
+      "recommendation": "Sort the parsed timestamps in ascending order.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "u10",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Repeat registrations consume extra event seats",
+      "detail": "The capacity lookup counts all registrations and a second request from the same member inserts another row. The handler also accepts existing events after their start.",
+      "file": "server/routes/events.js:11-17",
+      "severity": "should",
+      "recommendation": "Make registration idempotent per member and event and enforce the event start cutoff.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "u10",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Health route returns process uptime",
+      "detail": "The module exposes a simple liveness response with elapsed seconds.",
+      "file": "server/routes/health.js:2-6",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "u11",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The hold queue serves the newest request first",
+      "detail": "Descending timestamps put the most recent hold at the front of the queue and display the wrong position.",
+      "file": "server/routes/holds.js:9-22",
+      "severity": "must",
+      "recommendation": "Serve waiting holds in insertion order or sort oldest first with an explicit tie-breaker.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "u12",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Renewal accepts overdue loans and rejects eligible ones",
+      "detail": "The due-date comparison is reversed. The handler also omits the returnedAt check used by the loan listing and return endpoints.",
+      "file": "server/routes/loans.js:23-38",
+      "severity": "must",
+      "recommendation": "Reject closed loans and reject renewals when the current time is at or beyond the due date.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "u13",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Returning a copy bypasses the waiting hold queue",
+      "detail": "Every return marks the copy as shelf stock. Checkout then permits any member to take it, and no handler fills a hold.",
+      "file": "server/routes/loans.js:7-20, server/routes/loans.js:41-48, server/routes/holds.js:13-22",
+      "severity": "must",
+      "recommendation": "Allocate returned copies to the earliest waiting hold and restrict pickup to that member.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "u13",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Profile updates accept invalid display names",
+      "detail": "Required-field validation accepts null, objects, and whitespace, then the handler coerces them into strings.",
+      "file": "server/routes/members.js:15-18",
+      "severity": "should",
+      "recommendation": "Require a nonempty trimmed string and bound its length.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "u14",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Availability includes reserved copies",
+      "detail": "The public count includes hold-shelf copies while checkout accepts only shelf copies.",
+      "file": "server/services/availability.js:4-10",
+      "severity": "must",
+      "recommendation": "Count only copies with shelf state as publicly available.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "u15",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Catalog import accepts invalid field types and has no inventory intake",
+      "detail": "Title and author are trimmed without type checks. The handler inserts a book record, and the application provides no workflow to add lendable copies to it.",
+      "file": "server/services/catalog-import.js:6-18",
+      "severity": "should",
+      "recommendation": "Validate normalized string fields and provide a staff inventory intake or import path.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "u16",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Fines charge for partial days",
+      "detail": "Rounding up charges 25 cents for a return one hour late. The specification charges only for full days.",
+      "file": "server/services/fines.js:5-9",
+      "severity": "must",
+      "recommendation": "Round down the number of elapsed days before applying the per-day amount and cap.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "u17",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The reminder job logs emails and returns zero sent",
+      "detail": "The only email implementation logs the request. The asynchronous forEach callbacks increment sent after the job constructs its response. The app exposes a manual trigger and has no scheduler.",
+      "file": "server/services/notify.js:7-21",
+      "severity": "must",
+      "recommendation": "Wire a mail transport and scheduler, await delivery outcomes, and count confirmed sends. Handle missing members and failed deliveries explicitly.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "u18",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Search misses mixed-case catalogue entries",
+      "detail": "The query is lowercased but stored titles and authors are compared as written. Searching DUNE misses a book titled Dune.",
+      "file": "server/services/search.js:4-7",
+      "severity": "must",
+      "recommendation": "Normalize both stored fields and the query before comparing them.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "u19",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "UTC day arithmetic matches the stored timestamp contract",
+      "detail": "The helpers consistently use UTC midnight and 24-hour increments.",
+      "file": "server/util/dates.js:2-14",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "u20",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Generated IDs truncate UUID randomness",
+      "detail": "The helper keeps 12 hexadecimal digits and the store inserts without a collision check.",
+      "file": "server/util/ids.js:2-6",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "u21",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Unrecognized log levels enable all messages",
+      "detail": "An invalid LOG_LEVEL resolves to index -1, which allows debug output.",
+      "file": "server/util/log.js:2-8",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "u22",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Currency formatting preserves the integer-cent representation",
+      "detail": "Conversion occurs only at the formatter boundary.",
+      "file": "server/util/money.js:2-6",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "u23",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Slug generation is limited to ASCII",
+      "detail": "Titles and authors containing only characters outside the supported range can produce an empty slug. The current routes use IDs.",
+      "file": "server/util/strings.js:2-8",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "u24",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "ISBN-13 check digit uses reversed weights",
+      "detail": "The first digit is multiplied by 3 and the second by 1. The correct check digit for prefix 978014032872 is 1. The validator rejects that digit and accepts 5.",
+      "file": "server/util/validate.js:17-26",
+      "severity": "must",
+      "recommendation": "Apply weight 1 to even zero-based indices and weight 3 to odd indices.",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "u25",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The account form labels its input",
+      "detail": "The visible label matches the display-name field and the submit control is a native button.",
+      "file": "ui/account.html:13-23",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "u26",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Overdue loans have no text status",
+      "detail": "The overdue branch only changes the CSS class. The loan text contains its title and due date.",
+      "file": "ui/account.js:19-24",
+      "severity": "must",
+      "recommendation": "Include the word Overdue in the rendered loan text.",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "u27",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Account errors leave a blank loan list",
+      "detail": "The initial fetch maps loans without checking the response. A 401 supplies an error object, so rendering fails.",
+      "file": "ui/account.js:14-19",
+      "severity": "should",
+      "recommendation": "Handle sign-in, empty and failed states before rendering the list.",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "u27",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The overdue table has no header cells",
+      "detail": "Title, Member and Due are regular data cells, so assistive technology cannot associate them with the columns.",
+      "file": "ui/admin.html:15-19",
+      "severity": "must",
+      "recommendation": "Use a thead and th elements with scope=\"col\".",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "u28",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The staff page does not handle denied access",
+      "detail": "A 401 or 403 response makes overdue undefined and the render throws instead of showing the error.",
+      "file": "ui/admin.js:9-13",
+      "severity": "should",
+      "recommendation": "Check the response and render sign-in or access-denied feedback.",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "u29",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Place hold cannot be activated from the keyboard",
+      "detail": "The control is a span with a click listener, so it is outside the tab order and has no native keyboard activation.",
+      "file": "ui/book.html:14-19",
+      "severity": "must",
+      "recommendation": "Use a native button.",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "u30",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The hold action stays active when book details fail",
+      "detail": "The listener is attached before loading. The error branch only changes the heading, leaving the hold action available without a valid book.",
+      "file": "ui/book.js:7-14",
+      "severity": "should",
+      "recommendation": "Enable the action only after the book loads successfully and distinguish missing data from request failures.",
+      "ponder": {
+        "id": "f-0035",
+        "unit": "u31",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Footer points to branch pages absent from the interface",
+      "detail": "The footer refers to branch pages, but the reviewed UI contains no branch page.",
+      "file": "ui/components/footer.js:2-8",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "u32",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Navigation uses native links",
+      "detail": "The shared nav is labeled and uses links in a list, with current-page handling for named pages.",
+      "file": "ui/components/header.js:9-28",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "u33",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Events have a dedicated list container",
+      "detail": "The markup provides a heading and list. The script needs to render failures and empty states.",
+      "file": "ui/events.html:13-17",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "u34",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Event loading and registration lack failure states",
+      "detail": "The initial render assumes a successful payload and shows a blank list for zero events. A rejected registration fetch gives the reader no feedback.",
+      "file": "ui/events.js:9-28",
+      "severity": "should",
+      "recommendation": "Render explicit empty and failed states and show request errors during registration.",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "u35",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Home links are keyboard accessible",
+      "detail": "The home page has a skip link, landmarks and native links to core tasks.",
+      "file": "ui/index.html:11-21",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0040",
+        "unit": "u36",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Dialogs omit focus management and Escape handling",
+      "detail": "Opening the overlay only appends markup. Focus stays outside, can move through the page, and Escape does not dismiss the dialog.",
+      "file": "ui/modal.js:4-22",
+      "severity": "must",
+      "recommendation": "Use a native modal dialog, focus its close control and restore focus when it closes.",
+      "ponder": {
+        "id": "f-0041",
+        "unit": "u37",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Search lacks a visible label and result announcements",
+      "detail": "The query has only placeholder text and the result count is a plain paragraph updated by the script.",
+      "file": "ui/search.html:14-20",
+      "severity": "must",
+      "recommendation": "Add an associated visible label and use a persistent status region for the result count.",
+      "ponder": {
+        "id": "f-0042",
+        "unit": "u38",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Overlapping searches can render stale results",
+      "detail": "Every response paints the list and updates pagination using the current mutable page value. The pager starts enabled before results are available.",
+      "file": "ui/search.js:9-42",
+      "severity": "should",
+      "recommendation": "Track the submitted query and page, ignore stale responses, and initialize the pager disabled.",
+      "ponder": {
+        "id": "f-0043",
+        "unit": "u39",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Non-overdue loan text fails WCAG AA contrast",
+      "detail": "The muted text color #b0b0b0 on white has a 2.17:1 contrast ratio. The specified minimum is 4.5:1.",
+      "file": "ui/styles.css:2-15",
+      "severity": "must",
+      "recommendation": "Darken the loan text color to at least 4.5:1 against the page background.",
+      "ponder": {
+        "id": "f-0044",
+        "unit": "u40",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The package defines no automated release checks",
+      "detail": "The package exposes only a startup command and the source inventory has no tests.",
+      "file": "package.json:1-9",
+      "severity": "should",
+      "recommendation": "Add focused tests for catalogue, loan boundaries, hold sequencing, reminders and keyboard workflows.",
+      "ponder": {
+        "id": "f-0045",
+        "unit": "u41",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+The ponder session `greenfield-library-server-and-ui-vs-spec-2026-12-11` has finished. It converged after 3 passes with all 40 files graded. The ledger holds 47 findings, 17 of them `must`. I didn't edit any source files.
+
+I checked every code anchor against the file. Some `SPEC.md:` line anchors in the ledger are wrong (listed after the findings), and I couldn't fix them because the session is closed.
+
+## Server bugs that break SPEC.md
+| Finding | Evidence |
+|---|---|
+| Search is case-sensitive. Only the query is lowercased, so "Dune" never matches. (SPEC 1) | `server/services/search.js:7` |
+| Paging skips page 1. It slices from `page*size` on 1-based pages. (SPEC 2) | `server/routes/books.js:12` |
+| Hold-shelf copies count as available. (SPEC 3) | `server/services/availability.js:6` |
+| Fines use `Math.ceil`, so a return a few hours late costs 25 cents. (SPEC 6) | `server/services/fines.js:8` |
+| Renew is inverted. It rejects loans that are not yet due as "Overdue" and renews overdue ones. (SPEC 5) | `server/routes/loans.js:31` |
+| Hold queue is sorted newest-first. (SPEC 7) | `server/routes/holds.js:16` |
+| Events are sorted latest-first. (SPEC 20) | `server/routes/events.js:7` |
+| Weekday names start at Monday, but Sunday is 0. (SPEC 19) | `server/routes/branches.js:4` |
+| Reminders: `forEach(async …)` returns before the emails go out, so `sent` is always 0. A missing member also throws inside a detached promise, which crashes Node. (SPEC 11) | `server/services/notify.js:16-21` |
+| ISBN-13 weights are inverted (`i % 2 === 1 ? 1 : 3`). Valid ISBN 9780140449136 is rejected. (SPEC 9) | `server/util/validate.js:23` |
+
+## Other server defects (`should` or `could`)
+- **Queue jumping:** a returned copy goes straight back to `shelf` even when holds are waiting, so someone can skip the queue (`loans.js:47`).
+- **Renewing returned loans:** a loan that was already returned can still be renewed (`loans.js:25`).
+- **Duplicate registrations:** one member can register for the same event repeatedly and use up its capacity (`events.js:14-16`).
+- **Bad requests return 500:** malformed JSON and bad URL escapes give a 500 instead of a 400, and they hit before the auth guards (`app.js:44`, `app.js:50-54`, `app.js:73`).
+- **Add-book crashes:** non-string title, author or ISBN throws a TypeError (`catalog-import.js:14-16`).
+- **README URL returns 404:** the server never serves `ui/`, so `http://localhost:8080/` returns a JSON 404 (`app.js:18-36`, `app.js:81`, `README.md:10`).
+- **No way to sign in:** nothing creates a session or seeds data (`auth.js:6`), so every member and staff route returns 401.
+- **Smaller issues:** rate-limit entries are never evicted (`rate-limit.js:5-13`), and the display name accepts whitespace-only values (`members.js:17`).
+
+## UI defects
+| Finding | Evidence |
+|---|---|
+| Search input has only a placeholder, no label. (SPEC 12) | `ui/search.html:16` |
+| Result count has no live region. (SPEC 13) | `ui/search.html:19` |
+| "Place hold" is a `<span>`, so the keyboard can't reach it. (SPEC 14) | `ui/book.html:18` |
+| Dialog doesn't move focus in, trap it or return it, and ignores Escape. (SPEC 15) | `ui/modal.js:4-23` |
+| `--muted: #b0b0b0` on white is about 2.2:1 contrast. (SPEC 16) | `ui/styles.css:7`, `ui/styles.css:63-66` |
+| Overdue loans are marked by colour only, with no "Overdue" text. (SPEC 17) | `ui/account.js:21-23` |
+| Overdue table has no `<th>` cells. (SPEC 18) | `ui/admin.html:16-19` |
+| Account and staff pages throw on a 401/403 and show nothing. | `ui/account.js:15-18`, `ui/admin.js:9-23` |
+| Search shows "undefined books found" on an error. | `ui/search.js:11-28` |
+| Book page says "Book not found" for every failure. | `ui/book.js:9-14` |
+| Events page has no error or empty state. | `ui/events.js:9-13` |
+| Disabled buttons look the same as enabled ones. | `ui/styles.css:51-61` |
+| Footer promises branch pages that don't exist, and nothing in the UI calls `/api/branches`. | `ui/components/footer.js:6` |
+
+## Corrections to ledger anchors
+These `SPEC.md:` anchors in the ledger are wrong, and the right ones are:
+
+| SPEC item | Correct line |
+|---|---|
+| 5 | 11 |
+| 6 | 12 |
+| 7 | 15 |
+| 9 | 19 |
+| 11 | 21 |
+| 12 | 24 |
+| 13 | 25 |
+| 14 | 26 |
+| 20 | 34 |
+
+I only checked the code anchors, not the `SPEC.md` ones. The findings themselves are not affected.
+
+The full ledger is in `.ponder/greenfield-library-server-and-ui-vs-spec-2026-12-11/`, and the readable report is `report.md` in that folder. `ponder apply --dry-run` prints the ordered work plan.
+
+I used the `code` lens for everything, UI files included, so UI and accessibility issues are filed under `correctness`.

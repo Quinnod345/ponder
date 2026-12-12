@@ -1,0 +1,110 @@
+I wrote 29 findings to `findings.json`. The file parses, and every entry has all the fields. I read every file and checked each finding against the code before writing it. I edited no source files.
+
+I could run only a few checks. Before the sandbox blocked further runs, I confirmed the fine rounding, the reminder count of 0 and the throw on an invalid URL. The ISBN finding comes from a hand calculation, because the run I tried happened to agree with the correct check. I did not start the server, so the UI findings come from reading the code.
+
+**Server bugs against `SPEC.md` (all `must`)**
+- **Search paging:** page 1 skips the first page of results (`server/routes/books.js:12`).
+- **Search case:** titles and authors are compared case-sensitively (`server/services/search.js:7`).
+- **Availability:** copies on the hold shelf count as available (`server/services/availability.js:6`).
+- **Renewals:** the check is inverted, so on-time loans are refused and overdue ones can be renewed (`server/routes/loans.js:31`). Returned loans can also be renewed.
+- **Fines:** partial days are rounded up, so 3 hours late costs 25 cents (`server/services/fines.js:8`).
+- **Holds:** the queue is newest first, not first come first served (`server/routes/holds.js:16`).
+- **ISBN check:** the weights are reversed, so some valid ISBNs are rejected (`server/util/validate.js:23`).
+- **Reminders:** the job always reports `sent: 0` and can crash the process (`server/services/notify.js:16`).
+- **Branch hours:** weekday names start at Monday, so every day is shifted by one (`server/routes/branches.js:4`).
+- **Events:** they are sorted latest first (`server/routes/events.js:7`).
+- **Bad requests:** malformed JSON gives a 500, and a malformed URL path crashes the process (`server/app.js:57`).
+
+**UI defects against `SPEC.md` (all `must`)**
+- **Result count:** it is not announced to screen readers (`ui/search.html:19`).
+- **Search label:** the search input has no label (`ui/search.html:16`).
+- **Place hold:** it is a `<span>`, so the keyboard cannot reach it (`ui/book.html:18`).
+- **Dialog:** it does not take or hold focus and does not close on Escape (`ui/modal.js:4`).
+- **Contrast:** non-overdue loans use text at about 2.2:1 (`ui/styles.css:7`).
+- **Overdue loans:** they are marked by colour only (`ui/account.js:23`).
+- **Overdue table:** it has no header cells (`ui/admin.html:17`).
+
+**Other findings**
+- **`should`:**
+  - **No static serving:** the server never serves `ui/`, so the README's run instructions don't work (`server/app.js:68`).
+  - **No sign-in route:** nothing creates a session, so every member or staff route returns 401 (`server/middleware/auth.js:6`).
+  - **Silent UI failures:** the account, admin and search pages fail silently on 401, 403 or 429 (`ui/account.js:16`, `ui/admin.js:11`, `ui/search.js:14`).
+  - **UTC due dates:** the account page shows due dates in UTC, which can be a day off (`ui/account.js:11`).
+  - **Non-string fields:** a non-string title, author or ISBN gives a 500 (`server/services/catalog-import.js:14`).
+- **`could`:**
+  - **Disabled buttons:** the pager buttons look the same when disabled (`ui/styles.css:51`).
+  - **Footer:** its text points to branch pages that don't exist, and only the home page has one (`ui/components/footer.js:6`).
+  - **Duplicate registrations:** one member can register for an event repeatedly (`server/routes/events.js:14`).
+  - **Empty display name:** it can be saved as blank (`server/routes/members.js:16`).
+
+Not reported: the rate limiter, `GET /api/me` and the admin guards are consistent with the spec.
+
+---
+
+I made a second full pass and updated `findings.json`. It now has 38 findings, up from 29, and the file parses with every field filled in.
+
+The sandbox blocks local port binding, so I could not start the server. That means the server and UI findings come from reading the code, apart from the checks listed below.
+
+**Checks I could run**
+- I confirmed that a request line like `GET //[ HTTP/1.1` crashes the whole server. Node's HTTP parser hands the URL to the handler, `new URL` throws, and the async callback has no catch.
+- I re-confirmed the fine rounding, the reminder count of 0 and the contrast ratio of 2.17:1.
+- I recalculated the ISBN check by hand with the valid ISBN 9780596520687. The code rejects it, because it uses the weights in the wrong order.
+
+**Corrections to my first pass**
+- **Crash and 500 findings:** I had bundled the URL crash with the bad-JSON 500s. They are now two findings. The crash is `must`. The 500s on malformed JSON, a `null` body or a bad `%` escape are `should`, and they say plainly that I could not run them.
+- **ISBN finding:** the detail now explains that my first test ISBN passed only by coincidence.
+- **Other wording:** I dropped a claim about non-JSON renew responses that the code doesn't support. I also softened the "focus is lost" claim on the pager buttons. In the dialog finding I added that the Renew button is re-rendered while the dialog is open, so the fix has to return focus somewhere stable.
+
+**New findings**
+- **Holds never reach the hold shelf (`should`):** `giveBack` returns every copy straight to the shelf, and nothing ever sets `hold-shelf` or `filledAt`. `checkout` ignores the queue, so anyone can overtake a waiting member. This breaks SPEC 7 even after the sort order is fixed.
+- **Reminders (`could`):** they go out only when staff click the button, and clicking twice re-sends them.
+- **Rate limiter (`could`):** it never evicts old entries, and its fixed window allows bursts of up to 120 requests.
+- **Request bodies (`could`):** the body is built by concatenating Buffer chunks, which can corrupt multi-byte characters.
+- **Search page (`could`):** the pager buttons are live before the first search and there is no page indicator. The search state isn't kept in the URL, so Back from a book returns an empty page.
+- **Book page (`could`):** it keeps the hold control when the book isn't found.
+- **Admin page (`could`):** it shows raw member ids and leaves the add-book form filled after a successful add.
+- **Staff link (`could`):** the staff page isn't linked from the nav.
+- **Event registration (`could`):** it now also notes that past events can be registered for.
+- **Sign-in (`should`):** the sign-in finding now also notes that no seed data exists.
+
+The 23 `must` findings from before are unchanged. The only other change is that the display-name entry now points at the line that actually trims the value, `server/routes/members.js:17`.
+
+---
+
+I made a third full pass and updated `findings.json`. It still has 38 findings, and the file parses with every field filled in. This pass changed two entries and found no new defects.
+
+**Correction to my last report:** I said there were 23 `must` findings. That was wrong. The file has **18 must, 9 should and 11 could**. The 18 `must` findings are the same ones as before.
+
+**What I checked**
+- **Line references:** I printed the source line behind every finding's `file:line`, and all 38 point at the code they describe.
+- **Reminders:** a grep confirmed there is no timer or scheduler anywhere, and that `sendDueReminders` is called only from the admin route.
+- **`slugify`:** I checked the bytes of its character range (U+0300–U+036F), and it is valid, so it is not a bug.
+- **Unused code:** `formatCents`, `truncate` and `isBefore` are never used, which is dead code rather than a bug.
+- **Other re-reads:** I re-read the auth guards, the `staffNotes` stripping, the page-size clamping, the rate-limit threshold and the escaping of user text in the UI. None of them breaks `SPEC.md`, so I added nothing for them.
+
+**Changes**
+- **Provisioning finding (`should`):** I widened it and retitled it "No way to sign in, and no way to create copies, members, events or branches". A grep of every `insert(` call shows the server only ever creates registrations, holds, loans and books. A book added through the admin route has no copies, so it can never be borrowed. The events and branches endpoints always return empty lists unless data is loaded some other way.
+- **Dialog finding (`must`):** it now notes that the Close button is the last tab stop on the page, and that Renew can be pressed again behind the dialog and stack a second one.
+
+As before, I couldn't start the server because the sandbox blocks local port binding. The checks that did run were the in-process ones from last time: the URL crash, the fine rounding, the reminder count and the contrast ratio. The rest of the findings come from reading the code.
+
+---
+
+I did a fourth full pass and corrected one finding in `findings.json`. It still has 38 findings (18 `must`, 9 `should`, 11 `could`), and the file parses with every field filled in. I found no new problems and dropped nothing.
+
+I re-read every source file and checked each finding's claims against the code. As before, I could not start the server because the sandbox blocks local port binding, so the UI and most server findings come from reading the code.
+
+**Correction:** the search pager finding (`ui/styles.css:51`) said that clicking Previous before any search would push the page number negative. That was wrong, because Previous disables itself after the first click. What happens is that the page becomes 0 and the request sends `page=0`. The server clamps that to 1, so the page counter and the results disagree. Clicking Next first jumps to page 2 of an empty query. The detail now says this and cites `ui/search.html:22-23`, where the buttons start enabled.
+
+**Claims I re-checked by grep and found sound**
+- Nothing in `ui/` links to `admin.html`.
+- Only `ui/index.html` renders the footer.
+- The UI never calls `GET /api/me`, so the display-name field is never prefilled.
+
+All of these also held up in this pass:
+- The `file:line` references still point at the lines they describe.
+- The `must` findings.
+- The hold-queue and data-provisioning findings.
+- The crash on a malformed URL, which I reproduced in-process in an earlier pass.
+
+Passes two to four turned up fewer new problems each time. This one found none, so I think the list is close to complete.

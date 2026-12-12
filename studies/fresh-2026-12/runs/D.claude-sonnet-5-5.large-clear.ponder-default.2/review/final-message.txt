@@ -1,0 +1,35 @@
+**Don't ship yet.** The ponder converged after 3 passes with 40 of 40 files graded. It left 19 open `must` findings, and I confirmed the biggest ones by running the code. I changed no source files.
+
+One caveat on method: the sandbox blocks listening sockets. I couldn't run the server or test it over HTTP. I called the route and service functions directly instead.
+
+**Confirmed by running the code**
+
+Each of these breaks a line in `SPEC.md`:
+- **Paging** (`books.js:12`): the offset uses `page*size`, so page 1 skips the first results. I confirmed this by reading the code. My probe returned nothing here because the search bug below got in the way.
+- **Search** (`search.js:7`): titles and authors aren't lowercased, so "dune" never finds "Dune".
+- **Availability** (`availability.js:6`): hold-shelf copies count as available.
+- **Renewals** (`loans.js:31`): the check is inverted. A loan not yet due gets a 409, and an overdue one gets a 200.
+- **Fines** (`fines.js:8`): `Math.ceil` charges 25¢ for a return one minute late.
+- **Hold queue** (`holds.js:16`): the newest hold is served first.
+- **Events** (`events.js:7`): events come back latest first.
+- **Branch days** (`branches.js:4`): the names start at Monday, so every day is off by one.
+- **Reminders** (`notify.js:16`): the `forEach` with an async callback returns `sent: 0` every time.
+- **ISBN check** (`validate.js:23`): the weights are reversed, so valid ISBN-13s like 9780470059029 are rejected and staff can't add most real books.
+
+**Confirmed by reading only**
+
+- **UI accessibility:**
+  - `modal.js` has no focus handling and no Escape-to-close.
+  - Overdue loans are marked by colour only, in `account.js`.
+  - The "Place hold" control is a `<span>`, so it can't be used by keyboard.
+  - The search input has no label, and the result count isn't announced.
+  - The admin table has no header cells.
+  - The muted grey is about 2.2:1 contrast against white.
+- **Server crash:** in `app.js:57`, `new URL(...)` runs outside the `try` block. I confirmed it throws on `//[`. I couldn't test whether Node's HTTP parser would let such a request through, so this one is only 0.6 confidence.
+- **No UI or sign-in:** the README says to open `/`, but the server serves no UI and has no sign-in route.
+
+**One correction from the ponder:** my first ISBN example passed under the buggy code by coincidence, so I fixed that finding to cite ISBNs that do fail.
+
+The report is at `.ponder/tmp/report.md`. The full session is in `.ponder/greenfield-library-code-2026-12-11/`, and the ordered work plan comes from `ponder apply --dry-run --severity must,should`.
+
+Most fixes are one or two lines. Want me to apply the `must` fixes? The README/sign-in gap needs a decision first.

@@ -1,0 +1,592 @@
+{
+  "findings": [
+    {
+      "title": "Search lowercases the query but not the title or author, so mixed-case matches are missed",
+      "detail": "searchBooks lower-cases only the query (q = query.trim().toLowerCase()) and then calls book.title.includes(q) and book.author.includes(q) on the stored strings as-is. A book titled 'Dune' is never found by 'dune' or 'Dune' (the query becomes 'dune' and 'Dune'.includes('dune') is false). SPEC 1 requires case-insensitive matching on titles and authors.",
+      "file": "server/services/search.js:5, server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "In search.js:7 compare book.title.toLowerCase().includes(q) and book.author.toLowerCase().includes(q). Done when searching 'dune', 'DUNE' and 'Dune' all return the book titled 'Dune'.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "req.01",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Page offset is page*size, so page 1 skips the first page of results",
+      "detail": "SPEC 2 says page starts at 1. listBooks clamps page to a minimum of 1 and then slices results.slice(page * size, page * size + size), so page=1 returns items 20-39 and the first 20 results are unreachable. The UI's search.js starts at page 1 and its next-button test (page * data.size >= data.total) assumes 1-based pages, so the UI and API disagree. A result set of 20 or fewer shows 0 items while the count says total > 0.",
+      "file": "server/routes/books.js:9, server/routes/books.js:12, ui/search.js:9, ui/search.js:27",
+      "severity": "must",
+      "recommendation": "In books.js:12 use const start = (page - 1) * size; results.slice(start, start + size). Done when page=1 of a 5-book result with size=20 returns all 5 books.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "req.02",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Availability counts hold-shelf copies as available",
+      "detail": "availableCopies counts copies whose state is 'shelf' or 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page then shows 'N of M copies available' with N inflated by copies reserved for other members.",
+      "file": "server/services/availability.js:5-6, server/routes/books.js:21, ui/book.js:19",
+      "severity": "must",
+      "recommendation": "Filter on c.state === 'shelf' only in availability.js:6. Done when a book with one copy in 'hold-shelf' reports available 0.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "req.03",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Loan period is 14 days and correctly derived from config",
+      "detail": "checkout sets dueAt to addDays(now, config.loanDays) and loanDays is 14. addDays is plain UTC millisecond arithmetic, so the period does not shift with daylight-saving changes. Checked and correct.",
+      "file": "server/routes/loans.js:16, server/config.js:4, server/util/dates.js:9-11",
+      "severity": "note",
+      "recommendation": "No change needed.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "req.04",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Renew guard is inverted: loans not yet due are refused as 'Overdue', overdue loans are renewed",
+      "detail": "renew rejects when due > now with the message 'Overdue loans cannot be renewed.' due > now means the loan is NOT overdue. So a current loan can never be renewed (SPEC 5 allows one renewal before due), and an overdue loan passes the check and is renewed, which SPEC 5 forbids. The first-renewal limit at line 28 is correct.",
+      "file": "server/routes/loans.js:27, server/routes/loans.js:31-33",
+      "severity": "must",
+      "recommendation": "Change the condition at loans.js:31 to due <= now (or due < now). Done when renewing a loan due tomorrow returns 200 and renewing one due yesterday returns 409 'Overdue loans cannot be renewed.'",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "req.05",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Fine uses Math.ceil, charging a partial day as a full day",
+      "detail": "fineFor computes daysLate = Math.ceil(lateMs / DAY_MS). A book returned 3 hours late gives ceil(0.125) = 1 day = 25 cents. SPEC 6 says 25 cents per full day late and that a few hours late costs nothing. The $10.00 cap (1000 cents, min at line 9) is correct.",
+      "file": "server/services/fines.js:8, server/services/fines.js:9, server/config.js:6-7",
+      "severity": "must",
+      "recommendation": "Use Math.floor at fines.js:8. Done when 3 hours late = 0 cents, 25 hours late = 25 cents, 50 days late = 1000 cents.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "req.06",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Hold queue sorts newest-first, so holds are served last come, first served",
+      "detail": "queueFor orders waiting holds with b.createdAt.localeCompare(a.createdAt), which is descending. nextHolder takes the first element, so the most recent hold is served first, and placeHold reports position as indexOf in the same reversed list, so a member who queues first is told a high position number. SPEC 7 requires first come, first served.",
+      "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, server/routes/holds.js:21",
+      "severity": "must",
+      "recommendation": "Sort ascending at holds.js:16 (a.createdAt.localeCompare(b.createdAt)). Done when two members hold in order A then B and nextHolder returns A's hold id and B is told position 2.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "req.07",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "All three admin routes sit behind requireStaff; 401 and 403 are distinct",
+      "detail": "POST /api/admin/books, GET /api/admin/overdue and POST /api/admin/reminders each declare [requireStaff]. requireStaff returns 401 with no user and 403 for a non-staff role. The two other staff-only routes (return a loan, next holder) are guarded too. Checked and correct.",
+      "file": "server/app.js:33-35, server/middleware/auth.js:16-20",
+      "severity": "note",
+      "recommendation": "No change needed.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "req.08",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "ISBN-13 weights are reversed (3,1,3,1...), so valid ISBNs are rejected",
+      "detail": "ISBN-13 weights the first digit 1, then 3, alternating. The comment says so, but the code multiplies by (i % 2 === 1 ? 1 : 3), which gives index 0 a weight of 3. Worked example: 9781861972712 has the correct check digit 2 (9+21+8+3+8+18+1+27+7+6+7+3 = 118, (10-8)%10 = 2). The code computes 27+7+24+1+24+6+3+9+21+2+21+1 = 146 and a check digit of 4, so it rejects this valid ISBN with 'That ISBN is not valid.' Some ISBNs pass by coincidence (9780306406157), which hides the bug. Staff cannot add most real books.",
+      "file": "server/util/validate.js:17, server/util/validate.js:23, server/services/catalog-import.js:8",
+      "severity": "must",
+      "recommendation": "Change line 23 to weight i % 2 === 0 ? 1 : 3. Done when 9781861972712 and 9780306406157 validate and 9781861972713 does not.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "req.09",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Fixed window lets a client send up to 120 requests inside one minute",
+      "detail": "The window starts at a client's first request and resets once more than 60 seconds have elapsed. A client can send 60 requests in the last second of a window and 60 more right after the reset, which is 120 requests within about a second. SPEC 10 says at most 60 per minute. The count and 429 response themselves are correct. This depends on reading 'per minute' as a rolling minute, hence the lower confidence.",
+      "file": "server/middleware/rate-limit.js:14-18, server/config.js:9",
+      "severity": "note",
+      "recommendation": "Use a sliding window (keep the request timestamps for the last 60 s, or a token bucket) in rate-limit.js. Done when 60 requests at t=59s plus 1 more at t=61s is refused.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "req.10",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.4
+      }
+    },
+    {
+      "title": "Reminder job always reports sent: 0 and an email failure becomes an unhandled rejection",
+      "detail": "sendDueReminders runs due.forEach(async (loan) => {... sent += 1}) and returns { sent } immediately. forEach ignores the promises, so the function returns before any callback has incremented sent. The admin page therefore always says 'Sent 0 reminders.' even when emails went out, which breaks SPEC 11 (the job reports how many it actually sent). The same un-awaited callbacks mean an exception from sendEmail (a real mail relay failing) or from member.email on a missing member rejects a promise nobody handles. On current Node that is an unhandled rejection and ends the process, taking the whole API down.",
+      "file": "server/services/notify.js:16-21, server/routes/admin.js:16-18, ui/admin.js:36",
+      "severity": "must",
+      "recommendation": "Replace forEach with for (const loan of due) { try { await sendEmail(...); sent += 1; } catch (err) { log.warn(...) } } so sent counts real successes. Done when two due loans give sent: 2 and a throwing sendEmail gives sent: 0 without crashing.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "req.11",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Search box has only a placeholder, no label",
+      "detail": "The search input has placeholder='Title or author' and no <label>, aria-label or aria-labelledby. The placeholder vanishes on typing and is not a reliable accessible name. SPEC 12 requires a visible label for every form control. The profile form (account.html:18-19) and the add-book form (admin.html:22-27) are labelled correctly.",
+      "file": "ui/search.html:16, ui/account.html:18-19, ui/admin.html:22-27",
+      "severity": "must",
+      "recommendation": "Add <label for=\"q\">Title or author</label> before the input at search.html:16. Done when the control has a visible label and its accessible name is 'Title or author'.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "req.12",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The result count updates silently; screen reader users are never told",
+      "detail": "search.js writes the count into <p id=\"result-count\">, but the element has no role=\"status\" or aria-live. Screen readers do not announce a plain paragraph changing, so a blind user who submits a search or pages through results hears nothing. SPEC 13 requires the new count to be announced.",
+      "file": "ui/search.html:19, ui/search.js:15",
+      "severity": "must",
+      "recommendation": "Make search.html:19 <p id=\"result-count\" role=\"status\" aria-live=\"polite\">. Done when a screen reader announces '12 books found' after each search.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "req.13",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "'Place hold' is a <span>, unreachable and inoperable by keyboard",
+      "detail": "book.html:18 renders the only action on the book page as <span class=\"button\" id=\"place-hold\">. A span is not focusable and has no button role, and book.js:32 listens for 'click' only, so keyboard and switch users cannot place a hold at all. SPEC 14 requires every action to work by keyboard. Other actions in the UI (renew, register, pager, forms) are real buttons.",
+      "file": "ui/book.html:18, ui/book.js:32, ui/styles.css:51-52",
+      "severity": "must",
+      "recommendation": "Change to <button type=\"button\" class=\"button\" id=\"place-hold\">Place hold</button>. Done when Tab reaches it and Enter or Space opens the hold confirmation.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "req.14",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The dialog never takes focus, does not trap it, ignores Escape and does not return focus",
+      "detail": "openDialog appends a backdrop and dialog to the body and nothing else. There is no focus() call, so focus stays on the page behind a modal (aria-modal='true' with the background still tabbable). There is no keydown listener, so Escape does nothing and Tab leaves the dialog. Close removes the backdrop without returning focus, so after account.js re-renders the loan list focus falls to the top of the page. The accessible name is the generic 'Message'. SPEC 15 requires focus moved in, kept in and Escape to close. Every page uses this one function.",
+      "file": "ui/modal.js:4-23, ui/modal.js:18, ui/book.js:29, ui/account.js:30",
+      "severity": "must",
+      "recommendation": "In modal.js: remember document.activeElement, call close.focus() after appending, add a keydown handler that closes on Escape and wraps Tab between the focusable elements, and restore focus on close (or use a native <dialog> with showModal()). Done when keyboard-only use opens, traps, Escape-closes and returns focus to the trigger.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "req.15",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Non-overdue loan text is #b0b0b0 on white, about 2.2:1 contrast",
+      "detail": "--muted is #b0b0b0 and .loan uses it as the text colour for every current loan row. Relative luminance of #b0b0b0 is about 0.434, so the ratio against #ffffff is 1.05 / 0.484 = about 2.2:1, well under the 4.5:1 AA minimum for body text. The loans a member most needs to read (titles and due dates) are the faintest text on the site. The other colours (ink, accent #0b5d8f, danger #b3261e, white on accent buttons) pass.",
+      "file": "ui/styles.css:7, ui/styles.css:63-66, ui/account.js:22",
+      "severity": "must",
+      "recommendation": "Change --muted to something at least 4.5:1 on white such as #595959 (7:1) at styles.css:7. Done when a contrast checker reports >= 4.5:1 for .loan.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "req.16",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Overdue loans are marked only by red text colour",
+      "detail": "account.js adds the class loan--overdue, and the only style for it is color: var(--danger). The visible text is just the title and due date; the word 'Overdue' appears nowhere in the UI. Colour-blind users and screen reader users get no signal. SPEC 17 requires Overdue in words.",
+      "file": "ui/account.js:21-23, ui/styles.css:68-70",
+      "severity": "must",
+      "recommendation": "In account.js:23 add an 'Overdue' label when overdue is true, for example `${loan.title}, due ${dueLabel(loan)} (Overdue)` or a visible <strong>Overdue</strong>. Done when an overdue loan's text contains the word 'Overdue' without CSS.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "req.17",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Overdue table has no header cells; its header row is made of <td>",
+      "detail": "The table's first row is <tr><td>Title</td><td>Member</td><td>Due</td></tr>. There are no <th> elements, no scope attributes, no <thead> and no caption, so assistive technology cannot associate the data cells with Title, Member or Due. SPEC 18 requires data tables to use header cells.",
+      "file": "ui/admin.html:16-19, ui/admin.js:12-22",
+      "severity": "must",
+      "recommendation": "Replace with <thead><tr><th scope=\"col\">Title</th><th scope=\"col\">Member</th><th scope=\"col\">Due</th></tr></thead> and add a <caption>. Done when each data cell is announced with its column header.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "req.18",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Weekday names array starts at Monday, so every branch's hours show the wrong day",
+      "detail": "DAY_NAMES is ['Monday', ..., 'Sunday'] but stored hours use JavaScript numbering where Sunday is 0. day 0 (Sunday) displays as Monday, 1 as Tuesday and so on, and day 6 (Saturday) displays as Sunday. Every day is off by one. SPEC 19 requires the matching weekday name.",
+      "file": "server/routes/branches.js:4, server/routes/branches.js:9",
+      "severity": "must",
+      "recommendation": "Start the array with 'Sunday' at branches.js:4. Done when hours stored with day: 0 return day: 'Sunday'.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "req.19",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Upcoming events are sorted latest-first",
+      "detail": "listEvents sorts with b.startsAt.localeCompare(a.startsAt), which is descending. The events page therefore lists the furthest-away event first and the next event last. SPEC 20 requires soonest to latest.",
+      "file": "server/routes/events.js:5-8, ui/events.js:13",
+      "severity": "must",
+      "recommendation": "Swap the operands at events.js:7 (a.startsAt.localeCompare(b.startsAt)). Done when events at 10:00 and 14:00 tomorrow list 10:00 first.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "req.20",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Home page has landmarks, skip link and a sensible link list",
+      "detail": "index.html has lang, viewport, a skip link, one h1, a main landmark and a short list of three real links, and renders the shared header and footer. Checked: no spec violations here. The 'three branches' claim has no page behind it, which is filed under the header and footer unit.",
+      "file": "ui/index.html:3, ui/index.html:11-21",
+      "severity": "note",
+      "recommendation": "No change needed on this page.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "ui.index",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Disabled Previous and Next buttons look identical to enabled ones, and both start enabled",
+      "detail": "The pager buttons have no disabled attribute in the HTML, so at load both are enabled before any search; Previous then sets page to 0 and Next requests page 2 of an empty query. After a search, search.js disables them, but styles.css has no :disabled rule and sets cursor: pointer on every button, so a disabled button looks and feels clickable. Users cannot tell they are on the first or last page.",
+      "file": "ui/search.html:22-23, ui/search.js:26-27, ui/search.js:35-38, ui/styles.css:51-61",
+      "severity": "could",
+      "recommendation": "Add `disabled` to both buttons in search.html:22-23 and a button:disabled rule in styles.css (reduced opacity, cursor: not-allowed). Done when a disabled pager button is visibly different and Previous cannot take page below 1.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "ui.search",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Blank search and a search with no matches both say '0 books found'",
+      "detail": "The server returns an empty list for a blank query (searchBooks returns [] when q is empty), so submitting an empty box prints '0 books found' with no guidance, the same text as a real no-match. There is no 'try a different spelling' hint and no way to browse. A first-time visitor who just presses Search sees the catalogue as empty.",
+      "file": "server/services/search.js:6, ui/search.js:15",
+      "severity": "could",
+      "recommendation": "In search.js show 'Enter a title or author' for a blank query and 'No books match \"<q>\". Check the spelling or try fewer words.' for zero results. Done when the two cases show different, helpful text.",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "ui.search",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "When the book fails to load, the page says 'Book not found' but still offers an active 'Place hold'",
+      "detail": "On a non-OK response book.js sets the heading to 'Book not found' and returns. The author and availability lines stay empty and the Place hold control stays visible and wired up, so pressing it posts bookId for a book that does not exist and shows the server's 404 text in a dialog. A network failure (fetch rejects) is not handled at all, leaving an empty h1.",
+      "file": "ui/book.js:10-14, ui/book.html:15-18, ui/book.js:32",
+      "severity": "could",
+      "recommendation": "In book.js:12-14 hide the Place hold control and add a link back to search; wrap the fetch in try/catch with a 'Could not load this book. Try again.' message. Done when a bad id shows no hold control.",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "ui.book",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "A signed-out or failed request crashes loadLoans and leaves a blank page",
+      "detail": "loadLoans does const { loans } = await res.json() without checking res.ok. The server answers a missing or unknown session with 401 {error:'Sign in first.'}, so loans is undefined and loans.map at line 19 throws a TypeError. The page shows the heading, an empty list and the profile form and no message. Nothing in the UI sets the 'session' value in localStorage, so every visitor is in this state. The same missing res.ok check exists in the other pages: admin.js:11 gives the same crash for non-staff (403), search.js:14-17 crashes with 'undefined books found' on a 429 or 500, and events.js:11 crashes the same way on any API error.",
+      "file": "ui/account.js:15-19, ui/admin.js:10-12, ui/search.js:13-17, ui/events.js:10-12, server/middleware/auth.js:12",
+      "severity": "must",
+      "recommendation": "Create ui/http.js exporting fetchJson(url, options) that throws an Error carrying the server's message when !res.ok. Use it in account.js:15, admin.js:10, search.js:13 and events.js:10 and catch it to show an inline message (account: 'Sign in to see your loans'). Done when /account.html with no session shows a sign-in message and no console error, and a 429 on search shows 'Too many requests, try again in a minute' instead of 'undefined books found'.",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "ui.account",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "No loans means an empty list with no message",
+      "detail": "When the member has no current loans loadLoans renders zero <li> elements under the 'Your loans' heading, so the page looks broken. There is no 'You have no books on loan' text and no link to search.",
+      "file": "ui/account.js:18-36, ui/account.html:15",
+      "severity": "could",
+      "recommendation": "In account.js render 'You have no books on loan. Find a book' with a link to search.html when loans is empty. Done when a member with no loans sees that text.",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "ui.account",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Display-name form starts empty and a failed save gives no reason",
+      "detail": "The profile form never loads the current name (GET /api/me is never called), so the field is blank for members who already have a name. Any failure gives the same 'Could not save your name.' even though the server returns a specific reason such as 'Missing fields: displayName'.",
+      "file": "ui/account.html:17-21, ui/account.js:39-44",
+      "severity": "could",
+      "recommendation": "Fetch /api/me on load and prefill #display-name, and show body.error on failure at account.js:43. Done when the saved name is shown on reload and an empty name shows the server message.",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "ui.account",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "No upcoming events renders an empty page with no message",
+      "detail": "When /api/events returns no upcoming events the list is empty and the page shows only the 'What's on' heading. There is no 'No events scheduled' text. Event times are a bare paragraph rather than a <time> element.",
+      "file": "ui/events.js:12-33, ui/events.html:15",
+      "severity": "could",
+      "recommendation": "In events.js render 'No events are scheduled right now. Check back soon.' when events is empty. Done when an empty events list shows that message.",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "ui.events",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Overdue table identifies members by raw id and the Add book form leaves stale values after success",
+      "detail": "admin.js writes loan.memberId (an opaque id like me_1a2b3c) into the Member column, so staff cannot tell who to contact. After a successful add the dialog says Added but the title, author and ISBN stay in the form, so a second press of Add book would try to add a duplicate (the server does not reject duplicates).",
+      "file": "ui/admin.js:15, ui/admin.js:25-31, server/routes/admin.js:10-14",
+      "severity": "could",
+      "recommendation": "Have the overdue report include member displayName and email, and call event.target.reset() after a successful add at admin.js:30. Done when the table shows a name and the form is cleared after a successful add.",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "ui.admin",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Footer promises branch pages that do not exist and no page uses the branches API",
+      "detail": "footer.js says 'Opening hours and branches are on each branch page' and index.html says 'three of our branches', but there is no branch page, no link to one and no UI code calling /api/branches. Visitors are told to look for information the site never shows, and the weekday fix in the branches API has no consumer. The footer also renders only on the home page, so inner pages have no footer.",
+      "file": "ui/components/footer.js:6, ui/index.html:15, ui/index.html:22-28, ui/components/header.js:2-7",
+      "severity": "should",
+      "recommendation": "Either add a branches.html page that renders /api/branches (and link it in the header) or change the footer copy at footer.js:6 to drop the claim. Done when every location mentioned in the footer text is reachable by a link.",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "ui.header-footer",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Staff page is not linked from anywhere, and Home is not marked current at '/'",
+      "detail": "The header LINKS list has Home, Search, Your loans and What's on; admin.html is linked from no page, so staff must type the URL. aria-current uses location.pathname.endsWith(href), which is false for '/' (the server-style root), so Home is never marked current there.",
+      "file": "ui/components/header.js:2-7, ui/components/header.js:23",
+      "severity": "could",
+      "recommendation": "Add a Staff link (shown to staff, or always since the API enforces access) and treat '/' as index.html when setting aria-current at header.js:23. Done when staff can reach /admin.html from the nav.",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "ui.header-footer",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "The server serves no UI files, so the README's http://localhost:8080/ returns a JSON 404",
+      "detail": "app.js only routes /api/... paths and everything else falls to the 404 JSON at line 81. There is no static file handler, so after 'node server/app.js' the README's instruction to open http://localhost:8080/ gets {\"error\":\"Not found.\"}. The UI calls relative paths such as fetch('/api/books') and so needs to be served from the same origin as the API. Nothing in the repo serves ui/.",
+      "file": "server/app.js:18-36, server/app.js:81, README.md:10, ui/search.js:13",
+      "severity": "must",
+      "recommendation": "Add a GET handler in app.js that serves files from ../ui with correct content types (and index.html for '/'), guarding against path traversal. Done when GET / returns the home page and /search.html loads.",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "srv.app",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Malformed JSON bodies and bad percent-encoding return 500 instead of 400 and are logged as bugs",
+      "detail": "readBody calls JSON.parse(text) with no handling, and match calls decodeURIComponent on path segments. A SyntaxError or URIError has no status, so toResponse treats it as an internal fault: it logs an error with a stack trace and returns 500 'Something went wrong on our side.' Any client can fill the error log and gets no hint that its input was the problem. Because the body is read before the auth guards, an unauthenticated caller with a bad body also gets 500 rather than 401.",
+      "file": "server/app.js:50-54, server/app.js:44, server/app.js:73, server/middleware/errors.js:7-11",
+      "severity": "should",
+      "recommendation": "Wrap JSON.parse in readBody to throw an error with status 400 ('Request body must be valid JSON.') and do the same for decodeURIComponent. Done when POST /api/loans with body 'x' returns 400.",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "srv.app",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Error mapper hides internals from clients",
+      "detail": "toResponse returns the message only for errors carrying a status below 500; everything else is logged with the stack and the client gets a generic 500 body. Checked: no stack or internal text leaks. The missing session creation is filed under the support unit.",
+      "file": "server/middleware/errors.js:4-12",
+      "severity": "note",
+      "recommendation": "No change needed.",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "srv.auth-errors",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Whitespace-only display name is accepted and saved as an empty string",
+      "detail": "requireFields rejects only undefined and the empty string, so '   ' passes; updateMe then stores String(...).trim() which is ''. The member's name becomes blank. Non-string values are also coerced by String(), so an object is saved as '[object Object]'.",
+      "file": "server/routes/members.js:15-17, server/util/validate.js:9",
+      "severity": "could",
+      "recommendation": "Trim and check typeof === 'string' and a non-empty result in updateMe, returning 400. Done when PATCH /api/me with '   ' returns 400 and leaves the name unchanged.",
+      "ponder": {
+        "id": "f-0035",
+        "unit": "srv.members",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "A member can register for the same event repeatedly and use up its capacity",
+      "detail": "register counts registrations for the event and then inserts a new one without checking whether this member already has one. One member posting five times takes five seats, and can make a small event show as 'full' for everyone else.",
+      "file": "server/routes/events.js:14-17",
+      "severity": "should",
+      "recommendation": "Before the insert at events.js:16 return 409 'You are already registered.' when where('registrations', r => r.eventId === event.id && r.memberId === req.user.id) is non-empty. Done when a second registration by the same member returns 409 and does not change the count.",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "srv.events-register",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "A returned loan can still be renewed",
+      "detail": "renew looks up the loan and checks only that it belongs to the caller. It never checks loan.returnedAt, so a member can renew a loan that was already returned, which pushes its dueAt forward and increments renewals on a closed loan. giveBack in the same file does reject a loan that is already returned.",
+      "file": "server/routes/loans.js:24-25, server/routes/loans.js:43",
+      "severity": "should",
+      "recommendation": "Treat !loan || loan.returnedAt || loan.memberId !== req.user.id as 404 at loans.js:25. Done when renewing a returned loan returns 404.",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "srv.loans-checkout",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Non-string title, author or ISBN in the add-book body crashes into a 500",
+      "detail": "addBook passes requireFields, which accepts any defined value, then calls body.title.trim(), body.author.trim() and body.isbn.replace(). isValidIsbn13 coerces with String(), so a JSON number ISBN such as 9781861972712 passes validation and then throws a TypeError at isbn.replace. The caller gets a generic 500 and an error stack in the log for what is a client mistake.",
+      "file": "server/services/catalog-import.js:7, server/services/catalog-import.js:14-16, server/util/validate.js:19",
+      "severity": "should",
+      "recommendation": "In addBook coerce with String(body.title) etc., or reject non-strings with a 400 before line 8. Done when a numeric isbn is either accepted or answered with 400, never 500.",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "srv.catalog-import",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Nothing creates members, sessions, copies, branches or events, so the API cannot be used end to end",
+      "detail": "db.js is an empty in-memory store with no seed. loadUser reads the 'sessions' collection, but no route or script in the repo ever inserts a session or a member, and the UI never writes the 'session' value it reads from localStorage, so every member and staff route answers 401. Admin 'Add a book' creates only a book record, and checkout needs a copy id, yet nothing creates copies, branches or events either. In this repo as shipped, search, loans, holds, events and branches have no data to work with.",
+      "file": "server/db.js:5-36, server/middleware/auth.js:6, server/routes/admin.js:6-8, server/routes/loans.js:8, ui/account.js:7",
+      "severity": "should",
+      "recommendation": "Add a seed module loaded at startup (a staff member, a member, sessions, branches, events, books with copies) and a sign-in route that creates sessions, or document where the data comes from in the README. Done when a fresh start can sign in and borrow a seeded book. Confidence is moderate because seeding may live outside this repo.",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "srv.support",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Nothing ever fills a hold: filledAt and the 'hold-shelf' copy state are read but never written",
+      "detail": "queueFor and placeHold treat a hold as waiting while filledAt is unset, and availableCopies reads the 'hold-shelf' copy state, but no code anywhere sets filledAt or moves a copy to 'hold-shelf'. giveBack always returns a copy to 'shelf' (loans.js:47) without looking at the queue. So a returned book goes to the shelf instead of the first waiting member, holds stay in the queue for ever, and a member can never place a second hold on a book they already held. SPEC 7 says holds are served first come, first served, and the only related code is the staff lookup nextHolder.",
+      "file": "server/routes/loans.js:47, server/routes/holds.js:7, server/routes/holds.js:15, server/routes/holds.js:20-23, server/services/availability.js:4-6",
+      "severity": "should",
+      "recommendation": "In giveBack, after returning a copy, take queueFor(book.id)[0]; if present set the hold's filledAt and the copy's state to 'hold-shelf', otherwise 'shelf'. Done when returning the only copy of a book with one waiting hold leaves the copy on the hold shelf and marks that hold filled.",
+      "ponder": {
+        "id": "f-0040",
+        "unit": "req.07",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Due dates are shown in UTC without a year on the loans page and in local format in the admin table",
+      "detail": "account.js formats the due date with timeZone 'UTC' and no year, while admin.js uses toLocaleDateString() in the browser's zone. Because dueAt is the checkout instant plus 14 days, its UTC day can differ from the member's local day, so the member can be told a day that is one off from the clock on their wall, and staff and member can see different dates for the same loan.",
+      "file": "ui/account.js:9-12, ui/admin.js:15",
+      "severity": "could",
+      "recommendation": "Put one formatDate(dueAt) in a shared ui module that shows weekday, day, month and year in the user's local zone, and use it in account.js:23 and admin.js:15. Done when the same loan shows the same date on both pages.",
+      "ponder": {
+        "id": "f-0041",
+        "unit": "ui.account",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Through-line: the SPEC was never run against the code",
+      "detail": "This product is not subtly wrong, it has never been checked against its own SPEC. Nine server requirements fail for a single flipped operator, constant or sort direction (search.js:7, books.js:12, loans.js:31, fines.js:8, holds.js:16, validate.js:23, branches.js:4, events.js:7, availability.js:6), and seven accessibility requirements are met by omission (no label, live region, button, focus code, contrast, Overdue word, th). Around them there are no tests, no seed data, no sign-in and no static file serving, so no one can have run a SPEC scenario end to end. The cost to fix is small, almost all effort s, but the finding is about a missing decision to execute the SPEC once, so the first fix should be a short scenario test per requirement rather than 20 separate patches.",
+      "file": "server/services/search.js:7, server/routes/books.js:12, server/routes/loans.js:31, server/services/fines.js:8, server/routes/holds.js:16, server/util/validate.js:23, package.json:6-8",
+      "severity": "note",
+      "recommendation": "Add a test script to package.json that runs one scenario per SPEC item 1-20 (using the built-in node:test), then fix the failures one by one. Done when npm test exercises every numbered requirement and passes.",
+      "ponder": {
+        "id": "f-0042",
+        "unit": "srv.app",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    }
+  ]
+}

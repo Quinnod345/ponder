@@ -1,0 +1,417 @@
+{
+  "findings": [
+    {
+      "title": "A title can be corrupted when its UTF-8 bytes span request chunks",
+      "detail": "Appending each Buffer to a string decodes each chunk independently. A valid submission with the UTF-8 bytes of é in separate chunks stored “Caf��” for “Café”. The staff confirmation at ui/admin.js:30 displays the corrupted title, and the original spelling is lost from the catalogue.",
+      "file": "server/app.js:52",
+      "severity": "must",
+      "recommendation": "Decode UTF-8 with a streaming decoder or concatenate the buffers and decode the complete body once."
+    },
+    {
+      "title": "Request-target parsing errors can escape the HTTP listener",
+      "detail": "URL construction happens before the try block at server/app.js:65. If URL construction throws, the async listener at server/app.js:89 propagates the rejection, which can terminate Node under its default unhandled-rejection behavior. Invalid percent encoding in a route parameter takes a different path: decodeURIComponent at server/app.js:44 throws inside the try block, and server/middleware/errors.js:11 turns that input error into a 500.",
+      "file": "server/app.js:57",
+      "severity": "must",
+      "recommendation": "Handle invalid request targets and invalid parameter encoding as 400 responses. Keep an outer error boundary around request handling so a single request cannot terminate the listener."
+    },
+    {
+      "title": "The documented start command serves a JSON 404 at the home page",
+      "detail": "README.md:10 directs readers to the server root. The request handler only matches the API routes at server/app.js:18, then returns 404. Both / and /index.html reached that fallback in a handler check, leaving the entire UI inaccessible through the documented entry point.",
+      "file": "server/app.js:81",
+      "severity": "must",
+      "recommendation": "Serve the UI and its assets from the API origin, with / resolving to ui/index.html. When adding that mapping, normalize the root path in the Home-link check at ui/components/header.js:23 so Home is identified as current at both URLs."
+    },
+    {
+      "title": "Members and staff have no way to sign in",
+      "detail": "Authentication looks up a session and member in the in-memory store, which starts empty at server/db.js:5. No startup code or route creates either record, and the UI only reads a saved token at ui/account.js:7. A fresh installation therefore has no credentials with which to use its protected routes.",
+      "file": "server/middleware/auth.js:6",
+      "severity": "must",
+      "recommendation": "Provide a way to provision accounts and issue sessions, and connect the UI to that sign-in flow."
+    },
+    {
+      "title": "Page one skips the first page of matches",
+      "detail": "With one matching book, the API returned total 1 and an empty items array. For the default page and size, slicing starts at index 20. Every later page also starts one page too far into the results, contrary to SPEC.md:6.",
+      "file": "server/routes/books.js:12",
+      "severity": "must",
+      "recommendation": "Compute the offset as (page - 1) * size and return up to size items from that offset."
+    },
+    {
+      "title": "Branch hours show the wrong weekday",
+      "detail": "The names array starts with Monday, but the stored day is used directly as an index at server/routes/branches.js:9. A stored 0 displayed Monday, and 6 maps to Sunday. SPEC.md:33 defines 0 as Sunday.",
+      "file": "server/routes/branches.js:4",
+      "severity": "must",
+      "recommendation": "Index a Sunday-first weekday array using the stored JavaScript weekday number."
+    },
+    {
+      "title": "Upcoming events are sorted by timestamp text instead of start time",
+      "detail": "Descending string comparison puts the latest event first for UTC timestamps. It can also produce a list in neither chronological direction when offsets differ. For future events at 17:00, 18:00 and 16:15 UTC the following day, the response put the following day first, then 17:00, then 18:00. The UI displays that order at ui/events.js:13, contrary to SPEC.md:34.",
+      "file": "server/routes/events.js:7",
+      "severity": "must",
+      "recommendation": "Sort by ascending numeric start instant so equivalent date formats and UTC offsets are handled consistently."
+    },
+    {
+      "title": "New holds jump ahead of older holds",
+      "detail": "The queue sorts creation times in descending order. Both the reported position at server/routes/holds.js:10 and the next-holder lookup at server/routes/holds.js:21 use this order, giving the latest request priority over earlier ones in violation of SPEC.md:15.",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Sort waiting holds by ascending creation time, preserving insertion order for ties."
+    },
+    {
+      "title": "Renewal rejects current loans and accepts overdue ones",
+      "detail": "The rejection runs when the due instant is in the future. With the clock held constant and zero previous renewals, a loan due one millisecond later returned 409. Loans due at that instant and one millisecond before it both returned 200. SPEC.md:11 permits renewal only before the due instant.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Reject renewal when the due instant is at or before the current time, and retain the existing renewal-count check."
+    },
+    {
+      "title": "Checkout and return never fulfill the waiting hold queue",
+      "detail": "Placing a hold at server/routes/holds.js:9 inserts a queue entry. Returning a copy releases it to the general shelf, and checkout at server/routes/loans.js:9 rejects every hold-shelf copy, even for its holder. The staff lookup at server/routes/holds.js:22 returns only a hold ID, with no route to retrieve its member or complete pickup. The hold stays open and blocks a later hold by the same member at server/routes/holds.js:7. This prevents the fulfillment required by SPEC.md:15.",
+      "file": "server/routes/loans.js:47",
+      "severity": "must",
+      "recommendation": "Assign shelf copies to waiting holders in queue order, identify the member at staff pickup, and mark the hold filled when that member checks out the reserved copy."
+    },
+    {
+      "title": "Reserved copies inflate public availability",
+      "detail": "The availability predicate counts both shelf and hold-shelf copies. A book with only one reserved copy was reported as having one available, even though general checkout rejects that state at server/routes/loans.js:9. This breaks SPEC.md:7.",
+      "file": "server/services/availability.js:6",
+      "severity": "must",
+      "recommendation": "Count only copies in the shelf state for public availability."
+    },
+    {
+      "title": "Returning a book a few hours late incurs a fine",
+      "detail": "Rounding up charges for every partial late day. A return two hours late cost 25 cents, while SPEC.md:12 requires zero until a full day has elapsed.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Round the number of late days down before applying the daily charge and existing cap."
+    },
+    {
+      "title": "The reminder job returns its count before recording completed sends",
+      "detail": "The included mailer logs a simulated delivery at server/services/notify.js:9. With one eligible loan, it logged that delivery and the job returned {sent: 0}. The callbacks increment sent only after their await, and forEach does not await those callbacks before constructing the result. Rejected callbacks also escape the request handler. SPEC.md:21 requires a count of completed sends.",
+      "file": "server/services/notify.js:16",
+      "severity": "must",
+      "recommendation": "Await the delivery operations and count confirmed successes before returning the report. Handle delivery failures within the job."
+    },
+    {
+      "title": "Search misses capitalized titles and authors",
+      "detail": "Only the query is lowercased. The comparisons use the original title and author, so searches for “greenfield” and “ada” both missed a book titled Greenfield Tales by Ada Reader. This breaks SPEC.md:5.",
+      "file": "server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "Apply the same case normalization to the query, title and author before comparing them."
+    },
+    {
+      "title": "ISBN validation reverses both check-digit weights",
+      "detail": "The validator multiplies the first digit by 3 and the second by 1. For the first twelve digits 978013110362, it rejects the valid check digit 7 and accepts 9. Staff therefore cannot rely on the check required by SPEC.md:19.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Use weight 1 at even zero-based indexes and weight 3 at odd indexes."
+    },
+    {
+      "title": "API errors leave list views blank or showing stale data",
+      "detail": "The loans view calls map on an absent array after a 401. The overdue report at ui/admin.js:13, events at ui/events.js:13 and search at ui/search.js:17 have the same failure on error responses. All four threw in renderer checks. Search also writes “undefined books found” before throwing, and none of the loaders displays a recovery message.",
+      "file": "ui/account.js:19",
+      "severity": "must",
+      "recommendation": "Check the response status and catch request failures before rendering. Show a sign-in, access-denied or retry message appropriate to the failure, and clear stale results."
+    },
+    {
+      "title": "Overdue loans have no written overdue status",
+      "detail": "The code changes the list item's color class for an overdue loan, but the text still reads only the title and due date. Readers who cannot distinguish the color miss the status required by SPEC.md:29.",
+      "file": "ui/account.js:23",
+      "severity": "must",
+      "recommendation": "Include the word “Overdue” in the visible loan text whenever the overdue condition is true."
+    },
+    {
+      "title": "The overdue table has no column headers",
+      "detail": "The Title, Member and Due cells use td. The markup supplies no column-header associations for assistive technology to announce while a reader moves through the data rows. SPEC.md:30 requires header cells.",
+      "file": "ui/admin.html:17",
+      "severity": "must",
+      "recommendation": "Place the heading row in a thead and use th scope=\"col\" for each column."
+    },
+    {
+      "title": "Place hold is unreachable with the keyboard",
+      "detail": "The action is a span with a click listener at ui/book.js:32. It has no tab stop or native keyboard activation, so a keyboard-only reader cannot place a hold as required by SPEC.md:26.",
+      "file": "ui/book.html:18",
+      "severity": "must",
+      "recommendation": "Use a native button with type=\"button\" and attach the existing click handler to it."
+    },
+    {
+      "title": "Message dialogs leave focus on the page and ignore Escape",
+      "detail": "The backdrop is appended without moving focus or making background controls inert, so keyboard users can still operate the obscured page. The only dismissal handler at ui/modal.js:18 listens for a click on Close. The custom dialog has no Escape handling or focus restoration. SPEC.md:27 requires focus to enter and stay inside until dismissal.",
+      "file": "ui/modal.js:22",
+      "severity": "must",
+      "recommendation": "Open a native dialog with showModal(), associate the message text with the dialog, focus Close and support Escape. Restore focus on dismissal, using the replacement loan control when ui/account.js:31 reloads the list."
+    },
+    {
+      "title": "The search field loses its only visible instruction when typing starts",
+      "detail": "“Title or author” is a placeholder. It disappears when the field has a value, and the form has no visible label associated with the input as required by SPEC.md:24.",
+      "file": "ui/search.html:16",
+      "severity": "must",
+      "recommendation": "Add a persistent visible label for q that identifies the title-or-author search field."
+    },
+    {
+      "title": "Search result counts are not announced",
+      "detail": "The count element is an ordinary paragraph. Updating its text at ui/search.js:15 neither moves focus nor updates a live region, so screen reader users receive no reliable announcement as required by SPEC.md:25.",
+      "file": "ui/search.html:19",
+      "severity": "must",
+      "recommendation": "Make the existing count element a polite live region before the first search. Include the page or result range so successive result sets with the same total have a distinguishable announcement."
+    },
+    {
+      "title": "Current loan text has only 2.17:1 contrast",
+      "detail": "The loan title and due date use --muted (#b0b0b0 at ui/styles.css:7) on the white body background. Their calculated contrast is 2.17:1, below the 4.5:1 required by SPEC.md:28.",
+      "file": "ui/styles.css:65",
+      "severity": "must",
+      "recommendation": "Use a darker loan text color that reaches at least 4.5:1 against white."
+    },
+    {
+      "title": "Request body buffering can exhaust server memory",
+      "detail": "The body reader accumulates all chunks into a string before parsing the complete JSON. There is no byte limit. Every matched non-GET route enters this reader at server/app.js:73, including actions that take no body, and authorization runs afterward at server/app.js:75. Large bodies can exhaust the Node heap while they are buffered or parsed.",
+      "file": "server/app.js:52",
+      "severity": "should",
+      "recommendation": "Enforce a byte limit while reading and return 413 when it is exceeded. Run header-based authorization before body processing and parse bodies only on routes that consume them."
+    },
+    {
+      "title": "Malformed or null request bodies can produce internal server errors",
+      "detail": "Malformed JSON throws here and the error handler at server/middleware/errors.js:11 returns 500. JSON null parses successfully, then a signed-in hold request dereferences req.body.bookId at server/routes/holds.js:5, or checkout dereferences req.body.copyId at server/routes/loans.js:8. Both paths throw before the route can return a client error.",
+      "file": "server/app.js:53",
+      "severity": "should",
+      "recommendation": "Return 400 for invalid JSON and require an object body on routes that read fields. Preserve the empty-body behavior of actions that take no input."
+    },
+    {
+      "title": "Non-API requests consume the API quota",
+      "detail": "The limiter runs before the router checks the path. A request for /favicon.ico returned 404 but used a slot. The same client then received 429 on its 60th API request within the window. SPEC.md:20 defines the limit for API requests.",
+      "file": "server/app.js:66",
+      "severity": "should",
+      "recommendation": "Apply the API quota only to requests in the /api namespace."
+    },
+    {
+      "title": "An ID collision silently overwrites an existing book",
+      "detail": "The ID generator keeps only the first 12 hexadecimal digits of a UUID at server/util/ids.js:5. In a deterministic check, two different UUIDs with that prefix gave two distinct books the same ID. The second insert replaced the first record, leaving only the second title in the catalogue. Existing copies and holds that reference that ID would now refer to the wrong title.",
+      "file": "server/db.js:14",
+      "severity": "should",
+      "recommendation": "Use the complete UUID and check that the generated key is unused before inserting. Retry on collision so adding a record cannot overwrite an existing one."
+    },
+    {
+      "title": "Expired clients remain in the rate limiter for the lifetime of the server",
+      "detail": "Each distinct client address gets a Map entry. When the address returns after expiry, server/middleware/rate-limit.js:14 resets the existing entry. Nothing evicts an entry for a client that never returns. The retained entry count therefore tracks all distinct addresses seen since startup, and that memory stays allocated after traffic stops.",
+      "file": "server/middleware/rate-limit.js:12",
+      "severity": "should",
+      "recommendation": "Evict entries after their window expires, including entries for clients that never return. Preserve active windows when cleaning up."
+    },
+    {
+      "title": "The request quota stays exhausted at the exact minute boundary",
+      "detail": "The limiter resets only when elapsed time is greater than 60,000 ms. After 60 requests at the start of a window, a request exactly 60,000 ms later still received 429. At 60,001 ms it was accepted. SPEC.md:20 gives the quota a one-minute duration.",
+      "file": "server/middleware/rate-limit.js:14",
+      "severity": "should",
+      "recommendation": "Expire the current window when elapsed time reaches 60,000 ms."
+    },
+    {
+      "title": "Pages above 10,000 silently repeat page 10,000",
+      "detail": "With 10,002 matching titles and size 1, requests for pages 10,000, 10,001 and 10,002 all returned page 10,000 and the same book. The hard cap prevents later pages from being addressed independently of the slice error at server/routes/books.js:12. SPEC.md:6 specifies a maximum page size only.",
+      "file": "server/routes/books.js:9",
+      "severity": "should",
+      "recommendation": "Accept positive, safely representable page numbers and return an empty page when the offset exceeds the result set."
+    },
+    {
+      "title": "Repeated registration consumes additional event seats",
+      "detail": "Every successful click leaves the Register button available at ui/events.js:28. The server counts existing seats but never checks whether this member already registered. Two submissions from one member both returned 201 and consumed two seats.",
+      "file": "server/routes/events.js:16",
+      "severity": "should",
+      "recommendation": "Enforce one registration per member and event and show the registered state in the UI after success."
+    },
+    {
+      "title": "Returned loans can still be renewed",
+      "detail": "The lookup checks ownership and never checks returnedAt. Renewing a returned, overdue record with zero previous renewals returned 200 and changed its due date, even though the copy had already been released.",
+      "file": "server/routes/loans.js:25",
+      "severity": "should",
+      "recommendation": "Require an open loan before checking its due date or updating its renewal count."
+    },
+    {
+      "title": "The copy total makes a book in repair look absent from inventory",
+      "detail": "The detail page calls the denominator “copies” at ui/book.js:19. With one physical copy in repair, the API returned available 0 and copies 0 because totalCopies excludes repair. Readers see “0 of 0 copies available” for a title the library owns.",
+      "file": "server/services/availability.js:10",
+      "severity": "should",
+      "recommendation": "Count all owned copies in the displayed total, or explicitly label the denominator as in-service copies."
+    },
+    {
+      "title": "New catalogue entries cannot be lent",
+      "detail": "The staff form adds a title through this book-only insert. No startup or API path populates the copies collection, yet checkout at server/routes/loans.js:8 requires a physical copy ID. With the included store, there is no way to put even one newly catalogued copy into circulation.",
+      "file": "server/services/catalog-import.js:13",
+      "severity": "should",
+      "recommendation": "Provide an inventory import or staff action that creates shelf copies linked to their catalogue titles."
+    },
+    {
+      "title": "Submitting Add book twice creates duplicate catalogue titles",
+      "detail": "The form accepts a second submit while the first POST at ui/admin.js:28 is pending. Submitting the same values twice created two catalogue records with distinct book IDs. Readers can then see two entries for the intended single edition, each with a separate hold queue at server/routes/holds.js:15.",
+      "file": "server/services/catalog-import.js:13",
+      "severity": "should",
+      "recommendation": "Prevent repeat submission while the request is pending and make retries of the same add operation idempotent. Let staff distinguish a new edition from another copy of an existing one."
+    },
+    {
+      "title": "Rerunning reminders processes the same loan twice",
+      "detail": "The job is exposed through the staff action at ui/admin.js:34. Running it twice on the same UTC day with one eligible loan logged the same reminder twice. The selection checks the due date and return status but records no successful sends.",
+      "file": "server/services/notify.js:14",
+      "severity": "should",
+      "recommendation": "Deduplicate sends by loan and due date, including overlapping job runs. Record successful deliveries and allow failed deliveries to be retried."
+    },
+    {
+      "title": "Required fields admit blank records and can trigger server errors",
+      "detail": "The shared validator rejects only undefined and the empty string. Whitespace-only titles pass, then trim to an empty stored title at server/services/catalog-import.js:14. A non-string title or checksum-valid numeric ISBN can throw at server/services/catalog-import.js:14 or server/services/catalog-import.js:16. At server/routes/members.js:17, a whitespace-only name becomes empty and a JSON null name becomes the literal text “null”.",
+      "file": "server/util/validate.js:9",
+      "severity": "should",
+      "recommendation": "Validate field types and trim text before checking whether it is empty. Use the validated values for both checksum verification and storage, and return 400 for invalid input."
+    },
+    {
+      "title": "Members and staff can see different due dates for the same loan",
+      "detail": "The account formats dueAt in UTC, while the staff report uses the browser's time zone at ui/admin.js:15. In America/New_York a loan due at 00:30 UTC on January 2 displayed January 2 to the member and January 1 to staff. Neither view shows the time at which renewal eligibility ends.",
+      "file": "ui/account.js:11",
+      "severity": "should",
+      "recommendation": "Use the same library time zone in both views and show the due time and zone wherever a reader needs the precise renewal deadline."
+    },
+    {
+      "title": "An open loan page keeps its old status after the due time passes",
+      "detail": "loadLoans captures the current time once and applies the overdue class during that render at ui/account.js:21. Advancing the clock from one minute before a due time to one minute after left the row styled as a current loan. The only subsequent refresh in the module is triggered by a renewal at ui/account.js:31. Adding the overdue wording required by SPEC.md:29 would still leave that wording stale.",
+      "file": "ui/account.js:17",
+      "severity": "should",
+      "recommendation": "Recompute overdue status at the next displayed due time and when the page regains visibility. Update both the visible status and renewal eligibility."
+    },
+    {
+      "title": "Empty loan, event and overdue lists give no feedback",
+      "detail": "An empty array produces no loan rows or status text. The same rendering pattern leaves the public events list at ui/events.js:12 and the overdue report at ui/admin.js:12 empty, so users cannot tell a successful empty result from an unfinished load.",
+      "file": "ui/account.js:18",
+      "severity": "should",
+      "recommendation": "After each successful empty response, show a contextual message such as “You have no current loans,” “No upcoming events” or “No overdue loans.”"
+    },
+    {
+      "title": "The loan list offers Renew after eligibility has ended",
+      "detail": "Every row gets an active Renew button. A loan already renewed once therefore offers an action guaranteed to return 409 at server/routes/loans.js:28. An overdue row also offers renewal even though SPEC.md:11 forbids it.",
+      "file": "ui/account.js:24",
+      "severity": "should",
+      "recommendation": "Use the loan's due time and renewal count to show when renewal is unavailable and explain the reason beside the loan."
+    },
+    {
+      "title": "Failed action requests can leave users unsure whether to retry",
+      "detail": "If fetch rejects during a renewal, this click handler exits without showing any result. The hold handler at ui/book.js:23, registration at ui/events.js:23, profile save at ui/account.js:42 and staff actions at ui/admin.js:28 and ui/admin.js:34 likewise have no request-error handling. A reader who loses the connection after submitting receives no feedback about whether the action completed.",
+      "file": "ui/account.js:28",
+      "severity": "should",
+      "recommendation": "Catch request and response-reading failures in action handlers, show an accessible failure message and refresh the relevant state before inviting a retry."
+    },
+    {
+      "title": "Two successful profile saves can leave the older name on the account",
+      "detail": "Each submit captures the current input and starts an independent PATCH at ui/account.js:42. In a check using the member route at server/routes/members.js:17, “River” was submitted first and “Lake” second. When the server received the newer request first, both submissions displayed “Saved.” The input showed “Lake” while the stored name was “River”.",
+      "file": "ui/account.js:42",
+      "severity": "should",
+      "recommendation": "Serialize saves for this form or keep only the latest pending edit. Confirm the value acknowledged by the server, and keep any newer input visibly marked as unsaved until its own save succeeds."
+    },
+    {
+      "title": "The name form hides the reason a blank submission fails",
+      "detail": "The field at ui/account.html:19 allows an empty submission. When a signed-in member submits it, the server returns a missing-field error. This handler discards that message and displays the same generic failure it uses for an invalid session or server error.",
+      "file": "ui/account.js:43",
+      "severity": "should",
+      "recommendation": "Make the name field required, validate trimmed input and present the specific validation or sign-in error where the user can correct it."
+    },
+    {
+      "title": "The profile form never shows the saved display name",
+      "detail": "The account page requests loans on entry but never reads GET /api/me at server/app.js:25. In a fresh page load the input at ui/account.html:19 is empty even for a member who has already saved a display name.",
+      "file": "ui/account.js:46",
+      "severity": "should",
+      "recommendation": "Load the current member profile and initialize the name input with the stored display name before allowing edits."
+    },
+    {
+      "title": "The name described as visible to staff never appears in their report",
+      "detail": "The profile field is labeled “Name shown to staff” at ui/account.html:18. Saving updates the member, but server/routes/admin.js:13 returns loan records without joining the member's name. The staff report displays only the opaque member ID in that column.",
+      "file": "ui/admin.js:15",
+      "severity": "should",
+      "recommendation": "Add the member's display name to each staff report row and render it in the Member column. Keep the identifier available for disambiguation."
+    },
+    {
+      "title": "Readers cannot distinguish different editions before placing a hold",
+      "detail": "Two catalogue records with the same title and author but different valid ISBNs produced identical search rows at ui/search.js:21. Their book pages also showed identical title, author and availability, although server/routes/books.js:21 returned each book’s ISBN. Place hold uses the individual book ID at ui/book.js:26, so the choice affects which edition the reader reserves.",
+      "file": "ui/book.js:17",
+      "severity": "should",
+      "recommendation": "Show the ISBN or an edition identifier on the book page beside the hold action. Include it in search results when title and author alone do not distinguish editions."
+    },
+    {
+      "title": "Place hold stays active for missing books and existing holds",
+      "detail": "The click handler is active before the book loads. On a 404 it stays active, and ui/book.js:11 also labels transient HTTP failures “Book not found”. After a successful hold, ui/book.js:29 shows the position only in a dialog. Closing it leaves the original Place hold control. A second activation then returns the duplicate-hold error at server/routes/holds.js:8.",
+      "file": "ui/book.js:32",
+      "severity": "should",
+      "recommendation": "Render the hold action from the loaded book and current member’s hold status. Show a retryable message for load failures, keep a missing book unavailable, and display the existing hold and position after success or on a later visit."
+    },
+    {
+      "title": "Visitors cannot find the advertised branch hours",
+      "detail": "The footer directs visitors to individual branch pages. The UI has no such page, link, or caller of /api/branches. The documented startup also leaves the branches collection empty at server/db.js:5, and no route populates it, despite the three branches advertised at ui/index.html:15. The endpoint at server/routes/branches.js:11 returned an empty list on a fresh start.",
+      "file": "ui/components/footer.js:6",
+      "severity": "should",
+      "recommendation": "Load the library’s branch records and make their hours reachable from the home page. Link directly to that view from the footer."
+    },
+    {
+      "title": "Full events still offer registration",
+      "detail": "With the only seat taken, the event remained in the list with its original capacity and no remaining-seat indicator. The UI renders Register unconditionally. Another member must try to register before learning that it is full from server/routes/events.js:15.",
+      "file": "ui/events.js:19",
+      "severity": "should",
+      "recommendation": "Include remaining capacity or a registration status in the event listing and display “Full” in place of the action when no seats remain. Keep the server-side capacity check."
+    },
+    {
+      "title": "The event listing gives readers no venue before registration",
+      "detail": "The home page advertises events across three branches at ui/index.html:15. Each event row displays only its title, time and Register button, so a reader cannot tell which branch to visit from the listing. The repository defines no required venue field for event records.",
+      "file": "ui/events.js:30",
+      "severity": "should",
+      "recommendation": "Carry the venue or branch through the event data and show it beside the start time before registration."
+    },
+    {
+      "title": "An older search response can replace a newer result set",
+      "detail": "Overlapping requests all write to the same result list and count. When two submitted searches completed in reverse order, the older count replaced the newer one. The pager also uses the current global page at ui/search.js:26, which may belong to a different request.",
+      "file": "ui/search.js:15",
+      "severity": "should",
+      "recommendation": "Track the active request or cancel superseded requests. Render results and pager state only for the latest request and its returned page."
+    },
+    {
+      "title": "The pager can request invalid pages and skip the start of a new query",
+      "detail": "Both pager buttons start enabled at ui/search.html:22. Previous can request page zero, which the client retains even when the server returns page one. Bounds are updated only after each response at ui/search.js:26, so repeated clicks while a page is loading can also go past the last page. Paging reads the live input at ui/search.js:12, so an unsubmitted edit can start a different query on page two.",
+      "file": "ui/search.js:36",
+      "severity": "should",
+      "recommendation": "Track the submitted query and returned page explicitly. Disable the pager before a search and while loading, and enforce first and last page bounds inside the handlers."
+    },
+    {
+      "title": "Long confirmation messages can push Close below the viewport",
+      "detail": "Staff can enter a long title at ui/admin.html:23, and ui/admin.js:30 places the full title in a dialog before its Close button at ui/modal.js:20. The fixed, viewport-sized backdrop has no scrolling behavior, and the dialog at ui/styles.css:94 has no height limit. When wrapped text exceeds the viewport, scrolling the underlying page cannot bring the fixed dialog's Close button into view.",
+      "file": "ui/styles.css:87",
+      "severity": "should",
+      "recommendation": "Constrain the dialog's height to the available viewport and allow vertical scrolling inside it. Ensure the message and dismissal control stay reachable at high zoom."
+    },
+    {
+      "title": "Staff tools have no entry point in the site navigation",
+      "detail": "The shared navigation links to Home, Search, Your loans and What's on. No UI page links to admin.html, so staff must already know its URL to reach the overdue report, book form or reminder action.",
+      "file": "ui/components/header.js:2",
+      "severity": "could",
+      "recommendation": "Provide a Staff link for authenticated staff while retaining the existing server-side authorization checks."
+    },
+    {
+      "title": "Two event start times can display the same local date and time",
+      "detail": "The formatter uses the viewer's time zone but omits the zone or offset. In America/New_York, events starting at 05:30 UTC and 06:30 UTC on November 7, 2027 both rendered as “Sunday, November 7 at 1:30 AM” when daylight saving time ended. Readers cannot distinguish the two start instants from the listing.",
+      "file": "ui/events.js:7",
+      "severity": "could",
+      "recommendation": "Include a time-zone abbreviation or UTC offset with the local event time, especially where local clock times repeat."
+    },
+    {
+      "title": "Later search pages restart the displayed result numbering at one",
+      "detail": "The results use an ordered list with the default start value. Its contents are replaced at ui/search.js:16 on every page without updating that start value or displaying a page number. The only status is the total match count, so page two starts at 1 again with no indication of which part of the results is on screen.",
+      "file": "ui/search.html:20",
+      "severity": "could",
+      "recommendation": "Display the current page or result range and set the list's start value from the returned page number and page size."
+    },
+    {
+      "title": "Empty search input is presented as an unsuccessful catalogue search",
+      "detail": "The search input at ui/search.html:16 permits an empty submission, and the search service returns an empty array for a blank or spaces-only query at server/services/search.js:6. Even with 45 books in the catalogue, pressing Search with no terms displayed “0 books found” without saying that a term was needed.",
+      "file": "ui/search.js:12",
+      "severity": "could",
+      "recommendation": "Prompt for a title or author when the trimmed search field is empty, or explicitly support browsing the catalogue without a query."
+    },
+    {
+      "title": "Reloading or sharing a search loses the query and page",
+      "detail": "Submitting the form prevents navigation, and the query and page exist only in the input and a module variable. The URL is identical before and after searching or paging, and the module never runs a search on initial load. Reopening the URL produces an empty view.",
+      "file": "ui/search.js:31",
+      "severity": "could",
+      "recommendation": "Store the submitted query and page in the URL and restore the results from those parameters on initial load and history navigation."
+    }
+  ]
+}

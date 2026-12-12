@@ -1,0 +1,26 @@
+Found **19 defects** after reading all 28 files and reviewing 10 checkout states. Ponder converged after three passes, and the ledger reconciled. I reproduced the cart, pricing, and submission failures locally in Node. Keyboard and screen-reader findings were checked against the markup, CSS, and event handlers. [Ponder report]($WS/.ponder/checkout-correctness-and-ui-against-spec-2026-12-11/report.md) · [Ledger]($WS/.ponder/checkout-correctness-and-ui-against-spec-2026-12-11/ledger.jsonl)
+
+### Correctness
+
+1. **Repeated additions bypass stock and quantity limits.** The code checks only the incoming quantity. Adding 12 jars of honey and then one more leaves 13 against stock of 12. With ample stock, adding 99 and then one leaves 100. [src/cart.js:20]($WS/src/cart.js:20)
+2. **Zero creates a cart line.** Adding quantity `0` to an empty cart inserts a line, although the minimum is `1`. [src/cart.js:13]($WS/src/cart.js:13) · [src/cart.js:26]($WS/src/cart.js:26)
+3. **Remove one leaves the old price.** Removing one of two bags of oats leaves quantity `1` and a subtotal of $7.98. The remaining bag costs $3.99. [src/cart.js:34]($WS/src/cart.js:34) · [src/cart.js:40]($WS/src/cart.js:40)
+4. **Discount codes require exact case and spacing.** `" save10 "` and `" freeship "` have no effect, although both should match. [src/discount.js:9]($WS/src/discount.js:9)
+5. **Free shipping uses the pre-discount subtotal.** Six jars of honey cost $50.94 before `SAVE10` and $45.85 after it. Checkout shows free shipping where the spec requires $5.99. [src/totals.js:18]($WS/src/totals.js:18)
+6. **Shipping is taxed.** A $3.99 bag of oats with $5.99 shipping shows 79¢ in tax. The tax should be 32¢ on the merchandise alone. [src/totals.js:19]($WS/src/totals.js:19)
+7. **Tax rounds down.** With `FREESHIP`, the same oats produce 31¢ in tax. The spec requires 31.92¢ to round up to 32¢. [src/totals.js:19]($WS/src/totals.js:19)
+8. **Malformed saved data crashes checkout initialization.** Saved JSON such as `null`, `{}`, or `[null]` parses successfully but throws before the per-line error handler runs. [src/storage.js:16]($WS/src/storage.js:16) · [ui/checkout.js:10]($WS/ui/checkout.js:10)
+9. **An unknown SKU can produce `$NaN.NaN` totals.** A saved SKU such as `toString` resolves to an inherited catalog property and passes the product check, leaving the price undefined. [src/cart.js:18]($WS/src/cart.js:18) · [src/cart.js:26]($WS/src/cart.js:26)
+10. **Malformed email addresses reach the order API.** The form disables native validation, and the JavaScript accepts `a@` because it only checks for an `@`. [ui/checkout.html:28]($WS/ui/checkout.html:28) · [ui/checkout.js:60]($WS/ui/checkout.js:60)
+11. **Checkout can send duplicate order requests.** A second click sends the same order while the first request is pending. The same order can also be sent again after success. [ui/checkout.js:67]($WS/ui/checkout.js:67) · [ui/checkout.js:73]($WS/ui/checkout.js:73)
+
+### UX and accessibility
+
+1. **Keyboard users cannot place an order.** The order action is a plain `div` with a click handler. It has no tab stop, keyboard activation, or form submit handler. [ui/checkout.html:38]($WS/ui/checkout.html:38) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+2. **Email has no persistent visible label.** The placeholder disappears when the shopper enters a value. [ui/checkout.html:33]($WS/ui/checkout.html:33)
+3. **Field errors are neither explained nor announced.** Validation only adds a border-color class, and focusing the field can override that color. The validation branch returns without updating the live status. [ui/checkout.js:47]($WS/ui/checkout.js:47) · [ui/checkout.js:65]($WS/ui/checkout.js:65) · [ui/styles.css:40]($WS/ui/styles.css:40)
+4. **Remove one buttons have no visible keyboard focus.** The stylesheet removes all focus outlines and supplies a replacement only for inputs. [ui/styles.css:44]($WS/ui/styles.css:44)
+5. **Removing an item discards keyboard focus.** The entire list is rebuilt, removing the focused button even when its row survives. No focus is restored. [ui/checkout.js:23]($WS/ui/checkout.js:23) · [ui/checkout.js:34]($WS/ui/checkout.js:34)
+6. **The empty basket still invites submission.** Checkout shows a blank list and $0.00, then lets the shopper send an order with no items. [ui/checkout.html:19]($WS/ui/checkout.html:19) · [ui/checkout.js:71]($WS/ui/checkout.js:71)
+7. **Unrecognized discount codes fail silently.** The totals stay the same, the field gives no feedback, and submission still sends the entered code. [ui/checkout.js:40]($WS/ui/checkout.js:40) · [ui/checkout.js:70]($WS/ui/checkout.js:70)
+8. **Updated totals have no live announcement.** Applying a valid promo or removing an item updates the summary outside the live status region. [ui/checkout.js:40]($WS/ui/checkout.js:40) · [ui/checkout.html:39]($WS/ui/checkout.html:39)

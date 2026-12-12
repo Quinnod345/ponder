@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/middleware/rate-limit.js",
+    "findings": [
+      {
+        "id": "xf7c372981e",
+        "title": "The API limit allows more than 60 requests within a rolling minute",
+        "detail": "The limiter starts a fixed window at the first request, then resets its count when that window expires. Requests on either side of a reset can exceed the stated limit within a single sixty-second period.",
+        "file": "server/middleware/rate-limit.js:4-20, server/config.js:9, SPEC.md:20",
+        "recommendation": "Enforce the limit against the preceding sixty seconds for each client."
+      },
+      {
+        "id": "xc62d2b9f23",
+        "title": "Rate-limit table grows without bound",
+        "detail": "One entry is created per client address and never removed; expired windows are only reset when the same address returns. A long-running server accumulates an entry for every address that ever called it.",
+        "file": "server/middleware/rate-limit.js:5-13",
+        "recommendation": "Evict entries whose window has expired, on a timer or when inserting."
+      },
+      {
+        "id": "xfcf766d1b6",
+        "title": "Rate limiter entries never expire",
+        "detail": "Each new address adds a Map entry. The only expiry logic resets that address on a later request, and inactive addresses are never removed, so a long-running process retains all addresses it has seen.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Expire inactive client entries and bound the memory used for rate limiting."
+      },
+      {
+        "id": "x2549272a89",
+        "title": "Clients with the same peer IP share the entire API quota",
+        "detail": "The limiter uses only the socket's remote address at server/app.js:63 and runs before session lookup at server/app.js:74. Patrons who share a network address are counted together, even when signed into different accounts. If production forwards API traffic through a reverse proxy with a shared peer address, all callers reaching the server through that address share the quota.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Define the client identity for the per-client quota. Distinguish verified member sessions, and configure trusted proxy handling for anonymous traffic when the deployment uses a proxy."
+      },
+      {
+        "id": "xe772064a13",
+        "title": "Rate-limit entries survive indefinitely",
+        "detail": "The process retains one counter per observed address even after its window expires.",
+        "file": "server/middleware/rate-limit.js:5-17",
+        "recommendation": "Expire idle counters and define client identity for the deployment topology."
+      },
+      {
+        "id": "xf4c55fc7e7",
+        "title": "The rate limiter retains inactive clients indefinitely",
+        "detail": "The map gets an entry for each new client address. Expired counters are reset only when that same address returns, and entries are never deleted. A long-running process retains every address it has seen.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Expire inactive entries with a bounded cleanup mechanism while preserving active counters."
+      },
+      {
+        "id": "xcc8e43af6e",
+        "title": "Rate limit allows bursts across window boundaries",
+        "detail": "The fixed counter resets at the window boundary, allowing more than 60 requests from the same client within a rolling minute.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Enforce a rolling 60-second window and expire records for inactive clients."
+      },
+      {
+        "id": "xf9e860ad43",
+        "title": "Rate-limit table grows without bound",
+        "detail": "Every distinct IP adds an entry to `clients` and entries are never removed, even after the window expires. A long-running server accumulates memory (worse behind a proxy where req.ip is the proxy address, so all clients share one limit).",
+        "file": "server/middleware/rate-limit.js:5",
+        "recommendation": "Delete expired entries periodically (setInterval with unref) and key on X-Forwarded-For when behind a trusted proxy."
+      },
+      {
+        "id": "xe7265aa530",
+        "title": "The request limit allows more than 60 calls within a minute",
+        "detail": "The fixed window resets 60 seconds after the first request. Requests clustered on both sides of that reset can exceed 60 during a single rolling minute, contrary to SPEC.md:20.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Track each client’s requests over the preceding 60 seconds and reject requests once the rolling count reaches 60."
+      },
+      {
+        "id": "xf0893946f9",
+        "title": "Rate-limit table grows without bound and keys on the socket address only",
+        "detail": "The clients Map gets an entry per remote address and entries are never deleted, only reset in place after the window passes, so memory grows with every distinct IP ever seen. It also keys on raw.socket.remoteAddress (app.js:63), so behind a reverse proxy or NAT all users share one 60/min budget. The 60/min limit itself (SPEC 10) works.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Periodically evict entries whose window has expired, and if deployed behind a proxy, derive the client address from a trusted forwarded header."
+      },
+      {
+        "id": "xac20ed1608",
+        "title": "Rate limit is a fixed window and its client table grows without bound (SPEC 10)",
+        "detail": "The counter resets 60 seconds after the first request in a window. A client can send 60 requests at the end of one window and 60 more at the start of the next, so up to 120 requests fall inside one real minute, which breaks 'at most 60 per minute'. Entries are never removed from the `clients` map, so memory grows with every distinct address. The key is `socket.remoteAddress`, so clients behind a shared proxy are counted as one.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Use a sliding window or token bucket, evict idle entries, and decide how to identify clients behind a proxy (for example a trusted `X-Forwarded-For`)."
+      },
+      {
+        "id": "xd856e318e7",
+        "title": "Rate-limit table grows without bound, and the fixed window allows bursts of 120",
+        "detail": "Entries in `clients` are reset but never deleted, so one entry is kept for every IP ever seen for the life of the process. The window is also fixed, so a client can send 60 requests at the end of one window and 60 more at the start of the next. Verified that the 61st request in a window is the first to get 429, so the basic limit works.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Evict expired entries periodically (or on access) and consider a sliding window or token bucket if the limit must hold over any 60 seconds."
+      },
+      {
+        "id": "x9fd7fca30f",
+        "title": "Patrons sharing an IP address also share the API quota",
+        "detail": "The limiter keys its entire allowance by the socket address from server/app.js:63. Multiple members whose requests reach the server from the same address, such as patrons on a shared library network, draw from one allowance and can receive 429s because of each other's activity.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Give authenticated members an individual allowance using a verified identity. Keep a separate address limit for anonymous traffic and overall load."
+      },
+      {
+        "id": "xd263925958",
+        "title": "Rate limiting retains every address indefinitely",
+        "detail": "Expired entries reset only when the same address returns. The map has no eviction and the fixed window permits bursts across a reset.",
+        "file": "server/middleware/rate-limit.js:4-22",
+        "recommendation": "Expire idle entries and implement a rolling limit if the 60-request ceiling applies to every rolling minute."
+      },
+      {
+        "id": "x8b1af40faf",
+        "title": "The rate limiter can exceed 60 requests in a minute",
+        "detail": "The middleware resets a client's whole counter at the window boundary. Requests spread on the two sides of that boundary can exceed 60 in a single 60-second span, despite passing both counters. This breaks the per-minute maximum in SPEC.md §10.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Enforce the limit across a rolling 60-second window per client."
+      },
+      {
+        "id": "x8097a0b101",
+        "title": "Rate-limit table grows without bound and keys on the socket address",
+        "detail": "A Map entry is created for every client address and never removed. Behind a reverse proxy every user shares req.ip (raw.socket.remoteAddress, app.js:63), so all users share one 60-per-minute budget. The 60/min limit itself matches SPEC 10.",
+        "file": "server/middleware/rate-limit.js:5",
+        "recommendation": "Purge expired entries periodically, and decide how the client address is derived when deployed behind a proxy."
+      },
+      {
+        "id": "x7271c9c03e",
+        "title": "Rate-limit table never pruned",
+        "detail": "The clients Map gets one entry per distinct req.ip and entries are never removed after their window expires, so memory grows with unique clients. The 60 per minute cap itself is correct, but the window is a fixed one, so a client can burst up to 120 requests around a window boundary.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Periodically delete expired entries, and consider a sliding window or token bucket if a hard 60 per any 60 seconds is intended."
+      },
+      {
+        "id": "xd425dbad4c",
+        "title": "Inactive clients remain in rate-limit memory indefinitely",
+        "detail": "The client map retains a record for every observed IP. Old records reset only when the same address returns and are never deleted, so a long-running process accumulates records with distinct client addresses.",
+        "file": "server/middleware/rate-limit.js:5",
+        "recommendation": "Expire inactive client entries when their request history can no longer affect the limit."
+      },
+      {
+        "id": "xc9ba490898",
+        "title": "Fixed window lets a client send up to 120 requests in a short span (hypothesis)",
+        "detail": "Each client has { start, count }; the window resets only when now - start exceeds 60 seconds. A client can send 60 requests just before the reset and 60 straight after, so 120 requests fall inside a few milliseconds while each fixed window still shows 60. Whether this breaks SPEC 10 ('at most 60 API requests per minute') depends on whether a sliding minute is meant; I have not exercised it, so this is a hypothesis.",
+        "file": "server/middleware/rate-limit.js:14-21",
+        "recommendation": "If strict, keep a timestamp list per client and count entries in the last 60 seconds; otherwise record in SPEC.md that the limit is per fixed window. Done when either the test for 61 requests in any 60 seconds passes or the spec states the window."
+      },
+      {
+        "id": "x32baa256df",
+        "title": "The rate limiter never removes expired client entries",
+        "detail": "Each previously unseen IP address adds an entry to a process-wide map. After the minute ends, the middleware can reset an entry when that IP makes another request, but no code removes entries that have stopped being used. The map grows over the lifetime of a server that sees new client addresses.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Expire entries once their quota window has passed and keep active entries long enough to enforce the limit."
+      },
+      {
+        "id": "xa456ba8a2e",
+        "title": "Expired clients remain in the rate limiter for the lifetime of the server",
+        "detail": "Each distinct client address gets a Map entry. When the address returns after expiry, server/middleware/rate-limit.js:14 resets the existing entry. Nothing evicts an entry for a client that never returns. The retained entry count therefore tracks all distinct addresses seen since startup, and that memory stays allocated after traffic stops.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Evict entries after their window expires, including entries for clients that never return. Preserve active windows when cleaning up."
+      },
+      {
+        "id": "x78b03c481b",
+        "title": "Limit works per SPEC 10, but per-client state is never evicted",
+        "detail": "The 61st request in a window gets 429 (rate-limit.js:18-21) and the window resets after 60 s (rate-limit.js:14-17), which meets SPEC 10 for a single IP. However `clients` gains an entry per IP (rate-limit.js:9-13) and nothing deletes expired entries, so memory grows with every distinct address ever seen. Separately, keying on req.ip (socket address, app.js:63) means clients behind one NAT/proxy share a quota; whether that matches 'each client' is a hypothesis. Also a hypothesis about strictness: because the counter resets at a fixed boundary (rate-limit.js:14-17), a client can send 60 requests at the end of one window and 60 more at the start of the next, i.e. 120 within about a second, which a strict reading of 'at most 60 per minute' would not allow.",
+        "file": "server/middleware/rate-limit.js:5-22, server/app.js:63",
+        "recommendation": "Delete entries whose window has expired (periodic unref'd sweep, or on access when over a size threshold). Done = after the window passes with no traffic, clients.size returns to 0."
+      },
+      {
+        "id": "x4f34d1b1c4",
+        "title": "Rate-limit table is never pruned",
+        "detail": "Every distinct remote address adds a Map entry that is reset but never deleted, so a long-running server grows without bound as new clients arrive. Low impact for a small library.",
+        "file": "server/middleware/rate-limit.js:5, server/middleware/rate-limit.js:9-13",
+        "recommendation": "Delete entries whose window has expired, e.g. on a periodic setInterval with unref()."
+      },
+      {
+        "id": "x10fa681cb8",
+        "title": "The rate limiter permits more than 60 requests in a rolling minute",
+        "detail": "The per-client counter resets wholesale when its fixed window expires. Requests accepted late in one window and early in the next can together exceed the maximum in SPEC.md:20.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Enforce the limit against the client's accepted requests in the preceding 60 seconds."
+      },
+      {
+        "id": "x800509fe3f",
+        "title": "Rate limiter map grows without bound",
+        "detail": "clients is a module-level Map keyed by IP and entries are only reset when the same IP returns (rate-limit.js:9-17); nothing ever deletes stale entries, so memory grows with every distinct address ever seen. The 60 requests/minute limit itself (SPEC 10) is enforced: count above 60 within the window returns 429 (rate-limit.js:19).",
+        "file": "server/middleware/rate-limit.js:5, server/middleware/rate-limit.js:9-17",
+        "recommendation": "Sweep entries older than WINDOW_MS on a timer (unref'd) or when the map exceeds a size threshold."
+      },
+      {
+        "id": "x085dd6fc8b",
+        "title": "Rate limit is a fixed window and its client table grows without bound (SPEC 10)",
+        "detail": "The counter resets 60 seconds after the first request in a window. A client can send 60 requests at the end of one window and 60 more at the start of the next, so up to 120 requests can fall inside one real minute, which exceeds 'at most 60 per minute' under a strict reading. Entries are never removed from the `clients` map, so memory grows with every distinct address. The key is `socket.remoteAddress`, so clients behind a shared proxy are counted as one.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Use a sliding window or token bucket, evict idle entries, and decide how to identify clients behind a proxy (for example a trusted `X-Forwarded-For`)."
+      },
+      {
+        "id": "x152ea02a31",
+        "title": "A client can exceed 60 API requests within a minute",
+        "detail": "The fixed window resets from the client's first request. After one request starts the window, 59 requests just before reset and another 60 just after it all pass within the same 60-second span. This exceeds the per-minute maximum in SPEC.md:20.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Enforce the limit against the preceding 60 seconds for each client."
+      },
+      {
+        "id": "x752c35a686",
+        "title": "The client quota can exceed 60 requests within one minute",
+        "detail": "Each client has a fixed bucket that resets in full. Traffic across a bucket reset can exceed 60 accepted requests in a single 60-second interval.",
+        "file": "server/middleware/rate-limit.js:4-20, server/config.js:9, SPEC.md:20",
+        "recommendation": "Enforce the per-client limit over the prior 60 seconds."
+      },
+      {
+        "id": "x71af01e47d",
+        "title": "The rate limiter exceeds 60 requests in a rolling minute",
+        "detail": "SPEC.md:20 caps a client's API requests at 60 per minute. The limiter discards the entire count when its fixed window expires, so requests accepted near the end of one window and the start of the next can exceed the cap within a single 60-second interval.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Track accepted requests in a rolling 60-second window per client and reject requests once that window contains 60."
+      },
+      {
+        "id": "xd04a4b06aa",
+        "title": "Rate limiter is a fixed window (allows ~120 requests in a burst), its table never shrinks, and it keys on the socket address only",
+        "detail": "(1) The window opens at a client's first request and resets once more than 60 s have passed (lines 14-17). Measured with a stubbed clock: one request to open the window, 59 more at +59.9 s, then 60 more at +60.0 s were all accepted, i.e. 119 requests in 101 ms, so SPEC 10 ('at most 60 API requests per minute') does not hold over a sliding minute. (2) The clients Map gets an entry per remote address and entries are never deleted, only reset in place, so memory grows with every distinct IP ever seen. (3) It keys on raw.socket.remoteAddress (app.js:63), so if the app is deployed behind a reverse proxy or NAT all users share one 60/min budget. Within a single window the limit does work (60 allowed, the rest get 429).",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Use a sliding window or token bucket if SPEC 10 is meant strictly, periodically evict entries whose window has expired, and if deployed behind a proxy derive the client address from a trusted forwarded header."
+      },
+      {
+        "id": "x4a0ddf962e",
+        "title": "Rate limiter keying and memory growth",
+        "detail": "req.ip is the socket address, so clients behind a proxy share one bucket. The clients Map is never evicted and grows forever. SPEC 10 expects a per-client limit.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Decide on proxy trust, evict expired entries, and test the 60/min boundary."
+      },
+      {
+        "id": "x4fa4ec3c27",
+        "title": "Rate limiter never evicts entries, and its fixed window allows bursts of up to 120 in a few seconds",
+        "detail": "The `clients` map (server/middleware/rate-limit.js:5) gets an entry per IP and nothing ever deletes old ones, so memory grows with every distinct client. The window resets at a fixed boundary (line 14-17), so a client can send 60 requests at the end of one window and 60 more right after it starts a new one, which is more than 60 in any 60-second span. SPEC 10 says at most 60 per minute.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Use a sliding window or token bucket, and delete entries whose window has expired (for example on a timer)."
+      },
+      {
+        "id": "xf6784bb8c4",
+        "title": "Rate-limit table is never pruned",
+        "detail": "The clients Map gets one entry per distinct IP and entries are only reset, never deleted, so memory grows with the number of distinct clients over the process lifetime. The 60/min limit itself is correct (61st request in a window gets 429).",
+        "file": "server/middleware/rate-limit.js:5-17",
+        "recommendation": "Delete entries whose window expired (periodic sweep with an unref'd timer)."
+      },
+      {
+        "id": "x65a43bb9ba",
+        "title": "The rate limiter permits more than 60 requests within a minute",
+        "detail": "SPEC.md:20 caps each client at 60 API requests per minute. The counter resets on the client's fixed window boundary, so requests near the end of one window and the start of the next can exceed 60 within a single 60-second interval.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Count accepted requests within the trailing 60 seconds for each client."
+      },
+      {
+        "id": "x39fe0f6ad1",
+        "title": "The rate limit can exceed 60 requests in a 60-second interval",
+        "detail": "The counter resets at a fixed window boundary, so requests near adjacent boundaries can put more than 60 accepted requests in a single rolling minute. SPEC.md:20 caps each client at 60 requests per minute.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Enforce the cap over the preceding 60 seconds using a sliding window."
+      },
+      {
+        "id": "xf4b5d18c67",
+        "title": "Rate-limit table grows without bound",
+        "detail": "Each client IP adds an entry to `clients`, and entries are only reset when the same IP returns. They are never removed, so memory grows with the number of distinct clients. Behind a proxy, req.ip is the proxy address, so all users share one 60 requests/minute budget.",
+        "file": "server/middleware/rate-limit.js:5",
+        "recommendation": "Periodically delete entries whose window has expired. If deployed behind a proxy, derive the client address from a trusted forwarded header."
+      },
+      {
+        "id": "xe3a99a2429",
+        "title": "The request limiter does not enforce a rolling one-minute cap",
+        "detail": "The limiter clears the whole count when a fixed window expires. It can allow more than 60 accepted requests from the same client within 60 consecutive seconds spanning two windows.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Track accepted request timestamps within the preceding 60 seconds and reject requests once the active window contains 60."
+      },
+      {
+        "id": "xbbf88d1313",
+        "title": "Fixed window lets a client send up to 120 requests inside one minute",
+        "detail": "The window starts at a client's first request and resets once more than 60 seconds have elapsed. A client can send 60 requests in the last second of a window and 60 more right after the reset, which is 120 requests within about a second. SPEC 10 says at most 60 per minute. The count and 429 response themselves are correct. This depends on reading 'per minute' as a rolling minute, hence the lower confidence.",
+        "file": "server/middleware/rate-limit.js:14-18, server/config.js:9",
+        "recommendation": "Use a sliding window (keep the request timestamps for the last 60 s, or a token bucket) in rate-limit.js. Done when 60 requests at t=59s plus 1 more at t=61s is refused."
+      },
+      {
+        "id": "x9f37cc5a6a",
+        "title": "The rate limit can exceed 60 requests in a rolling minute",
+        "detail": "The limiter resets each client counter at a fixed window boundary. Requests accepted near the end of one window and the start of the next do not share a budget, even when they fall within the same 60-second interval.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Apply a per-client rolling 60-second request limit."
+      },
+      {
+        "id": "x2135a64862",
+        "title": "Rate-limit table grows forever",
+        "detail": "`clients` gets an entry per remote address and nothing ever deletes expired ones, so memory grows with every distinct client. The 60/min limit itself (count > 60) matches SPEC 10.",
+        "file": "server/middleware/rate-limit.js:5, server/middleware/rate-limit.js:9-13",
+        "recommendation": "Evict entries older than the window (periodic sweep with an unref'd timer)."
+      },
+      {
+        "id": "x70edc98fba",
+        "title": "Rate-limit table grows forever",
+        "detail": "`clients` gets one entry per remote address and nothing ever deletes it: expired windows are reset in place (lines 14-17), never evicted. A long-running server, or a scan from many source addresses, grows the Map without bound.",
+        "file": "server/middleware/rate-limit.js:5, server/middleware/rate-limit.js:9-17",
+        "recommendation": "Delete entries whose window has expired, either on a `setInterval(...).unref()` sweep or lazily when the Map passes a size threshold. Done: after the window passes, `clients.size` returns to zero."
+      },
+      {
+        "id": "x4ef639387e",
+        "title": "Rate limiter keys on socket address and never evicts entries",
+        "detail": "clients is a Map keyed by req.ip (the raw socket address) and entries are never removed, so memory grows with every distinct client. Behind a reverse proxy all users share one address and one 60/min budget (SPEC 10 says each client). The window is also a fixed window, so up to 120 requests can pass around a window boundary.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Periodically purge expired entries; if deployed behind a proxy, derive the client IP from a trusted forwarded header; consider a sliding window."
+      },
+      {
+        "id": "x2dce12a71c",
+        "title": "The rate limiter can admit more than 60 requests within a minute",
+        "detail": "The limiter resets the entire counter at a fixed-window boundary. Requests admitted near the end of one window and the beginning of the next can exceed 60 in a single 60-second interval, contrary to the cap in SPEC.md:20.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Enforce the cap over the preceding 60 seconds for each client."
+      },
+      {
+        "id": "x87f58acb5f",
+        "title": "The rate limit can exceed 60 requests in a one-minute interval",
+        "detail": "The limiter resets the entire counter at a fixed boundary measured from the first request. Requests accepted on either side of that boundary can together exceed the one-minute maximum in SPEC.md:20. The strict greater-than check also keeps the old counter at the exact expiry instant.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Count accepted requests in the preceding 60 seconds and expire entries when they reach the window length."
+      },
+      {
+        "id": "xbaa75c8a9d",
+        "title": "Inactive rate-limit records are retained indefinitely",
+        "detail": "The limiter allocates an entry for every client IP it sees. An expired entry is reset only if that client returns at server/middleware/rate-limit.js:14, and no entry is removed. A clock-controlled check found all 100 inactive records still stored an hour later. Memory therefore grows with the total number of distinct clients seen by a long-running server.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Evict expired client records so the limiter retains only clients with requests in its active window."
+      },
+      {
+        "id": "x234b2ce8be",
+        "title": "60-per-minute limit is enforced per client address",
+        "detail": "rateLimit counts requests per req.ip in a fixed 60 s window and returns 429 from the 61st request, before routing. It matches SPEC 10 as written. Note a fixed window allows a burst across a window boundary, which SPEC does not forbid.",
+        "file": "server/middleware/rate-limit.js:7-22, server/app.js:66-67",
+        "recommendation": "No change needed for the spec."
+      },
+      {
+        "id": "xe54ee46f83",
+        "title": "Rate-limit table grows forever: client entries are never evicted",
+        "detail": "clients is a module-level Map keyed by req.ip. An entry is added on first request and only reset in place when its window expires, never deleted. Over a long-running process every distinct address ever seen stays in memory.",
+        "file": "server/middleware/rate-limit.js:4-13, server/middleware/rate-limit.js:14-18",
+        "recommendation": "Delete stale entries: run an unref()'d setInterval that removes entries older than WINDOW_MS, or sweep when clients.size passes a threshold."
+      },
+      {
+        "id": "x5602cb6759",
+        "title": "Rate-limiter entries accumulate for inactive clients",
+        "detail": "The limiter adds a Map entry for each client IP and resets counters only when that same IP returns. No expired entries are deleted, so a long-running process retains memory for every IP it has seen.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Expire inactive entries after their request history no longer affects the limit, using periodic cleanup or a store with bounded retention."
+      },
+      {
+        "id": "x7962b5cdf0",
+        "title": "Rate-limit table grows without bound",
+        "detail": "clients is a Map keyed by IP that is never pruned: expired windows are reset in place (line 14) but entries are never deleted, so memory grows with every distinct address. The 60-per-minute limit itself matches SPEC 10 (count > 60 returns 429).",
+        "file": "server/middleware/rate-limit.js:5-22, SPEC.md:20",
+        "recommendation": "Delete entries whose window expired, via a periodic unref'd timer or a sweep on insert."
+      },
+      {
+        "id": "x4a230e3bfb",
+        "title": "Rate limiter keeps every client forever and uses the socket address",
+        "detail": "The clients Map is never pruned, so it grows without bound. It is keyed by req.ip = socket.remoteAddress, so clients behind a proxy or NAT share one limit (SPEC 10 says each client). A fixed window also allows up to 120 requests across a window boundary. The 429 has no Retry-After header.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Evict stale entries, use a trusted X-Forwarded-For when behind a proxy, consider a sliding window, and send Retry-After."
+      },
+      {
+        "id": "xc8816b6390",
+        "title": "The rate limiter does not enforce a rolling 60-second maximum",
+        "detail": "SPEC.md:20 sets a maximum of 60 API requests per client per minute. The limiter resets the entire counter when its fixed window expires, even if some of the counted requests are still less than a minute old. Accepted requests on either side of a reset can therefore total more than 60 within one 60-second interval.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Count accepted requests over the preceding 60 seconds and expire requests from the count as they age out."
+      },
+      {
+        "id": "x66db8f1f3a",
+        "title": "Rate limiter keys on socket address and never evicts entries",
+        "detail": "clients is a Map keyed by req.ip (the raw socket address) and entries are never removed, so memory grows with every distinct client. Behind a reverse proxy all users share one address and one 60/min budget, whereas SPEC 10 says each client. The window is fixed, so up to 120 requests can pass around a window boundary.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Periodically purge expired entries; if deployed behind a proxy, derive the client IP from a trusted forwarded header; consider a sliding window."
+      },
+      {
+        "id": "x3f46cf0a87",
+        "title": "The request quota stays exhausted at the exact minute boundary",
+        "detail": "The limiter resets only when elapsed time is greater than 60,000 ms. After 60 requests at the start of a window, a request exactly 60,000 ms later still received 429. At 60,001 ms it was accepted. SPEC.md:20 gives the quota a one-minute duration.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Expire the current window when elapsed time reaches 60,000 ms."
+      },
+      {
+        "id": "x9669e36359",
+        "title": "Rate-limit table grows without bound",
+        "detail": "Every client IP gets a Map entry that is never evicted after its window expires, so memory grows with distinct clients.",
+        "file": "server/middleware/rate-limit.js:5, server/middleware/rate-limit.js:9, server/middleware/rate-limit.js:12",
+        "recommendation": "Delete expired entries or sweep on a timer."
+      },
+      {
+        "id": "xa41d607526",
+        "title": "Rate limiter map grows without bound",
+        "detail": "Each new client address adds an entry (lines 9-12), and entries are never removed, so memory grows with every distinct address seen.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Sweep expired entries periodically, or delete an entry once its window has passed."
+      },
+      {
+        "id": "x55f223511e",
+        "title": "The rate limiter allows bursts above 60 requests in a minute",
+        "detail": "A full counter reset discards recent requests when the client's fixed window expires. A clock-controlled check admitted 59 requests just before that reset and 60 just after it, allowing 119 requests in a fraction of a second despite the per-minute limit in SPEC.md:20.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Track accepted requests in a rolling 60-second window and reject a request while 60 remain in that window."
+      },
+      {
+        "id": "x616555be79",
+        "title": "Client rate-limit entries stay in memory indefinitely",
+        "detail": "The per-address Map adds entries for new clients and only resets counters when existing clients return. There is no eviction path for addresses that never return, so memory grows with the number of addresses seen over the process lifetime.",
+        "file": "server/middleware/rate-limit.js:4-23, server/app.js:63-67",
+        "recommendation": "Expire inactive client entries and bound the number kept in memory."
+      },
+      {
+        "id": "x6a83bed9e6",
+        "title": "Coverage record for server/middleware/rate-limit.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. The rate limit allows more than 60 requests in a minute across a reset.",
+        "file": "server/middleware/rate-limit.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x9777a8dd10",
+        "title": "Fixed windows do not cap requests in any rolling minute",
+        "detail": "Adjacent windows can contain a combined total above 60 within a 60-second span. The map also retains expired clients indefinitely.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Track recent request timestamps per client and evict idle entries."
+      },
+      {
+        "id": "xd1d93e9f8d",
+        "title": "Rate limiter allows bursts of up to 120 requests",
+        "detail": "The fixed window resets when it expires (rate-limit.js:14-17). A client can send 60 requests just before a window ends and 60 more just after, which is 120 in a few seconds. SPEC 10 allows at most 60 per minute, and this does not enforce that across the window boundary.",
+        "file": "server/middleware/rate-limit.js:14",
+        "recommendation": "Use a sliding window or token bucket."
+      },
+      {
+        "id": "x3305b94490",
+        "title": "Rate-limit table grows without bound and trusts the socket address",
+        "detail": "Entries in `clients` are reset when the window expires but are never deleted, so memory grows with every distinct IP ever seen. Behind a reverse proxy every user shares remoteAddress and one 60/min budget (SPEC 10 says per client).",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Evict expired entries periodically; if deployed behind a proxy, key on a trusted forwarded address."
+      },
+      {
+        "id": "xa8ae5fae9f",
+        "title": "Rate-limit table grows without bound and keys on the socket address only",
+        "detail": "The clients Map gets an entry per remote address and entries are never deleted, only reset in place after the window passes, so memory grows with every distinct IP ever seen. It also keys on raw.socket.remoteAddress (app.js:63), so if the app is deployed behind a reverse proxy or NAT all users share one 60/min budget. The 60/min limit itself (SPEC 10) works.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Periodically evict entries whose window has expired, and if deployed behind a proxy, derive the client address from a trusted forwarded header."
+      },
+      {
+        "id": "x8f4f42cf38",
+        "title": "Rate-limit table grows without bound",
+        "detail": "Entries in `clients` are reset but never deleted, so one entry is kept for every IP ever seen for the life of the process. The window is also a fixed window, so a client can send up to 120 requests across a window boundary in a short burst.",
+        "file": "server/middleware/rate-limit.js:9",
+        "recommendation": "Evict expired entries periodically (or on access) and consider a sliding window or token bucket if the 60/min limit must hold at any point in time."
+      },
+      {
+        "id": "x5bda70def7",
+        "title": "Expired clients remain in the rate limiter for the lifetime of the server",
+        "detail": "Each new client address creates a permanent Map entry. Window expiry at server/middleware/rate-limit.js:14 resets counters only when that address returns. Nothing removes an entry for a departed client, so memory usage grows with the number of distinct addresses seen since startup, even when traffic has stopped.",
+        "file": "server/middleware/rate-limit.js:12",
+        "recommendation": "Evict entries after their window expires, including entries for clients that never return. Preserve active windows when cleaning up."
+      }
+    ],
+    "id": "ra74e692a104a"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

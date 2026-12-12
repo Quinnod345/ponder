@@ -1,0 +1,151 @@
+{
+  "findings": [
+    {
+      "title": "The documented static deployment cannot accept orders",
+      "detail": "Checkout posts to /api/orders, but this folder has no route handler or proxy for that endpoint. A static server as described in README.md:7 can serve the page. It cannot accept the order POST on its own.",
+      "file": "src/api.js:3",
+      "severity": "must",
+      "recommendation": "Provide or route to the production order endpoint and verify that an order placed through the deployed page is accepted."
+    },
+    {
+      "title": "Place order is inaccessible from the keyboard",
+      "detail": "The control is a div with no keyboard semantics or tab stop. Checkout wires a click listener to that div at ui/checkout.js:80, leaving no keyboard submission path.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form's submit event so keyboard activation and Enter use the same checkout logic."
+    },
+    {
+      "title": "Repeated submission can send duplicate orders",
+      "detail": "Every activation sends a new POST, including while the first request is pending and after it succeeds. The success path updates the status message and leaves the basket and submission control active.",
+      "file": "ui/checkout.js:67",
+      "severity": "must",
+      "recommendation": "Guard against concurrent submissions, clear the submitted basket after confirmed success, and use a server-enforced idempotency key for retries of the same order."
+    },
+    {
+      "title": "Adding to an existing line can exceed stock",
+      "detail": "Stock is checked against the incoming quantity before the existing line is read. Adding five coffees and then four more produces a line of nine when the catalog has eight in stock.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Check stock against the resulting line quantity before changing the cart, including when restoring saved lines."
+    },
+    {
+      "title": "Removing one item leaves the old price in the subtotal",
+      "detail": "The quantity decreases, but a line that remains in the cart keeps its cached lineTotal. Removing one of two $3.99 oat items leaves the subtotal at $7.98 and carries the stale amount into shipping, tax, and the displayed total. Checkout submits the reduced quantity.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recompute the line total when a line's quantity decreases, or derive it from the current quantity and unit price whenever it is read."
+    },
+    {
+      "title": "Free shipping uses the subtotal before the discount",
+      "detail": "Checkout calculates the discounted subtotal and then passes the raw subtotal to the shipping check. Six jars of honey with SAVE10 go from $50.94 to $45.85 and still get free shipping. The specification calls for a $5.99 shipping charge in that case.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Use the discounted subtotal for the $50.00 threshold and keep the FREESHIP waiver."
+    },
+    {
+      "title": "Tax includes the shipping charge",
+      "detail": "The tax base includes shipping. A $2.75 lentil item with $5.99 shipping shows $0.69 in tax. Tax on the item alone is $0.22.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Apply the tax rate to the discounted merchandise subtotal only."
+    },
+    {
+      "title": "Tax always rounds down",
+      "detail": "Math.floor truncates fractional cents. With FREESHIP, a $3.99 oat item yields 31.92 cents in tax, which checkout shows as $0.31. Half-up rounding gives $0.32.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Round the 8% tax calculation half-up to the nearest cent. For nonnegative integer cents, use Math.floor((discounted * 8 + 50) / 100)."
+    },
+    {
+      "title": "Valid discount codes fail with casing or surrounding spaces",
+      "detail": "The code is used as a lookup key verbatim. Inputs such as save10, a space-padded SAVE10, and a lowercase space-padded FREESHIP have no effect, even though the specification allows these variants.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Trim and uppercase discount input before lookup, and use the same normalized code in the order request."
+    },
+    {
+      "title": "Checkout validation errors are communicated only by color",
+      "detail": "The validation handler adds an invalid CSS class, which changes the border color at ui/styles.css:40. It supplies no field-specific text, accessible invalid state, or live announcement when validation blocks submission.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "Show a specific message next to each invalid field, associate it with the input using aria-describedby, set aria-invalid, and announce validation failures."
+    },
+    {
+      "title": "Remove buttons have no visible keyboard focus indicator",
+      "detail": "The universal focus rule removes the browser outline. The only replacement focus style applies to inputs at ui/styles.css:48, leaving the Remove one buttons with no authored focus indicator.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Preserve the browser focus outline or add a clearly visible :focus-visible style to all interactive controls."
+    },
+    {
+      "title": "The email field has no persistent visible label",
+      "detail": "The email input uses a placeholder as its only visible identifier. The identifier disappears as soon as the shopper enters a value.",
+      "file": "ui/checkout.html:33",
+      "severity": "should",
+      "recommendation": "Add a visible label associated with the input through for=\"email\"."
+    },
+    {
+      "title": "A fresh basket has no item-adding path in this folder",
+      "detail": "The page starts with an empty cart and calls addItem only while restoring the pantry.cart.v1 storage entry. The included interface can remove items, and this folder contains no storefront or other flow that supplies the initial basket.",
+      "file": "ui/checkout.js:9",
+      "severity": "should",
+      "recommendation": "Connect the storefront's basket to checkout and verify that a shopper starting with empty storage can add an item and reach checkout with it."
+    },
+    {
+      "title": "Checkout submits empty orders",
+      "detail": "The submit handler validates the contact fields and sends the mapped cart lines even when the array is empty. A fresh visit or removal of the last item can therefore send a POST with an empty basket.",
+      "file": "ui/checkout.js:71",
+      "severity": "should",
+      "recommendation": "Block empty orders in checkout with an explanatory message and reject them at the order endpoint."
+    },
+    {
+      "title": "A cart line can start at quantity zero",
+      "detail": "The quantity validator accepts zero, and addItem creates a line for a new SKU with that value. Removing one from that line then gives it a quantity of minus one because the removal logic only deletes a line when it reaches zero.",
+      "file": "src/cart.js:13",
+      "severity": "should",
+      "recommendation": "Require incoming quantities to be integers from 1 through 99 and reject persisted zero-quantity entries on restore."
+    },
+    {
+      "title": "Repeated additions can push a line past 99",
+      "detail": "The upper limit applies to each addition. With a product restocked to 100, adding 60 and then 40 is within stock and creates a line with quantity 100.",
+      "file": "src/cart.js:23",
+      "severity": "should",
+      "recommendation": "Apply the 99-unit limit to the resulting line quantity before updating an existing line."
+    },
+    {
+      "title": "Unexpected saved-cart data can stop checkout from starting",
+      "detail": "loadLines returns any successfully parsed JSON value at src/storage.js:16. A saved null or object throws during iteration, and a null array entry throws during destructuring. Both happen before the per-line try block, so the page never wires up its controls.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Validate that saved data is an array and check each entry's shape before destructuring. Treat invalid saved data as an empty basket or skip invalid entries."
+    },
+    {
+      "title": "Malformed email addresses pass checkout validation",
+      "detail": "The form disables browser validation at ui/checkout.html:28, and the submit handler only checks for an at sign. A lone @ is sent to the order endpoint.",
+      "file": "ui/checkout.js:60",
+      "severity": "should",
+      "recommendation": "Use the email input's built-in validity checks with accessible error messages and validate the email at the order endpoint."
+    },
+    {
+      "title": "Removing an item drops keyboard focus",
+      "detail": "The removal handler rerenders the list with replaceChildren at ui/checkout.js:23. That removes the focused button even if the line remains, and the handler never moves focus to the replacement or another control.",
+      "file": "ui/checkout.js:34",
+      "severity": "should",
+      "recommendation": "Preserve the focused Remove one button when its line remains. When a line disappears, move focus to the next available removal control or the basket heading."
+    },
+    {
+      "title": "Catalog lookups can accept an inherited property as a SKU",
+      "detail": "The catalog lookup accepts any non-null property, including inherited names that have no product record. Such a name passes the stock comparison with an undefined stock value and produces a NaN line total.",
+      "file": "src/cart.js:18",
+      "severity": "could",
+      "recommendation": "Require the SKU to be an own property of the catalog before reading its product or use a Map for catalog lookups."
+    },
+    {
+      "title": "A successful empty API response is shown as a failure",
+      "detail": "The client unconditionally parses successful responses as JSON even though checkout discards the response body. A 204 No Content response causes the success path to throw, and the page prompts the shopper to retry.",
+      "file": "src/api.js:9",
+      "severity": "could",
+      "recommendation": "Define the order endpoint's success response and handle an empty successful body if the endpoint permits one."
+    }
+  ]
+}

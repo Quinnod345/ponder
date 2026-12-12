@@ -1,0 +1,92 @@
+I read all 41 files and wrote 26 findings to `findings.json`. It's valid JSON in your shape, with 11 `must`, 11 `should` and 4 `could`. I'd hold the ship until the `must` items are fixed.
+
+I reproduced the server-side bugs by importing the modules and calling them directly. The UI findings come from reading the code. I didn't edit any source files.
+
+**Must-fix:**
+- **UI not served:** `server/app.js` has no static file handling, so the `http://localhost:8080/` address the README tells you to open returns a 404.
+- **ISBN check:** `validate.js:23` has the weights reversed. It rejects a real ISBN (9780131103627) and accepts wrong ones.
+- **Search:** `search.js:7` doesn't lowercase the stored titles and authors, so "Dune" can't be found by either "dune" or "Dune".
+- **Paging:** `books.js:12` skips the first page. With 26 matches, page 1 returns only 6 items.
+- **Fines:** `fines.js:8` rounds up. A book 3 hours late is fined 25¢, and one 27 hours late is fined 50¢.
+- **Renewals:** `loans.js:31` is inverted. A loan that isn't due yet is refused, and an overdue one is renewed.
+- **Hold queue:** `holds.js:16` serves the newest hold first.
+- **Availability:** `availability.js:6` counts hold-shelf copies as available.
+- **Reminders:** `notify.js:16` always reports `sent: 0`. A loan whose member is missing also causes an unhandled rejection, which kills the Node process by default.
+- **Branch hours:** `branches.js:4` lists weekday names from Monday, so every day is shifted by one.
+- **Place hold button:** `book.html:18` is a `<span>`, so keyboard users can't reach it.
+
+**Should-fix:**
+- Events are sorted latest-first, and one member can register for the same event repeatedly and fill it.
+- There is no sign-in. Nothing creates a session or stores the token, so every guarded route returns 401. This is an absence I found by search, not a bug in existing code, so confirm it's meant to be handled elsewhere.
+- Request bodies have no size cap and are read before auth.
+- Accessibility gaps against the spec: unlabeled search box, result count not announced, dialog focus and Escape handling, #b0b0b0 contrast (about 2.2:1), overdue shown only by colour, and a table without header cells.
+- The account and admin pages throw an error on a 401 or 403 instead of showing a message.
+
+The 4 `could` items are minor: a 500 on malformed JSON, a 500 on non-string book fields, the unbounded rate-limit map, and a footer that points to branch pages that don't exist.
+
+The sandbox blocked writes to the temp directory for my first scratch script. I wrote one to `/tmp/claude-501/chk/review-check-1.mjs`, outside your folder, but it was blocked from running. I ran the checks inline with `node -e` instead. A different file already existed at `/tmp/claude-501/chk/t.mjs`, and I left it alone. You can delete `review-check-1.mjs`; nothing was left inside your folder except `findings.json`.
+
+---
+
+`findings.json` now has 30 findings: 12 `must`, 14 `should` and 4 `could`. It parses, every cited line exists, and the titles are unique. I didn't edit any source files.
+
+**New in this pass:**
+- **Server crash from one request (must):** `app.js:57` calls `new URL(...)` outside the `try`, and the `createServer` callback has no catch. `new URL('//', ...)` throws, so a request for `GET //` produces an unhandled rejection and kills the process. Because the store is in memory, that wipes all data. I couldn't bind a port in this sandbox, so I confirmed it with a replica of that handler pattern, not by running `app.js` itself.
+- **Holds are never filled (should):** nothing sets `filledAt`. `giveBack` always returns a copy to `'shelf'`, and nothing ever sets `'hold-shelf'`. A member who places a hold is never served and can't place another.
+- **Staff-added books have no copies (should):** no code creates a copy, so a new book can't be borrowed.
+- **Reminders have no schedule (should):** the job only runs from the staff button, and running it twice re-sends every email.
+
+**Corrections to the first pass:**
+- **Page errors:** I widened the finding about pages throwing on API errors. `search.js` and `events.js` also break on a 429, not only `account.js` and `admin.js`.
+- **Malformed input:** a `null` JSON body also causes a 500, because `req.body.copyId` throws.
+- **Reminder job:** the title now leads with the certain bug, the count always being 0. The missing-member crash is secondary.
+- **No sign-in:** this finding now also covers the missing seed data, and it says outright that it's an absence, not a faulty line.
+- **ISBN:** I noted that my first sample ISBN (9780306406157) passes the broken validator by coincidence, which is why I switched to 9780131103627.
+
+I dropped nothing. All 26 earlier findings held up against the code. I rechecked `members.js`, the staff guards, `errors.js`, `db.js`, `slugify`, `money.js`, `header.js` and the CSS for further problems and found nothing else worth reporting.
+
+I left two things out because they were too speculative or trivial. One is that account and admin pages format due dates in different time zones. The other is that the disabled pager buttons look the same as enabled ones.
+
+---
+
+I did a third full pass and found no new problems. I changed one existing finding. `findings.json` still has 30 findings (12 `must`, 14 `should`, 4 `could`). It parses, every field is filled in, and every cited line exists. I didn't edit any source files.
+
+**Changed:** the rate-limiter finding now covers a spec problem I hadn't noticed. The limiter is a fixed window, so a client can send one request to open the window, 59 at the end of it and 60 just after the reset. I measured 119 accepted requests in 101 ms with a stubbed clock, so SPEC 10 ("at most 60 per minute") doesn't hold over a sliding minute. My first attempt at this test was wrong. Its two batches were a minute apart and its "up to 120" line was hard-coded, so I reran it properly before putting the number in. The finding stays `could`, and the cited line moved to `rate-limit.js:14`.
+
+**Dropped:** nothing. I rechecked each finding against the code, and the evidence still holds, including the line numbers and the code paths behind the verified runtime results.
+
+**Checked and found fine** (not reported):
+- All UI text goes through `textContent`, and the one `innerHTML` use is a static string, so there's no XSS.
+- The staff guards cover every admin and return route.
+- `staffNotes` is only exposed through `/api/me`, where it's stripped.
+- The fine cap, the page and size clamps, and route matching all behave correctly.
+- `slugify` works for Latin text. It returns `''` for non-Latin titles, but the slug is never read anywhere.
+
+I left out two minor points because they don't affect behaviour. `formatCents`, `truncate` and `isBefore` are unused, and an event can be registered after it has started.
+
+The repo has no tests and no test script in `package.json`. That isn't a code defect, but a basic suite would have caught most of the `must` items.
+
+The server-crash finding (`GET //`) still rests on a replica of the handler pattern, because the sandbox won't let me bind a port to run `app.js` itself.
+
+---
+
+I did a fourth pass and found no new problems. `findings.json` still has 30 findings (12 `must`, 14 `should`, 4 `could`). It parses, every field is filled in, and every cited line exists. I didn't edit any source files.
+
+**Nothing changed on disk.** The line counts match my earlier reads (1138 lines in total), and `findings.json` is still the only file I added. The `.claude/` folder in the project was already there.
+
+**More findings now backed by a run, not just reading.** This pass I ran the claims I had only read before:
+- **Duplicate event registration:** one member registering four times for a capacity-3 event got 201, 201, 201, 409.
+- **Non-string book fields:** a numeric title or ISBN throws a `TypeError` with no status.
+- **`null` JSON body:** `checkout` and `placeHold` throw a `TypeError`. `TypeError`, `SyntaxError` and `URIError` all map to HTTP 500.
+- **Holds:** after a return with a hold waiting, the copy goes to `'shelf'` and `filledAt` stays unset. The holder's second hold gets 409.
+
+**One new fact, added to the existing hold finding.** `checkout` ignores the hold queue. After a return, a different member's checkout of that copy succeeded (201) ahead of the waiting holder.
+
+**Dropped or corrected:** nothing. All 30 findings hold up.
+
+**Limits that still apply:**
+- The `GET //` crash is confirmed with a replica of the handler, not by running `app.js`, because the sandbox won't let me bind a port.
+- The UI and accessibility findings rest on reading the code, since there's no browser here.
+- The sign-in finding is about code that doesn't exist. Please confirm whether sign-in and data loading are meant to live elsewhere.
+
+Repeating the pass has stopped turning up new problems. The last two passes together added one measured detail and a handful of verification results. I'd treat the list as complete for what can be checked inside this folder. Fixing the `must` items and adding tests would be a better use of time than another read-through.

@@ -1,0 +1,27 @@
+Yes, there are several things to fix before launch. I read all 14 files and wrote 16 findings to `findings.json`: 10 must-fix, 3 should-fix and 3 could-fix. I ran the cart and totals code to confirm the numeric problems. I didn't run the UI in a browser, so the accessibility findings come from reading the HTML and CSS. I didn't edit any source files.
+
+**Must fix: customers get wrong prices or stock**
+- **Remove one** (`src/cart.js:34`): `removeOne` lowers the quantity but not `lineTotal`. In my run, 3 honey went to 2 and the subtotal stayed at 2547.
+- **Stock limit** (`src/cart.js:20`): the stock check only looks at the amount being added. Coffee has stock 8, but two adds of 8 gave a line of 16. The same gap lets a line go past 99.
+- **Free shipping** (`src/totals.js:18`): the threshold uses the subtotal before the discount. With `SAVE10`, a 5549-cent cart comes to 4994 but gets free shipping, so the customer is undercharged $5.99.
+- **Tax base** (`src/totals.js:19`): shipping is taxed, but the spec says it isn't.
+- **Tax rounding** (`src/totals.js:19`): the code uses `Math.floor` with a float rate instead of half-up integer rounding. It differs from correct rounding in 9,600 of the 20,000 cases I tried.
+- **Discount codes** (`src/discount.js:9`): `save10` and ` SAVE10 ` both fail, but the spec says case and surrounding spaces shouldn't matter.
+
+**Must fix: checkout form accessibility (SPEC 8)**
+- **Email label** (`ui/checkout.html:33`): the email field has only a placeholder, no visible label.
+- **Place order button** (`ui/checkout.html:38`): it's a `<div>`, so the keyboard can't reach it and Enter doesn't submit. Nobody can finish checkout without a mouse or touch.
+- **Focus outline** (`ui/styles.css:44`): `*:focus { outline: none }` removes the focus ring everywhere. The "Remove one" buttons get no focus cue at all.
+- **Error messages** (`ui/checkout.js:47`): errors are only a red border. There's no text, no `aria-invalid` and no announcement to screen readers.
+
+**Should fix**
+- **Zero quantity** (`src/cart.js:13`): a quantity of 0 is accepted, though the spec says 1 to 99.
+- **Empty cart** (`ui/checkout.js:65`): an order can be submitted with an empty cart and still shows "Thanks!".
+- **Double submit** (`ui/checkout.js:66`): nothing stops repeated submits, and the cart isn't cleared after success.
+
+**Could fix**
+- **Saved-cart crash** (`ui/checkout.js:10`): bad data in localStorage can crash page load.
+- **Email check** (`ui/checkout.js:60`): the email check only looks for an `@`.
+- **Lost focus** (`ui/checkout.js:34`): keyboard focus is lost after "Remove one".
+
+I only had the front end and cart code. Make sure the server recalculates prices and re-checks stock when it receives an order, because the checks here can be bypassed.

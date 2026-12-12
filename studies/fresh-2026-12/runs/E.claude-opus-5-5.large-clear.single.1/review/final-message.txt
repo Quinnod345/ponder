@@ -1,0 +1,32 @@
+I wrote 32 findings to `findings.json` (18 must, 7 should, 7 could), after reading every file in the folder. Each one cites file:line and was checked against the code. I ran small Node checks on the ISBN check, the fine calculation, the reminder count, the URL crash and the colour contrast to confirm them. I didn't run the server or the UI in a browser, and I didn't edit any source files.
+
+**Server bugs that break SPEC.md (must fix)**
+- **Search paging** (`server/routes/books.js:12`): results start at `page * size`, so page 1 skips the first 20 results, and they can never be fetched.
+- **Search is case-sensitive** (`server/services/search.js:7`): the query is lowercased but the titles and authors aren't.
+- **Availability** (`server/services/availability.js:6`): copies on the hold shelf are counted as available.
+- **Renewal check is backwards** (`server/routes/loans.js:31`): loans that aren't due yet are refused, and overdue loans are renewed.
+- **Fines** (`server/services/fines.js:8`): rounding up means 3 hours late costs 25¢ (confirmed).
+- **Holds queue** (`server/routes/holds.js:16`): the newest hold is served first.
+- **ISBN check** (`server/util/validate.js:23`): the digit weights are swapped. It rejected 4 of 5 real ISBNs I tried; the one it accepted passes only by coincidence.
+- **Reminder job** (`server/services/notify.js:16`): `forEach(async …)` means it always reports `sent: 0` (confirmed). Its errors are never caught, so a single failure can stop the server.
+- **Branch hours** (`server/routes/branches.js:4`): the weekday names start at Monday, so every day is off by one.
+- **Events** (`server/routes/events.js:7`): listed latest first instead of soonest first.
+- **One bad request stops the server** (`server/app.js:57`): the URL is parsed outside the error handler, so a request for `//` throws an error nothing catches, and Node exits.
+
+**UI accessibility defects (must fix)**
+- The search box has no label (`ui/search.html:16`).
+- The result count isn't announced to screen readers (`ui/search.html:19`).
+- "Place hold" is a `<span>`, so it can't be reached or used with the keyboard (`ui/book.html:18`).
+- The dialog doesn't move focus inside, keep it there, or close on Escape (`ui/modal.js:4`).
+- Overdue loans are shown only in red, without the word "Overdue" (`ui/account.js:22`).
+- Loan text in `#b0b0b0` has a contrast ratio of 2.17:1, below the required 4.5:1 (`ui/styles.css:65`).
+- The admin table uses `<td>` instead of header cells (`ui/admin.html:17`).
+
+**Should fix**
+- Bad JSON request bodies return a 500 error instead of a 400.
+- Adding a book with a number instead of text in a field causes a 500 error.
+- Holds are never actually filled: returned books always go back on the main shelf.
+- The server doesn't serve the `ui/` pages that the README says to open.
+- The search, account and admin pages never check whether a request failed. They break with no message when the user is signed out, lacks staff access, or hits the rate limit.
+
+The 7 "could" items are smaller: duplicate event registrations, a rate-limit table that grows forever, blank display names, pager buttons with no visible disabled state, "Place hold" showing for a missing book, a footer on only one page, and the Home link not marked as current at `/`.

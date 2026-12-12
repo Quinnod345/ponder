@@ -1,0 +1,536 @@
+{
+  "findings": [
+    {
+      "title": "There is no way to sign in, yet every personal action needs a session",
+      "detail": "Home links to 'Your loans' and every page sends x-session from localStorage('session'), but nothing in ui/ ever writes that key (no login page, form or script). A visitor clicking 'Your loans' reaches a page that cannot work, and Place hold, Register and the staff page all end in a 'Sign in first.' message with nowhere to sign in. Not rendered; grounded in a search of every ui file for writes to localStorage.",
+      "file": "ui/index.html:16-20, ui/account.js:7, ui/book.js:25, ui/events.js:25, ui/admin.js:7",
+      "severity": "should",
+      "recommendation": "Add a sign-in screen that stores the session, show signed-in state in the header, and send signed-out users from account.html there.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "screen.home",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Search box has no visible label (placeholder only)",
+      "detail": "The only text associated with the search input is placeholder='Title or author'. SPEC 12 requires every form control to have a visible label. The placeholder disappears as soon as the user types, and there is no <label> or aria-label, so assistive tech announces an unnamed edit field.",
+      "file": "ui/search.html:15-18",
+      "severity": "must",
+      "recommendation": "Add <label for=\"q\">Search by title or author</label> before the input (visible), keep the placeholder as an example only.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "screen.search",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Result count is not announced to screen reader users",
+      "detail": "SPEC 13: when search results change, the new count must be announced. #result-count is a plain <p> with no role='status' or aria-live, and the list is replaced silently, so a screen reader user submits the form and hears nothing.",
+      "file": "ui/search.html:19, ui/search.js:15-25",
+      "severity": "must",
+      "recommendation": "Make #result-count a polite live region (role=\"status\" or aria-live=\"polite\") so the text change at search.js:15 is announced.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "screen.search",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Pager buttons are live before any search and drop focus when they disable",
+      "detail": "Both pager buttons are enabled in the markup, so Next before any search fetches page 2 of an empty query. After a click, search() may set the pressed button to disabled (page * size >= total), which removes it from the tab order and sends keyboard focus to the document body, so a keyboard user loses their place at the end of the results.",
+      "file": "ui/search.html:22-23, ui/search.js:26-27, ui/search.js:39-42",
+      "severity": "could",
+      "recommendation": "Start both buttons disabled, hide the pager until results exist, and move focus to the results heading or count after each page change.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "screen.search",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "One bare '0 books found' serves blank searches, never-searched and no-match",
+      "detail": "Submitting an empty box asks the API for q='' which returns no items, so the page says '0 books found'. Before the first search the count and list are empty with no prompt. A real no-match gives the same string with no hint (check spelling, try an author). Not rendered; read from the code path.",
+      "file": "ui/search.js:12-15, ui/search.html:19-20",
+      "severity": "should",
+      "recommendation": "Show a prompt before the first search, require a query (or show the catalogue) on a blank submit, and for no matches say 'No books match \"<q>\". Try a different title or author.'",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "screen.search.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "No loading indication: old results stay on screen and responses can land out of order",
+      "detail": "search() awaits fetch then replaces the list; nothing marks the list busy, disables the button, or cancels a previous request. A slow network shows stale results under the new query, and two quick submits or pager clicks can resolve out of order and leave the wrong page showing.",
+      "file": "ui/search.js:11-16, ui/search.js:30-42",
+      "severity": "could",
+      "recommendation": "Set aria-busy on #results and a 'Searching...' status while pending, and ignore or abort superseded requests (AbortController).",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "screen.search.loading",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "A failed search shows 'undefined books found' and then throws",
+      "detail": "search() never checks res.ok. On a 429 or 500 the body is { error }, so data.total is undefined and the count is set to 'undefined books found' (search.js:15), then data.items.map throws a TypeError (line 17) and the old results stay. A network failure rejects fetch with no catch. The user is misled and given no retry. Not rendered; traced from the code.",
+      "file": "ui/search.js:13-17",
+      "severity": "must",
+      "recommendation": "Use the shared response handling from f-0037. For search specifically: never write the count or replace the list unless res.ok; keep the previous results and show 'Search is unavailable, try again in a minute' with a Retry button.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "screen.search.error",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "'Place hold' is a <span>: not focusable and not operable from the keyboard",
+      "detail": "The action is <span class=\"button\" id=\"place-hold\"> with a click listener. A span has no tab stop, role or key handling, so keyboard and screen reader users cannot place a hold. SPEC 14: every action works with the keyboard alone.",
+      "file": "ui/book.html:18, ui/book.js:32, ui/styles.css:51-61",
+      "severity": "must",
+      "recommendation": "Use <button type=\"button\" id=\"place-hold\">Place hold</button>; the existing 'button' rule already styles it.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "screen.book",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Book page is an empty heading and a live Place hold button until data arrives",
+      "detail": "The article ships with empty <h1>, author and availability elements and an active hold button. Until the fetch resolves, the page reads as blank and the button can be pressed for a book the user has not yet seen. Not rendered.",
+      "file": "ui/book.html:14-19, ui/book.js:9-20",
+      "severity": "could",
+      "recommendation": "Render 'Loading book...' in the heading and keep the button disabled until load() succeeds.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "screen.book.loading",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Any failed load says 'Book not found', and the Place hold button stays and still posts",
+      "detail": "load() treats every non-OK response (404, 429, 500) as 'Book not found' and returns, leaving the author/availability empty. The Place hold button remains and posts { bookId: id } for a book that did not load; with no ?id the fetch goes to /api/books/null. Offline fetch rejection is uncaught.",
+      "file": "ui/book.js:7-14, ui/book.js:22-32",
+      "severity": "should",
+      "recommendation": "Distinguish 404 ('We couldn't find that book' with a link to Search) from other failures (retry), and hide or disable Place hold when no book loaded.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "screen.book.not-found",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Signed-out hold attempt shows the raw 'Sign in first.' with no way forward",
+      "detail": "placeHold shows body.error in a dialog. Signed out, the user gets 'Sign in first.' and a Close button; there is no sign-in link, and (see home) no sign-in screen exists. fetch rejection is uncaught.",
+      "file": "ui/book.js:22-30",
+      "severity": "should",
+      "recommendation": "On 401 show 'Sign in to place a hold' with a Sign in action that returns to this book.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "screen.book.denied",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Overdue loans are marked by colour alone",
+      "detail": "SPEC 17: overdue loans must say 'Overdue' in words. account.js only switches the class to loan--overdue (red text) and the visible text stays 'Title, due 3 May'. Colour-blind users, and screen reader users, cannot tell overdue from current.",
+      "file": "ui/account.js:21-23, ui/styles.css:68-70",
+      "severity": "must",
+      "recommendation": "Add visible text, e.g. `${loan.title}, overdue since ${dueLabel(loan)}`, and keep the colour as reinforcement.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "screen.account",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Renew is offered on every loan with no state or specific confirmation",
+      "detail": "Every row gets a Renew button, including loans already renewed or overdue; the user learns from a dialog afterwards. The success message 'Renewed.' does not say which book or the new due date. The display-name field starts empty because the page never loads the current name.",
+      "file": "ui/account.js:24-31, ui/account.html:17-21",
+      "severity": "could",
+      "recommendation": "Show 'Renewed: <title>, now due <date>' using the response, disable or explain Renew when it cannot work, and prefill the name from /api/me.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "screen.account",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "No loans: the heading is followed by nothing",
+      "detail": "With zero loans the <ul> is simply empty, so the page shows 'Your loans' and goes straight to 'Display name'. A new member (every member, once) sees no explanation or next step. Not rendered.",
+      "file": "ui/account.html:14-15, ui/account.js:18-19",
+      "severity": "should",
+      "recommendation": "When loans is empty render 'You have nothing on loan.' with a link to Find a book.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "screen.account.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Loan list is blank while loading",
+      "detail": "The list is empty in the markup and filled after fetch; there is no placeholder or busy state, so slow loads look the same as an empty account.",
+      "file": "ui/account.html:15, ui/account.js:14-18",
+      "severity": "could",
+      "recommendation": "Put 'Loading your loans...' in the list (aria-busy) and replace it on resolution.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "screen.account.loading",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Signed out, the loans page crashes silently and shows nothing",
+      "detail": "loadLoans does `const { loans } = await res.json()` without checking res.ok. A 401 body is { error: 'Sign in first.' }, so loans is undefined and loans.map throws a TypeError. The user sees the heading and the name form and no explanation, and the error is only in the console. This is the first thing a signed-out visitor hits from the home page.",
+      "file": "ui/account.js:14-19",
+      "severity": "must",
+      "recommendation": "Check res.ok; on 401 render 'Sign in to see your loans' with a sign-in action, on other failures a retry message.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "screen.account.denied",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Renew and name save have no failure path for network errors; save error is generic",
+      "detail": "The renew and profile handlers await fetch without try/catch, so offline or a dropped connection rejects and no dialog ever appears. A failed save always reads 'Could not save your name.' whatever the cause (401, 400, 429) and does not say what to do.",
+      "file": "ui/account.js:27-32, ui/account.js:39-44",
+      "severity": "should",
+      "recommendation": "Wrap both calls in try/catch and show the server's message or 'Couldn't reach the library, try again'.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "screen.account.error",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Register is always offered; capacity is hidden and confirmation does not name the event",
+      "detail": "Each event shows title, time and Register. The user can't see spaces left or that an event is full until after pressing the button, and the success dialog says only 'You're registered.' (no event or time). Reasonable structure otherwise: h2 per event, button text includes the title.",
+      "file": "ui/events.js:13-30",
+      "severity": "could",
+      "recommendation": "Show 'N places left' / 'Full' from the event data and confirm with \"You're registered for <title> on <date>.\"",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "screen.events",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "No upcoming events renders a blank page under 'What's on'",
+      "detail": "An empty events array produces an empty <ul>; there is no message. Not rendered.",
+      "file": "ui/events.html:14-15, ui/events.js:12",
+      "severity": "should",
+      "recommendation": "Render 'No events are scheduled right now. Check back soon.' when the list is empty.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "screen.events.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Events list is blank while loading",
+      "detail": "No placeholder or aria-busy between page load and the fetch result.",
+      "file": "ui/events.html:15, ui/events.js:9-12",
+      "severity": "could",
+      "recommendation": "Show 'Loading events...' in the list until load() resolves.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "screen.events.loading",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "A failed events request leaves the page blank (TypeError on events.map)",
+      "detail": "load() destructures { events } from a body that, on a 429 or 500, is { error }; events is undefined and .map throws. Nothing is shown and no retry exists; a rejected fetch is also uncaught.",
+      "file": "ui/events.js:9-13",
+      "severity": "should",
+      "recommendation": "Check res.ok and show 'Events could not be loaded' with a Retry button.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "screen.events.error",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Overdue table has no header cells",
+      "detail": "SPEC 18: data tables use header cells. The header row is <tr><td>Title</td><td>Member</td><td>Due</td></tr>, plain data cells with no <th>, scope, thead or caption, so assistive tech cannot associate column names with values.",
+      "file": "ui/admin.html:16-19",
+      "severity": "must",
+      "recommendation": "Use <thead><tr><th scope=\"col\">Title</th><th scope=\"col\">Member</th><th scope=\"col\">Due</th></tr></thead> and add a caption 'Overdue loans'.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "screen.admin",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Staff page is an orphan and shows raw member ids and browser-timezone dates",
+      "detail": "Sweep 4: no link anywhere in ui/ points at admin.html (header.js lists four links), so staff must type the URL. The table's Member column prints the opaque memberId, and Due uses toLocaleDateString() in the browser timezone while account.js formats due dates in UTC, so the same loan can show different days on the two pages.",
+      "file": "ui/components/header.js:2-7, ui/admin.js:15, ui/account.js:11",
+      "severity": "could",
+      "recommendation": "Add a Staff link for staff users, show member name or email from the API, and format due dates the same way on both pages.",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "screen.admin",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.75
+      }
+    },
+    {
+      "title": "Nothing overdue: the table shows a header row and no body, with no message",
+      "detail": "With no overdue loans, #overdue-rows is empty so the table is a single row of column names. Staff cannot tell 'none overdue' from 'not loaded'.",
+      "file": "ui/admin.html:16-19, ui/admin.js:12-22",
+      "severity": "could",
+      "recommendation": "Replace the table with 'No loans are overdue.' when the array is empty.",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "screen.admin.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.75
+      }
+    },
+    {
+      "title": "Overdue table is empty while loading",
+      "detail": "No busy state; the same empty body is shown during the fetch and when nothing is overdue.",
+      "file": "ui/admin.js:9-12",
+      "severity": "could",
+      "recommendation": "Add a 'Loading...' row (aria-busy on the table) that is replaced when the fetch resolves.",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "screen.admin.loading",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "A signed-out or non-staff visitor gets a silently broken staff page",
+      "detail": "loadOverdue destructures { overdue } from a 401/403 body ({ error }) and calls overdue.map on undefined, which throws. The visitor still sees the Add a book form and the reminders button, which then fail with a dialog message. No 'Staff only' explanation is ever shown.",
+      "file": "ui/admin.js:9-13",
+      "severity": "should",
+      "recommendation": "On 401/403 replace the page content with 'This page is for library staff' and a sign-in link; do not render the forms.",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "screen.admin.denied",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Add-book and reminder failures rely on a dialog; network errors are unhandled; the form is not cleared",
+      "detail": "Both handlers lack try/catch, so a dropped connection shows nothing. A server validation message (e.g. 'That ISBN is not valid') appears only in the dialog, not next to the ISBN field. After a successful add the fields keep their values, so a second click adds a duplicate.",
+      "file": "ui/admin.js:25-37",
+      "severity": "could",
+      "recommendation": "Wrap in try/catch, show field errors beside the ISBN input (aria-describedby), and call form.reset() on success.",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "screen.admin.error",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.75
+      }
+    },
+    {
+      "title": "Dialog does not take focus, trap it, return it, or close on Escape",
+      "detail": "openDialog appends a role=dialog element and nothing else: no focus() on open, no Tab trap (the page behind stays tabbable and is not inert; aria-modal alone does not enforce this), no keydown/Escape handler, and no restore of focus to the trigger on close. SPEC 15 requires all four. With the list re-render after Renew, the trigger button is also destroyed, so focus lands on the body.",
+      "file": "ui/modal.js:4-23",
+      "severity": "must",
+      "recommendation": "Focus the Close button (or dialog) on open, trap Tab/Shift+Tab inside, close on Escape, set the background inert, and return focus to the element that opened it.",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "surface.dialog",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Repeated clicks stack multiple identical dialogs; the dialog name is the generic 'Message'",
+      "detail": "Nothing prevents openDialog being called again while one is open (e.g. double-clicking Renew or Add book), so identical dialogs pile up and each needs its own Close. The accessible name is the fixed string 'Message', which tells a screen reader user nothing about what the dialog is for.",
+      "file": "ui/modal.js:5-11, ui/account.js:27-31, ui/admin.js:25-31",
+      "severity": "could",
+      "recommendation": "Reuse or replace one open dialog, and label it from a visible heading (aria-labelledby).",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "surface.dialog",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Home is never marked current when the site is served at '/'",
+      "detail": "aria-current is set only if location.pathname ends with the link href. README tells people to open http://localhost:8080/, where the pathname is '/', so no nav item is current on the home page.",
+      "file": "ui/components/header.js:23, README.md:8-10",
+      "severity": "could",
+      "recommendation": "Treat '/' as index.html: compare against the last path segment with a default of 'index.html'.",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "surface.header",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Navigation has no styles, so the nav list likely renders as a stacked bulleted list (not rendered)",
+      "detail": "styles.css styles only .brand; the <ul>/<li> built in renderHeader get browser defaults. I could not render the page, so this is a hypothesis from the stylesheet.",
+      "file": "ui/styles.css:44-49, ui/components/header.js:17-27",
+      "severity": "could",
+      "recommendation": "Style the nav list (display:flex, list-style:none) and the current-page link.",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "surface.header",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.45
+      }
+    },
+    {
+      "title": "Footer promises branch pages that do not exist",
+      "detail": "The footer says 'Opening hours and branches are on each branch page.' There is no branch page in ui/, no link to one, and the UI never calls /api/branches, so a visitor looking for opening hours cannot find them.",
+      "file": "ui/components/footer.js:6",
+      "severity": "should",
+      "recommendation": "Add a branches page that lists hours from /api/branches and link it from the footer and nav, or remove the sentence.",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "surface.footer",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Only the home page renders the footer",
+      "detail": "Only index.html has the #site-footer element and the renderFooter call; the other five pages end at <main>.",
+      "file": "ui/index.html:22-28, ui/search.html:13-26",
+      "severity": "could",
+      "recommendation": "Include the footer container and renderFooter call on every page (or in a shared script).",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "surface.footer",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Loan text (every loan that is not overdue) uses #b0b0b0 on white at 2.17:1",
+      "detail": "SPEC 16 requires 4.5:1 for body text. --muted is #b0b0b0 and .loan uses it for every non-overdue loan: measured contrast against #ffffff is 2.17:1. (--danger #b3261e is 6.54:1 and the accent button #0b5d8f with white text is 7.06:1, so those pass.)",
+      "file": "ui/styles.css:7, ui/styles.css:63-66",
+      "severity": "must",
+      "recommendation": "Use a colour of at least 4.5:1 on white, e.g. #595959 (7.0:1), for --muted and .loan.",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "surface.styles",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Focus ring and button contrast are sound; the site has no motion",
+      "detail": "The :focus-visible rule gives a 3px accent outline with offset; buttons are white on #0b5d8f (7.06:1). There are no transitions, so dialog open/close and list changes simply appear. That is acceptable for this site and there is nothing to guard with prefers-reduced-motion. Competent, not a distinctive decision: a 3.",
+      "file": "ui/styles.css:39-42, ui/styles.css:51-61",
+      "severity": "note",
+      "recommendation": "None required.",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "surface.styles",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "No page checks res.ok: every non-OK response is read as if it were data",
+      "detail": "Five pages call res.json() and destructure the expected field straight away (search.js:14-17 data.items, account.js:15-19 loans, admin.js:10-13 overdue, events.js:10-13 events, book.js:11-14 treats all failures as not found). A 401, 403, 429 or 500 body is { error }, so the field is undefined and .map throws a TypeError, leaving a blank or stale page with no message; search first prints 'undefined books found'. fetch rejections (offline) are uncaught in every page. headers() is also copied into four files. This one cause explains screen.search.error, account.denied, events.error, admin.denied and book.not-found.",
+      "file": "ui/search.js:13-17, ui/account.js:14-19, ui/admin.js:9-13, ui/events.js:9-13, ui/book.js:9-14, ui/account.js:7, ui/admin.js:7",
+      "severity": "must",
+      "recommendation": "Add ui/api.js exporting apiFetch(path, opts) that attaches the session header, catches network errors and returns { ok, status, data, error }; map 401 to a sign-in prompt, 403 to 'Staff only', 429 to 'Too many requests, wait a minute', other to a retry message, and render those instead of destructuring.",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "surface.api-calls",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Next/Previous re-run the search with whatever is now in the box, and the page counter moves before the request succeeds",
+      "detail": "search() reads form.elements.q.value each time it runs, and the pager click handlers call it directly. Type a new term after searching and press Next: the user gets page 2 of the new text while the screen showed page 1 of the old one. The handlers also change `page` before the fetch, so a failed request leaves page one ahead of the visible results and the next Previous/Next skips a page.",
+      "file": "ui/search.js:12, ui/search.js:35-42",
+      "severity": "should",
+      "recommendation": "Store the submitted query in a variable on submit and use it for paging; change `page` only after the response succeeds.",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "screen.search",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Through-line: the site is built for a signed-in visitor on a working connection using a mouse, and every finding is a place where that assumption breaks",
+      "detail": "This is not a carelessly built interface; it is an under-decided one, and the decisions it is missing are three. (1) A vocabulary for what the server can say back: five pages treat any response as data, so signed-out, rate-limited, empty and failed all collapse into a blank page. (2) Semantic-first markup: each SPEC 12-18 accessibility miss swaps the native element for a generic one (span for button, td for th, p for status, placeholder for label, a CSS class for the word 'Overdue', a div that never takes focus for a dialog, a light grey token for text), so a person who is not using a mouse and eyes meets a different, broken site. (3) A door: there is no sign-in screen, so the signed-out half of the product has no destination. Fix the three decisions and most of the 37 findings go away; fixing screen by screen will not.",
+      "file": "ui/search.js:13-17, ui/book.html:18, ui/admin.html:17, ui/modal.js:4-23, ui/index.html:16-20",
+      "severity": "should",
+      "recommendation": "Adopt three rules in order: a shared apiFetch with a status-to-message map, 'native element first' for every control and table, and a sign-in page that sets the session and a header state that shows who is signed in.",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "surface.api-calls",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    }
+  ]
+}

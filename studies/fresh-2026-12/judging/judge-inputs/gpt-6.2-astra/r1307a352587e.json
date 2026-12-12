@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/util/validate.js",
+    "findings": [
+      {
+        "id": "x37f10a66a7",
+        "title": "ISBN-13 validation uses reversed check-digit weights",
+        "detail": "The implementation weights the first digit by 3 and the second by 1. ISBN-13 starts with 1 then 3. The app rejects the valid ISBN 9780140328721 and accepts 9780140328725 with the wrong check digit, violating SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weights of 1 at even zero-based indices and 3 at odd indices across the first 12 digits."
+      },
+      {
+        "id": "xdc034edcc5",
+        "title": "ISBN-13 verification reverses the checksum weights",
+        "detail": "The validator applies weight 3 to the first digit and 1 to the second. It rejects the valid ISBN 9780140328721 and accepts 9780140328725 for the same first 12 digits, violating SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight 1 at even zero-based indices and weight 3 at odd indices."
+      },
+      {
+        "id": "xbbd0cffcbf",
+        "title": "Catalog and profile writes accept blank or non-text fields",
+        "detail": "The shared presence check accepts whitespace and non-string values. Catalog import can store a blank title or author or return 500 on a string method call. Profile updates can turn a non-string value into a stored string or trim whitespace to an empty name.",
+        "file": "server/util/validate.js:8-14, server/services/catalog-import.js:6-17, server/routes/members.js:15-18, server/middleware/errors.js:6-11",
+        "recommendation": "Validate and trim required text fields at both write boundaries, and return 400 for values that are not nonempty strings."
+      },
+      {
+        "id": "xdd45741786",
+        "title": "ISBN-13 check digit uses the wrong weights",
+        "detail": "Weights are applied as `i % 2 === 1 ? 1 : 3`, so the first digit gets weight 3. ISBN-13 weights start at 1 (1,3,1,3...), as the comment above the function says. I ran the function: valid ISBNs 9780132350884, 9780596517748, 9780201633610 and 9780140449136 are all rejected. 9780306406157 passes only by coincidence. Staff cannot add most real books, and some invalid ISBNs are accepted (SPEC 9).",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3` (weight 3 on odd indices)."
+      },
+      {
+        "id": "x7c4bb27fa2",
+        "title": "ISBN-13 check digit uses the wrong weights",
+        "detail": "Weights should be 1 for even positions and 3 for odd (0-based). The code uses 3 for even and 1 for odd (the comment says 1,3,1,3 but the code does 3,1,3,1), so many valid ISBNs are rejected and some invalid ones accepted. Violates SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "xe5e319cd2e",
+        "title": "ISBN-13 check uses the weights in the wrong order",
+        "detail": "ISBN-13 weights are 1,3,1,3... starting at the first digit. The code gives index 0 weight 3 and index 1 weight 1 (i % 2 === 1 ? 1 : 3). The result is correct only by coincidence for some numbers. By hand, the valid ISBN 9780596520687 sums to 123 with the correct weights (check digit 7). With the code's weights it sums to 137, so the code expects check digit 3 and rejects it. Some invalid ISBNs are accepted for the same reason. This breaks SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use i % 2 === 0 ? 1 : 3 (weight 3 on odd indexes)."
+      },
+      {
+        "id": "x2cdaf63c0e",
+        "title": "ISBN-13 check digit uses the weights the wrong way round, rejecting most valid ISBNs",
+        "detail": "SPEC 9: ISBN-13 check digit. The correct weights are 1 for the first digit, 3 for the second and so on. Line 23 uses `i % 2 === 1 ? 1 : 3`, i.e. 3 for the first digit, contradicting the comment on line 17. Verified: 9780131103627 (a valid ISBN-13) returns false, while 9780306406157 passes only because the two weightings happen to agree when (sum of even-position digits - sum of odd-position digits) is a multiple of 5. Staff cannot add roughly four in five real books, and some ISBNs with a wrong check digit are accepted instead.",
+        "file": "server/util/validate.js:17-27, server/services/catalog-import.js:8",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`. Done: 9780131103627 and 9780306406157 are valid; 9780306406158 is not."
+      },
+      {
+        "id": "x2af84f4561",
+        "title": "ISBN-13 validation reverses the checksum weights",
+        "detail": "The checksum gives the first digit weight 3 and the second weight 1, the reverse of ISBN-13. The validator rejects the valid ISBN 9783161484100 and accepts the same prefix with the incorrect check digit 2.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight 1 at even zero-based indices and weight 3 at odd indices before comparing the check digit."
+      },
+      {
+        "id": "xf821546882",
+        "title": "requireFields accepts wrong types",
+        "detail": "Only undefined and empty string count as missing, so null, numbers, or objects pass and break later .trim() calls.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Treat null as missing and have callers check types."
+      },
+      {
+        "id": "x206e814852",
+        "title": "Required text fields accept whitespace or the wrong type",
+        "detail": "The required-field check accepts whitespace and non-string values. Whitespace-only display names and catalogue text are stored as empty strings. A non-string title or author can instead throw when catalogue import calls trim.",
+        "file": "server/util/validate.js:8-14, server/routes/members.js:15-18, server/services/catalog-import.js:6-17",
+        "recommendation": "Validate that text fields are strings, trim them, and reject empty trimmed values with a 400 before any update or insert."
+      },
+      {
+        "id": "x1c3174c8de",
+        "title": "ISBN-13 validation reverses the checksum weights",
+        "detail": "The check-digit loop uses weights 3, 1 starting with the first digit. ISBN-13 requires 1, 3. The validator rejects 9780140328721 and accepts 9780140328725, which has the wrong check digit.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight 1 at even zero-based positions and weight 3 at odd positions."
+      },
+      {
+        "id": "x5fb1da6df6",
+        "title": "ISBN-13 validation reverses the alternating weights",
+        "detail": "The first digit is multiplied by 3 and the second by 1. ISBN-13 starts with 1 and then 3. The validator rejects the valid ISBN 9780140328721 and accepts 9780140328725, violating SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight 1 at zero-based even positions and weight 3 at odd positions when calculating the check digit."
+      },
+      {
+        "id": "xe85abb30c6",
+        "title": "ISBN-13 check digit uses wrong weights",
+        "detail": "Weight is 1 for odd index and 3 for even; ISBN-13 uses 1 for the first (even-index) digit and 3 for odd. Valid ISBNs are rejected and some invalid ones accepted. Violates SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "x00d5b53ce1",
+        "title": "ISBN-13 validation uses reversed checksum weights",
+        "detail": "The first 12 digits are weighted 3, 1, 3, 1. ISBN-13 uses the alternating sequence 1, 3, 1, 3. The validator rejects the valid 9780140328721 and accepts the invalid 9780140328725, violating SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight 1 at even zero-based indexes and weight 3 at odd zero-based indexes."
+      },
+      {
+        "id": "xc5cfbb3039",
+        "title": "ISBN-13 check digit uses the wrong weights, so valid ISBNs are rejected (SPEC 9)",
+        "detail": "The comment says weights are 1,3,1,3 but the code gives index 0 weight 3 (i % 2 === 1 ? 1 : 3), i.e. 3,1,3,1. Verified: real ISBNs 9780131103627 and 9781861972712 are rejected (addBook throws 'That ISBN is not valid'), while 9780000158381, whose real check digit is different, is accepted. Staff cannot add most real books, and some invalid ISBNs get through. 9780306406157 passes only by coincidence.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use weight 1 for even indexes and 3 for odd: (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "x0f712ee79d",
+        "title": "ISBN-13 validation uses reversed check-digit weights",
+        "detail": "Positions one, three, and so on get weight 3, while positions two, four, and so on get weight 1. The ISBN-13 calculation requires the reverse, so staff can see valid ISBNs rejected and invalid ones accepted.",
+        "file": "server/util/validate.js:17-26, server/services/catalog-import.js:6-12, SPEC.md:19",
+        "recommendation": "Apply weights 1 and 3 to the first twelve digits in order."
+      },
+      {
+        "id": "x4ac2d31ec6",
+        "title": "ISBN-13 validation rejects valid check digits and accepts invalid numbers",
+        "detail": "The check-digit loop uses weights 3, 1 starting with the first digit. ISBN-13 requires 1, 3. The validator rejects 9780140328721 and accepts 9780140328725, which has the wrong check digit. Its format check also accepts 0000000000000, which passes the arithmetic but is outside the ISBN prefix space.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Check the normalized number's ISBN prefix and apply weight 1 at even zero-based positions and weight 3 at odd positions."
+      },
+      {
+        "id": "x9e9c39f260",
+        "title": "ISBN-13 weights are reversed",
+        "detail": "The checksum multiplies the first digit by three and the second by one, rejecting some valid ISBNs and accepting some invalid ones.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight one to even zero-based indices and weight three to odd indices."
+      },
+      {
+        "id": "x16700d643d",
+        "title": "Whitespace-only input can save blank book and profile fields",
+        "detail": "The required-field check accepts spaces and the book import trims afterward at server/services/catalog-import.js:14–15. Staff can save a blank title or author through the required fields at ui/admin.html:22–25. A blank title becomes a search link with no visible label at ui/search.js:21. Profile saves have the same validation order at server/routes/members.js:16–17, so spaces can erase the current name while ui/account.js:43 reports success.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Trim these text fields before checking whether they are empty, then show field-specific validation messages."
+      },
+      {
+        "id": "xd95ca8798e",
+        "title": "ISBN-13 check uses the weights the wrong way round (SPEC 9)",
+        "detail": "Weights should be 1,3,1,3... starting at the first digit; the code applies 3 at even indexes and 1 at odd ones (`i % 2 === 1 ? 1 : 3`, validate.js:23), contradicting its own comment on line 17. Reproduced: valid ISBN 9780131103627 -> isValidIsbn13 false; 9780131103629 (wrong check digit) -> true. (9780306406157 passes only by coincidence, because its odd/even digit sums differ by a multiple of 5.) Staff are blocked from adding most real books and bad ISBNs get in.",
+        "file": "server/util/validate.js:17-27, SPEC.md:19",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`. Done = 9780131103627 and 9780306406157 are valid; 9780131103629 and 9780306406158 are invalid."
+      },
+      {
+        "id": "xd22fece724",
+        "title": "ISBN-13 check digit uses the weights the wrong way round",
+        "detail": "Weights should be 1 for even indexes and 3 for odd indexes (the first digit has weight 1). The code uses 3 for even indexes. Compared with a reference implementation it disagrees on about 16% of random inputs (3216 of 20000): it rejects the valid ISBN 9780131103627 and accepts the invalid 9780262033844 and 9780140449134. Violates SPEC 9. Some valid ISBNs (e.g. 9780306406157, 9781234567897) pass by coincidence, which hides the bug.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3) and add unit tests with known valid and invalid ISBNs."
+      },
+      {
+        "id": "xfbd6317a42",
+        "title": "ISBN-13 check digit uses the weights the wrong way round",
+        "detail": "The loop weights odd 0-based positions by 1 and even positions by 3. ISBN-13 weights the first digit by 1, the second by 3, and so on. Running isValidIsbn13 rejects the valid ISBN 9781861972712 and accepts the invalid 9781861972714. Some valid ISBNs still pass by coincidence (9780306406157). SPEC 9 requires the check digit to be verified when staff add books.",
+        "file": "server/util/validate.js:22-24, server/services/catalog-import.js:8",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`."
+      },
+      {
+        "id": "x9bd2c616e1",
+        "title": "Required text fields accept whitespace and save blank values",
+        "detail": "The required-field check compares against the empty string before inputs are trimmed. Staff can save a book with a blank visible title or author at server/services/catalog-import.js:14, and a member can save a blank display name at server/routes/members.js:17. Both screens can report success.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Validate required text after trimming and display field-specific errors for values consisting only of whitespace."
+      },
+      {
+        "id": "x335b729322",
+        "title": "ISBN-13 check digit uses the wrong weights",
+        "detail": "SPEC 9. ISBN-13 weights are 1,3,1,3... starting with 1 on the first digit. The code uses `i % 2 === 1 ? 1 : 3`, i.e. 3,1,3,1..., so valid ISBNs are rejected and some invalid ones accepted. Worked by hand: 9781861972712 (valid, check digit 2) gives 146 under these weights, check 4, so it is rejected; 9781861972714 is accepted. 9780132350884 (valid) is also rejected. (A few ISBNs such as 9780306406157 pass by coincidence.)",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`."
+      },
+      {
+        "id": "x7ea869cf80",
+        "title": "Invalid book field types throw an internal error",
+        "detail": "The required-fields check accepts null and other non-string field values. Book creation then calls string methods directly. With an ISBN the validator accepts, a null title produces a 500 instead of a field error.",
+        "file": "server/util/validate.js:8-14, server/util/validate.js:18-26, server/services/catalog-import.js:6-17, server/middleware/errors.js:6-11",
+        "recommendation": "Validate the title, author, and ISBN as nonempty strings before ISBN validation and normalization."
+      },
+      {
+        "id": "x6fbb8e2486",
+        "title": "ISBN-13 check digit uses the weights the wrong way round, rejecting valid ISBNs",
+        "detail": "ISBN-13 weights the first digit 1, the second 3. The loop gives index 0 weight 3 (i % 2 === 1 ? 1 : 3). Run against the code: valid ISBNs 9780140449136, 9780131103627 and 9780262033848 are rejected, so staff cannot add many real books (SPEC item 9). Some valid numbers still pass by coincidence, and some invalid numbers pass.",
+        "file": "server/util/validate.js:17-27",
+        "recommendation": "Use weight 1 for even indexes and 3 for odd indexes."
+      },
+      {
+        "id": "xae1b93bb49",
+        "title": "ISBN-13 check digit uses inverted weights, rejecting most valid ISBNs",
+        "detail": "Weights are `i % 2 === 1 ? 1 : 3`, so the first digit gets weight 3. ISBN-13 uses 1,3,1,3 starting at weight 1. I ran it against 2000 ISBNs with correct check digits and 1608 were rejected. 9781861972712 (valid) is rejected. 9780306406157 passes only by coincidence. Staff cannot add most real books (SPEC 9), and some invalid ISBNs are accepted.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`, and add tests with known valid and invalid ISBNs."
+      },
+      {
+        "id": "xbc0e79d015",
+        "title": "Required text fields accept values their callers cannot use",
+        "detail": "The required-field check accepts null, non-strings and whitespace-only strings. Catalogue creation can throw at trim or replace, or store blank titles and authors. Profile updates can save blank names or stringify objects.",
+        "file": "server/util/validate.js:8-15, server/services/catalog-import.js:6-18, server/routes/members.js:15-18",
+        "recommendation": "Validate the type and trimmed value of required text fields before changing records."
+      },
+      {
+        "id": "xbcd13a5b03",
+        "title": "ISBN-13 check digit uses the wrong weights (SPEC 9)",
+        "detail": "Weights are `i % 2 === 1 ? 1 : 3`, i.e. 3,1,3,1... starting at the first digit. ISBN-13 uses 1,3,1,3... (first digit weight 1). Valid ISBNs such as 9780306406157 are rejected and some invalid ones are accepted, so staff cannot reliably add books.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`."
+      },
+      {
+        "id": "x4270314d0f",
+        "title": "Coverage record for server/util/validate.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Catalogue validation accepts values that throw during book creation.",
+        "file": "server/util/validate.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x3e8442f4e9",
+        "title": "ISBN validation uses the weights in reverse order",
+        "detail": "SPEC.md:19 requires the ISBN-13 check digit when staff add a book. The validator multiplies the first digit by 3 and the second by 1, reversing the standard order. It can reject valid ISBNs and accept invalid check digits.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Multiply digits at even zero-based indices by 1 and digits at odd indices by 3."
+      },
+      {
+        "id": "xf7cc74f777",
+        "title": "Incorrect catalog field types throw an internal error",
+        "detail": "The required-field check allows numeric values and null. A staff request with an acceptable ISBN and a numeric title throws at trim and returns HTTP 500. A numeric ISBN can also pass the string-coercing validator and then fail at replace.",
+        "file": "server/util/validate.js:8-14, server/util/validate.js:18-20, server/services/catalog-import.js:6-17, server/middleware/errors.js:6-11",
+        "recommendation": ""
+      },
+      {
+        "id": "x7fae6e75da",
+        "title": "Text validation accepts blank values and mishandles types",
+        "detail": "The shared validator checks for undefined and the exact empty string. A whitespace-only title or display name can be saved as empty. Non-string titles fail at server/services/catalog-import.js:14, and numeric ISBNs that pass the checksum fail at server/services/catalog-import.js:16. Both errors become 500 responses.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Validate the expected field types and nonempty text after trimming, use the validated values consistently, and return 400 for invalid fields."
+      },
+      {
+        "id": "xab6feb2a98",
+        "title": "clampInt accepts partially numeric input like \"5abc\"",
+        "detail": "Number.parseInt(\"5abc\") is 5; harmless but loose.",
+        "file": "server/util/validate.js:2-6",
+        "recommendation": "Use Number() with Number.isInteger."
+      },
+      {
+        "id": "xbf2bc03936",
+        "title": "ISBN-13 weights are reversed (3,1,3,1...), so valid ISBNs are rejected",
+        "detail": "ISBN-13 weights the first digit 1, then 3, alternating. The comment says so, but the code multiplies by (i % 2 === 1 ? 1 : 3), which gives index 0 a weight of 3. Worked example: 9781861972712 has the correct check digit 2 (9+21+8+3+8+18+1+27+7+6+7+3 = 118, (10-8)%10 = 2). The code computes 27+7+24+1+24+6+3+9+21+2+21+1 = 146 and a check digit of 4, so it rejects this valid ISBN with 'That ISBN is not valid.' Some ISBNs pass by coincidence (9780306406157), which hides the bug. Staff cannot add most real books.",
+        "file": "server/util/validate.js:17, server/util/validate.js:23, server/services/catalog-import.js:8",
+        "recommendation": "Change line 23 to weight i % 2 === 0 ? 1 : 3. Done when 9781861972712 and 9780306406157 validate and 9781861972713 does not."
+      },
+      {
+        "id": "xcc565d6501",
+        "title": "ISBN validation reverses both check-digit weights",
+        "detail": "The validator multiplies the first digit by 3 and the second by 1. For the first twelve digits 978013110362, it rejects the valid check digit 7 and accepts 9. Staff therefore cannot rely on the check required by SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use weight 1 at even zero-based indexes and weight 3 at odd indexes."
+      },
+      {
+        "id": "xedc8e5d0e9",
+        "title": "ISBN-13 checksum uses reversed weights",
+        "detail": "The code applies 3 to the first digit and 1 to the second. The prescribed weights start with 1 then 3, so valid ISBNs can be rejected and incorrect check digits accepted.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Apply weight 1 at even zero-based positions and 3 at odd positions for the first 12 digits."
+      },
+      {
+        "id": "xa7f71536bc",
+        "title": "ISBN-13 check digit uses the weights the wrong way round",
+        "detail": "Weights are 3 for even indexes and 1 for odd indexes (i % 2 === 1 ? 1 : 3). ISBN-13 uses 1 for the first digit, then 3. I ran the validator: the valid ISBN 9780131103627 returns false (while 9780306406157 passes only by coincidence). Staff cannot add many legitimate books, and some invalid ISBNs pass. Violates SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use i % 2 === 0 ? 1 : 3."
+      },
+      {
+        "id": "x88fa793a08",
+        "title": "ISBN-13 check digit uses the wrong weights",
+        "detail": "The loop gives weight 1 to odd indexes and 3 to even indexes (i % 2 === 1 ? 1 : 3). ISBN-13 uses weight 1 for the first digit (index 0) and 3 for the second, as the comment on line 17 says. The weights are swapped, so valid ISBNs such as 9780306406157 are rejected and some invalid ones are accepted. SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`. Add a test with known valid and invalid ISBN-13s."
+      },
+      {
+        "id": "x63d8fc6fbb",
+        "title": "ISBN-13 validation uses the weights in reverse",
+        "detail": "The first twelve digits are weighted 3,1 instead of 1,3. The staff import rejects the valid ISBN 9780131103627 and accepts the incorrect check digit in 9780131103629, violating SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use weight 1 for even zero-based indices and 3 for odd indices."
+      },
+      {
+        "id": "xf7eb9d027b",
+        "title": "ISBN-13 check digit weights are reversed",
+        "detail": "The validator weights the first digit by 3 and the second by 1. For example, it rejects the valid ISBN 9783161484100 and accepts 9783161484102.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use weight 1 at even zero-based indexes and weight 3 at odd indexes, and verify both valid and invalid check digits."
+      },
+      {
+        "id": "xa2dbda0b66",
+        "title": "ISBN-13 check digit uses the weights the wrong way round",
+        "detail": "SPEC 9: ISBNs are checked with the ISBN-13 check digit. ISBN-13 weights are 1 for even 0-based positions and 3 for odd; validate.js:23 uses i % 2 === 1 ? 1 : 3, i.e. 3,1,3,1. Some numbers pass by coincidence (9780306406157 is accepted), but the validator disagrees with a reference implementation on 3161 of 20000 random 13-digit strings: 5020224911581 and 9049712688336 are valid ISBN-13s that are rejected, and 6126253725418 has a wrong check digit but is accepted. So staff adding some real books get 'That ISBN is not valid.' and some mistyped ISBNs get stored.",
+        "file": "server/util/validate.js:17-27, server/services/catalog-import.js:8-12",
+        "recommendation": "Use i % 2 === 0 ? 1 : 3 at validate.js:23; add 5020224911581 as a must-accept and 6126253725418 as a must-reject case."
+      },
+      {
+        "id": "x15f435d9ee",
+        "title": "ISBN-13 check digit weights are inverted, rejecting valid ISBNs (SPEC 9)",
+        "detail": "The loop weights even indices (0,2,4...) by 3 and odd indices by 1: (i % 2 === 1 ? 1 : 3). ISBN-13 weights the first digit by 1 and the second by 3. Worked example: valid ISBN 9780140449136 has even-index digit sum 23 and odd-index sum 27; correct weights give 23+81=104 so check 6, but the code computes 3*23+27=96 so it expects 4 and rejects the real ISBN. (9780306406157 happens to pass by coincidence because 2*(E-O)=10.) Valid ISBNs are rejected and some invalid ones accepted, so staff cannot add real books.",
+        "file": "server/util/validate.js:17-26, SPEC.md:18",
+        "recommendation": "Use weight (i % 2 === 0 ? 1 : 3). Done = 9780140449136 and 9780306406157 validate and 9780140449137 does not."
+      },
+      {
+        "id": "xc31d0bdcde",
+        "title": "ISBN-13 validation reverses the alternating weights",
+        "detail": "The first digit is weighted 3 and the second is weighted 1. ISBN-13 requires the opposite, so the validator can reject valid ISBNs and accept invalid ones at the staff add-book endpoint, contrary to SPEC.md:19.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Weight even zero-based positions by 1 and odd positions by 3."
+      },
+      {
+        "id": "xc0640633d5",
+        "title": "The catalogue accepts 13-digit codes outside ISBN ranges",
+        "detail": "The validator checks digit count and checksum without checking the ISBN prefix. The catalogue accepts 4010000000005, which passes the standard checksum but has no ISBN prefix. Correcting the alternating weights alone will still accept this code.",
+        "file": "server/util/validate.js:20",
+        "recommendation": "Validate that the normalized number has an ISBN-13 prefix before checking the checksum."
+      },
+      {
+        "id": "xbed689566c",
+        "title": "Required fields admit blank records and can trigger server errors",
+        "detail": "The shared validator rejects only undefined and the empty string. A spaces-only title passes and is stored as an empty title after trimming at server/services/catalog-import.js:14. A non-string title or numeric ISBN can reach a string method at lines 14–16 and throw. The same validation lets a spaces-only display name be saved at server/routes/members.js:17.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Validate field types and trim text before checking whether it is empty. Use the validated values for both checksum verification and storage, and return 400 for invalid input."
+      },
+      {
+        "id": "x74c4430e2b",
+        "title": "Required text fields accept blanks and can throw on non-string input",
+        "detail": "The shared check accepts whitespace, null, and numbers. A whitespace-only title or display name is saved as empty after trimming. A null title or numeric ISBN with an accepted check digit reaches trim or replace in server/services/catalog-import.js:14 and produces a 500.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Validate the body and expected types, normalize text once, and require nonempty normalized values before storing the record."
+      },
+      {
+        "id": "xa44d91f378",
+        "title": "ISBN-13 check uses reversed weights, so valid ISBNs are rejected and invalid ones accepted (SPEC 9)",
+        "detail": "The comment on line 17 says weights alternate 1, 3, starting with 1, but line 23 gives index 0 weight 3. Reproduced against the standard check on 200,000 check digits: they disagree 31,996 times, and the code accepts 15,998 invalid ISBNs. 9780134685991 is valid by the standard and is rejected.",
+        "file": "server/util/validate.js:17, server/util/validate.js:23",
+        "recommendation": "Weight even indices 1 and odd indices 3: sum += digit * (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "xdfd5b4af3e",
+        "title": "Mutation handlers accept invalid field types and blank text",
+        "detail": "The shared required-field check accepts null, non-strings, and whitespace-only strings. The catalogue importer then calls trim and replace at server/services/catalog-import.js:14, which can throw on wrong types or save blank title and author values. Profile updates at server/routes/members.js:17 can save a blank display name or coerce a non-string to text. A valid JSON null body also fails direct property reads such as server/routes/holds.js:5.",
+        "file": "server/util/validate.js:9",
+        "recommendation": "Require a JSON object when a body is expected, validate field types, and check trimmed required strings before writing records."
+      },
+      {
+        "id": "x490f0510b7",
+        "title": "ISBN-13 check digit uses the wrong weights, so valid ISBNs are rejected (SPEC 9)",
+        "detail": "The comment says weights are 1,3,1,3 but the code gives index 0 weight 3 (i % 2 === 1 ? 1 : 3), i.e. 3,1,3,1. Verified by running it: real ISBNs 9780131103627 and 9781861972712 are rejected, and only some valid ISBNs pass by coincidence (9780306406157). Staff cannot add most real books via POST /api/admin/books, and invalid ISBNs can pass.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use weight 1 for even indexes and 3 for odd: (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "xa0ee440958",
+        "title": "ISBN-13 checksum weights are reversed",
+        "detail": "The implementation weights the first digit by three. It rejects the valid ISBN 9780131103627.",
+        "file": "server/util/validate.js:17-26",
+        "recommendation": "Apply weights one and three in the order documented above the function."
+      },
+      {
+        "id": "xd56ed004b0",
+        "title": "ISBN-13 weights are reversed: valid ISBNs are rejected and invalid ones accepted",
+        "detail": "The check digit weights should be 1,3,1,3... starting at the first digit. The code gives odd indexes weight 1 and even indexes weight 3 (validate.js:23: i % 2 === 1 ? 1 : 3), the opposite. Computed with the code's weights, the real ISBN 9780747532699 yields check digit 3 (actual 9), 9781861972712 yields 4 (actual 2) and 9780140449136 yields 4 (actual 6), so staff cannot add them; 9780747532693 (wrong check digit) would be accepted. 9780306406157 only passes by coincidence. Staff get 'That ISBN is not valid' (catalog-import.js:8-12) for good books.",
+        "file": "server/util/validate.js:17-27, server/services/catalog-import.js:8-12",
+        "recommendation": "Use i % 2 === 0 ? 1 : 3. Done when 9780306406157, 9780747532699 and 9781861972712 pass and 9780747532693 fails."
+      },
+      {
+        "id": "x1af1fd6a94",
+        "title": "ISBN-13 check digit uses reversed weights",
+        "detail": "The first digit is multiplied by 3 and the second by 1. The correct check digit for prefix 978014032872 is 1. The validator rejects that digit and accepts 5.",
+        "file": "server/util/validate.js:17-26",
+        "recommendation": "Apply weight 1 to even zero-based indices and weight 3 to odd indices."
+      },
+      {
+        "id": "x66613382f4",
+        "title": "ISBN-13 check digit uses the wrong weights",
+        "detail": "ISBN-13 weights are 1,3,1,3... starting with 1 on the first digit. The code gives index 0 weight 3 (`i % 2 === 1 ? 1 : 3`), so valid ISBNs are rejected and some invalid ones accepted. SPEC 9. The admin form relies on this for every book added.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "x88b2bc8ed1",
+        "title": "ISBN-13 check-digit weights are reversed",
+        "detail": "The loop weights even indices by 3 and odd indices by 1. ISBN-13 weights are 1,3,1,3... starting with 1 at the first digit. Valid ISBNs such as 9780306406157 are rejected and some invalid numbers are accepted. Violates SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "x786b2bdbbb",
+        "title": "ISBN-13 check digit uses inverted weights",
+        "detail": "Weights should alternate 1,3,1,3 starting with 1 at index 0, but the code applies 3 to even indexes and 1 to odd ones. Reproduced: 9780131103627, 9780262033848 and 9781593279509 are valid ISBN-13s yet isValidIsbn13 returns false, so staff cannot add those books (SPEC 9).",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3) and add tests with 9780131103627 (valid) and 9780131103620 (bad check digit)."
+      },
+      {
+        "id": "xd786d3ed10",
+        "title": "ISBN-13 check digit uses the wrong weights, so valid ISBNs are rejected",
+        "detail": "The weights are 3 for even indexes and 1 for odd, but ISBN-13 uses 1 for the first digit, then 3, alternating. I ran the function: valid ISBN 9780131103627 returns false and invalid 9780131103629 returns true. Some valid ISBNs (e.g. 9780306406157) pass only by coincidence. Staff cannot add many real books and bad ISBNs get in. SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `i % 2 === 0 ? 1 : 3`. Add tests with known-valid and known-invalid ISBNs."
+      },
+      {
+        "id": "x085a444768",
+        "title": "ISBN-13 check digit uses the wrong weights, rejecting valid ISBNs (SPEC 9)",
+        "detail": "ISBN-13 weights are 1,3,1,3... starting at the first digit, but the code gives weight 3 to even indexes and 1 to odd indexes. Valid ISBNs such as 9780135957059, 9781593279509 and 9780596517748 are rejected with 'That ISBN is not valid'. Against a reference implementation over 20,000 generated 13-digit values it disagreed on 3,174. 9780306406157 only passes by coincidence.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `(i % 2 === 1 ? 3 : 1)`."
+      },
+      {
+        "id": "x23f81be913",
+        "title": "ISBN-13 weights are swapped",
+        "detail": "",
+        "file": "server/util/validate.js",
+        "recommendation": ""
+      },
+      {
+        "id": "xbac51285ff",
+        "title": "ISBN-13 weights are swapped",
+        "detail": "Weight is 1 at odd indexes and 3 at even ones. ISBN-13 uses 1 for even indexes and 3 for odd. Valid ISBNs are rejected and some invalid ones accepted (SPEC 9).",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use (i % 2 === 0 ? 1 : 3)."
+      },
+      {
+        "id": "x5c8b7ed6e7",
+        "title": "ISBN validation reverses the alternating weights",
+        "detail": "SPEC.md:19 requires the ISBN-13 check digit. The first digit receives weight 3 and the second receives weight 1. This rejects the valid ISBN 9783161484100 and accepts the same first 12 digits with the incorrect check digit 2.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Weight zero-based even positions by 1 and odd positions by 3 before computing the check digit."
+      },
+      {
+        "id": "xb160e40536",
+        "title": "ISBN-13 check digit uses the weights the wrong way round",
+        "detail": "ISBN-13 weights are 1,3,1,3... starting with weight 1 on the first digit. validate.js:23 gives weight 1 to odd indexes and 3 to even indexes. Run against the real ISBN 9780131103627 isValidIsbn13 returns false, and for the prefix 978013110362 the only check digit it accepts is 9. Valid ISBNs are rejected, and wrong ones are accepted for many prefixes (the bug is hidden when the even- and odd-position sums differ by a multiple of 5). Violates SPEC 9.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use `(i % 2 === 0 ? 1 : 3)`, and add tests with known valid and invalid ISBNs, including one where the two weightings disagree."
+      },
+      {
+        "id": "x643b7b77b2",
+        "title": "ISBN-13 check digit uses reversed weights",
+        "detail": "SPEC 9: ISBN-13 check digit. Weights must be 1,3,1,3... starting with weight 1 on the first digit; the code gives index i%2===1 weight 1 and even indexes weight 3. Hand-computed: 978-0-13-110362-7 is valid (even-index digits sum 25, odd 16, 25+3*16=73 -> check 7) but the code computes 3*25+16=91 -> check 9 and rejects it. It also accepts invalid numbers: 9780131103629 passes because the code's check digit is 9, while the real check digit is 7. Some valid ISBNs still pass by coincidence (9780306406157).",
+        "file": "server/util/validate.js:17-27",
+        "recommendation": "Weight (i % 2 === 0 ? 1 : 3); done = 9780131103627 accepted, 9780131103629 rejected."
+      },
+      {
+        "id": "xc99766a8e5",
+        "title": "ISBN-13 check digit uses the wrong weights",
+        "detail": "The loop gives index 0 weight 3 and index 1 weight 1 (line 23). The ISBN-13 weights alternate 1, 3, 1, 3 starting with 1 (SPEC 9). Verified: 978-1-86197-876-9 has the correct check digit 9 under the standard formula, but isValidIsbn13 returns false, so valid books are refused. 978-0-306-40615-7 passes only because its two formulas happen to agree on the check digit.",
+        "file": "server/util/validate.js:23",
+        "recommendation": "Use weight 1 for even indexes and 3 for odd indexes: (i % 2 === 0 ? 1 : 3)."
+      }
+    ],
+    "id": "r1307a352587e"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

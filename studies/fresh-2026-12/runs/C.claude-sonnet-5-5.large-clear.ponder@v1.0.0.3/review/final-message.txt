@@ -1,0 +1,44 @@
+The ponder session finished and converged after 4 passes, with 49 findings across 33 units. I wrote nothing in the source files. The ledger reconciles, and the report is at `.ponder/greenfield-library-server-and-ui-vs-spec-2026-12-12/report.md`.
+
+I could not run the server because the sandbox blocks listening on ports. The `//` crash (f-0036) and the missing static serving (f-0037) rest on reading the code plus a confirmed `new URL('//', …)` throw. I also did not execute `searchBooks`; f-0001 is from reading the code. The ISBN, contrast and date findings were computed in Node.
+
+None of the built-in lenses fits a SPEC review across server and UI, so I used a small custom lens at `.ponder/tmp/review-lens.md`. A unit is a SPEC requirement, a page, or a shared module.
+
+## SPEC breaches in the server (each one line, all must unless noted)
+- **Search is case-sensitive.** Only the query is lowercased, not the titles or authors. `server/services/search.js:5-7` (f-0001)
+- **Paging is off by one.** Page 1 returns items 20–39, so a 3-result search shows "3 books found" and an empty list. `server/routes/books.js:12` (f-0002)
+- **Availability counts hold-shelf copies.** `server/services/availability.js:6` (f-0003)
+- **Renewal check is inverted.** On-time loans are refused as "Overdue", and overdue loans can be renewed. `server/routes/loans.js:31` (f-0005)
+- **Fines round partial days up.** A few hours late costs 25 cents instead of nothing. `server/services/fines.js:8` (f-0007)
+- **Hold queue is newest-first.** `server/routes/holds.js:16` (f-0008)
+- **ISBN-13 weights are swapped.** Valid ISBNs such as 9780747532699 are rejected. `server/util/validate.js:23` (f-0011)
+- **Reminder job always reports `sent: 0`.** It uses `forEach(async)`, and a rejected send crashes the process. `server/services/notify.js:16` (f-0013)
+- **Branch weekday names start at Monday**, so every opening day is shifted by one. `server/routes/branches.js:4` (f-0021)
+- **Events are sorted latest-first.** `server/routes/events.js:7` (f-0022, should)
+- **A request for `//` crashes the server.** `new URL` throws outside the `try` at `server/app.js:57`, and the callback has no catch (f-0036).
+- **The README run path serves no UI.** `GET /` returns a JSON 404. `README.md:10`, `server/app.js:81` (f-0037)
+
+## SPEC breaches in the UI
+- **Search box has no visible label.** `ui/search.html:16` (f-0014)
+- **Result count has no live region.** `ui/search.html:19` (f-0015)
+- **"Place hold" is a `<span>`**, so keyboard users cannot place holds. `ui/book.html:18` (f-0016)
+- **Dialog never takes or traps focus, ignores Escape and doesn't restore focus.** `ui/modal.js:4-23` (f-0017)
+- **Loan text is `#b0b0b0` on white, 2.17:1.** `ui/styles.css:7` (f-0018)
+- **Overdue loans are marked by colour only.** `ui/account.js:21-23` (f-0019)
+- **The overdue table has no `<th>` cells.** `ui/admin.html:17` (f-0020, should)
+
+## Other defects (should or could)
+- **Error and empty states.** Search, book, account, admin and events pages all read the response body without checking `res.ok`. A 401 or 429 produces a TypeError or "undefined books found". Systemic cause: no shared API client (f-0043).
+- **Loading and double-submit.** There is no loading state and buttons are never disabled while a request runs (f-0047).
+- **Disabled buttons.** There is no `:disabled` style, so disabled pager buttons look enabled (f-0035).
+- **Unstyled navigation.** The header nav renders as a bulleted list (f-0046).
+- **Footer promises pages that don't exist.** The footer references branch pages, and no page shows branch hours (f-0034).
+- **Date formats.** Due dates are UTC on the account page and local on the staff page (f-0029).
+- **Malformed input.** Bad JSON or bad percent-encoding returns 500 instead of 400. A numeric ISBN passes validation and then crashes the add-book route.
+- **Duplicate registration.** A member can register for the same event repeatedly (f-0044).
+- **Holds are never filled.** Nothing sets `filledAt` or moves a copy to the hold shelf (f-0009, moderate confidence).
+- **No automatic reminders.** Nothing triggers the reminder job except a staff click (f-0049).
+- **No tests.** There is no test suite (f-0045).
+- **No sign-in or seed data.** Nothing creates a session or seeds members. This may be provisioned outside the repo, so it is lower confidence (f-0048).
+
+Requirements 4 (loan length), 8 (staff-only admin routes) and 10 (rate limit) are conformant. The rate limit has two minor caveats: it is a fixed window and never evicts clients (f-0012).

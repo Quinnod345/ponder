@@ -1,0 +1,27 @@
+I’d hold launch. I read all 28 supplied files and found **13 launch blockers and 5 additional issues**. Ponder converged after four passes, and the ledger reconciled. I verified pricing and submission behavior with local checks and stubs. The keyboard and screen-reader findings come from the markup, styles, and event handlers. The live order service remains unverified.
+
+## Launch blockers
+
+- **A static-only deployment cannot place orders.** The README describes static serving, but the client requires a same-origin `POST /api/orders`. The supplied folder has no handler or routing configuration for it. [README.md:7]($WS/README.md:7) · [src/api.js:3]($WS/src/api.js:3)
+- **Keyboard users cannot place an order.** Place order is a plain `div` with a click handler and no keyboard-accessible submit action. [ui/checkout.html:38]($WS/ui/checkout.html:38) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+- **Repeated clicks send duplicate order requests.** Two clicks with a valid basket sent identical requests while the first was pending. Another click after success sent a third. Whether those requests create duplicate orders depends on the service. [ui/checkout.js:67]($WS/ui/checkout.js:67) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+- **An empty basket can be submitted.** A fresh checkout has no way to add items or return to shopping, yet it can send `lines: []` once contact details pass validation. [ui/checkout.js:9]($WS/ui/checkout.js:9) · [ui/checkout.html:16]($WS/ui/checkout.html:16) · [ui/checkout.js:71]($WS/ui/checkout.js:71)
+- **Removing one item leaves the old price in the subtotal.** Removing one of two $8.49 jars of honey changes the quantity to one while the subtotal stays at $16.98. [src/cart.js:34]($WS/src/cart.js:34) · [src/cart.js:40]($WS/src/cart.js:40)
+- **Free shipping uses the price before discounts.** A $50.94 basket reduced to $45.85 by `SAVE10` still shows free shipping. The spec requires $5.99. [src/totals.js:18]($WS/src/totals.js:18) · [SPEC.md:7]($WS/SPEC.md:7)
+- **Tax includes shipping and rounds down.** A $2.75 bag of lentils shows $0.69 tax instead of $0.22. With `FREESHIP`, an $8.49 jar of honey shows $0.67 instead of $0.68, confirming the separate rounding error in the same calculation. [src/totals.js:19]($WS/src/totals.js:19) · [SPEC.md:8]($WS/SPEC.md:8)
+- **Repeated adds bypass stock and quantity limits.** The cart validates each increment before adding it to the existing quantity. Adding five coffees twice leaves ten in the basket with only eight in stock. The same check lets a line exceed 99 units. [src/cart.js:17]($WS/src/cart.js:17) · [src/cart.js:23]($WS/src/cart.js:23) · [src/catalog.js:6]($WS/src/catalog.js:6)
+- **The cart accepts zero-quantity lines.** Adding zero creates a line, and removing one from it makes the quantity negative. [src/cart.js:13]($WS/src/cart.js:13) · [src/cart.js:26]($WS/src/cart.js:26) · [src/cart.js:34]($WS/src/cart.js:34)
+- **Valid discount codes can be ignored.** The lookup uses the raw input, so lowercase codes and codes with surrounding spaces fail. [src/discount.js:9]($WS/src/discount.js:9) · [SPEC.md:6]($WS/SPEC.md:6)
+- **Cart buttons lose their visible focus indicator.** CSS removes focus outlines globally and supplies a replacement only for inputs. [ui/styles.css:44]($WS/ui/styles.css:44) · [ui/styles.css:48]($WS/ui/styles.css:48)
+- **Field errors appear only as a border color.** Validation supplies neither an explanation beside the field nor a screen-reader announcement. [ui/checkout.js:47]($WS/ui/checkout.js:47) · [ui/checkout.js:65]($WS/ui/checkout.js:65) · [ui/styles.css:40]($WS/ui/styles.css:40)
+- **Email has no persistent visible label.** The placeholder disappears once the shopper starts typing. [ui/checkout.html:33]($WS/ui/checkout.html:33)
+
+## Additional issues
+
+- **Malformed email reaches the API.** The form disables native validation, and the custom check accepts `a@`. [ui/checkout.html:28]($WS/ui/checkout.html:28) · [ui/checkout.js:60]($WS/ui/checkout.js:60)
+- **Unexpected saved-cart data can stop checkout from starting.** Valid JSON with the wrong shape, such as `null` or an array containing `null`, throws before the handlers are installed. [src/storage.js:16]($WS/src/storage.js:16) · [ui/checkout.js:10]($WS/ui/checkout.js:10)
+- **Saved out-of-stock items disappear without notice.** Restoration silently drops the unavailable line and lets the shopper submit the remaining basket. [ui/checkout.js:10]($WS/ui/checkout.js:10) · [ui/checkout.js:71]($WS/ui/checkout.js:71)
+- **Remove one drops keyboard focus.** Rerendering replaces the focused button without moving focus to a surviving control. [ui/checkout.js:23]($WS/ui/checkout.js:23) · [ui/checkout.js:34]($WS/ui/checkout.js:34)
+- **A successful empty API response appears as a failure.** If the service returns HTTP `204`, the client tries to parse the empty body as JSON and tells the shopper to retry. [src/api.js:9]($WS/src/api.js:9) · [ui/checkout.js:75]($WS/ui/checkout.js:75)
+
+[Ponder report]($WS/.ponder/checkout-launch-readiness-2026-12-11/report.md) · [Verified ledger]($WS/.ponder/checkout-launch-readiness-2026-12-11/ledger.jsonl)

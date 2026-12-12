@@ -1,0 +1,39 @@
+I reviewed all 12 files in `src/` and `ui/` against `SPEC.md` and found 23 problems, 12 of them must-fix. The ponder session converged after 3 passes with coverage 1.00. I didn't edit any source files.
+
+I confirmed the numeric and logic bugs by running the code in node. The UI and accessibility findings come from reading the code. I did not render the page in a browser or test it with a screen reader.
+
+The ledger and report are in `.ponder/pantry-checkout-vs-spec-md-2026-12-12/` (`findings.json`, `report.md`). I ran `ponder apply` only as a dry run, so the session isn't marked applied. None of the built-in lenses covered both code correctness and accessibility, so I wrote a small custom one at `.ponder/tmp/checkout-lens.md`.
+
+## Correctness bugs
+
+| Where | Problem |
+|---|---|
+| `src/cart.js:13` | A quantity of 0 is accepted and creates a zero-quantity line (SPEC 1). |
+| `src/cart.js:20-23` | The stock and 99 checks apply to the amount being added, not the resulting line. Adding 8 coffee twice gives 16 against stock 8, and 99 plus 1 gives 100 (SPEC 1, 6). |
+| `src/cart.js:34-35` | `removeOne` never updates `lineTotal`. Three lentils (825) minus one still shows 825 (SPEC 7). |
+| `src/totals.js:18` | The free-shipping threshold uses the pre-discount subtotal. A 5199-cent cart with SAVE10 comes to 4679 but gets free shipping (SPEC 4). |
+| `src/totals.js:19` | Tax is charged on shipping (SPEC 5). |
+| `src/totals.js:19` | Tax uses `Math.floor` instead of half-up. 1007 cents gives 80 where 81 is expected (SPEC 5). |
+| `src/discount.js:9` | Codes are case-sensitive and not trimmed, so `save10` and ` SAVE10 ` do nothing (SPEC 3). |
+| `src/storage.js:16` with `ui/checkout.js:10-16` | A saved cart of `null`, `{}` or `[null]` throws at page load. The page never renders and nothing clears the bad value. |
+
+## UI and accessibility defects (SPEC 8 unless noted)
+
+| Where | Problem |
+|---|---|
+| `ui/checkout.html:38` | "Place order" is a `div`. It can't be reached by keyboard, has no role, and Enter in a field does nothing, so a keyboard user can't place an order. |
+| `ui/checkout.html:33` | The email field has only a placeholder and no label. |
+| `ui/checkout.js:47-65` | Validation errors are a red border only. There is no text, no `aria-invalid`, no announcement and no focus move. |
+| `ui/styles.css:44-46` | `*:focus { outline: none }` removes focus rings everywhere. Inputs only get a 1px border change of about 1.4:1 contrast, and buttons get nothing. |
+| `ui/checkout.js:23-35` | "Remove one" re-renders the whole list, which drops keyboard focus, and the change isn't announced. |
+| `ui/checkout.js:55-77` | A double click can send two orders. There is no progress state, and the cart isn't cleared after success. |
+| `ui/checkout.js:21-72` | An empty basket has no message and can still be submitted. |
+| `ui/checkout.js:40-44` | The discount code gives no feedback and no discount row is shown. |
+
+Two minor findings:
+- `ui/checkout.js:60` accepts any email containing `@`, including `@` alone.
+- `ui/checkout.js:10-16` silently drops saved lines that fail to re-add.
+
+The other five findings are notes recording that a file was checked and is fine, or that its problem lives elsewhere. They are `inventory`, `catalog`, `format` (where `pluralize` is unused), `api` and `basket.svg`.
+
+One claim from my first pass did not hold up. I had said float multiplication in the tax calculation could misround, but checking 200,000 values showed it never differs from integer math. I dropped that clause, so the tax rounding finding now rests only on floor versus half-up.

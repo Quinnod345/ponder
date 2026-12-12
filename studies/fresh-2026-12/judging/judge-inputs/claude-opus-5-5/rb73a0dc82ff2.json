@@ -1,0 +1,87 @@
+{
+  "batch": {
+    "stageFixture": "small-update",
+    "file": "ui/checkout.js",
+    "findings": [
+      {
+        "id": "xb716d2967a",
+        "title": "Invalid fields get a colored border without an explanation or announcement",
+        "detail": "Submitting with blank delivery fields only applies a class that changes border color. On a focused invalid field, the later focus rule overrides even that color. The handler returns before updating the live region. Requirement 8 calls for adjacent error text and a screen reader announcement.",
+        "file": "ui/checkout.js:47-65, ui/styles.css:40-50, ui/checkout.html:30-39, SPEC.md:11",
+        "recommendation": "Render a specific error beside each invalid field, associate it with the field, and announce validation failures."
+      },
+      {
+        "id": "x793fea6770",
+        "title": "An empty cart can be submitted as an order",
+        "detail": "submitOrder validates only name and email, then POSTs cart.lines even when it is empty, for example after the user removed everything or when no saved cart exists. The summary shows nothing and zero totals, and the page then reports 'Thanks! Your order is on its way.'",
+        "file": "ui/checkout.js:65",
+        "recommendation": "If cart.lines.length === 0, show an explanatory message in the status or error region and do not send. Show an 'Your basket is empty' state in the summary and disable the order button."
+      },
+      {
+        "id": "x1888c3eaf2",
+        "title": "Corrupt or unexpected saved cart data crashes the page at load",
+        "detail": "The restore loop `for (const { sku, qty } of loadLines())` runs at module top level, and the iteration and destructuring are outside the try/catch. loadLines returns whatever JSON.parse yields. If the stored value is a non-array (for example {} or a number) the for-of throws a TypeError. If an element is null the destructuring throws. Either aborts the module, so render() never runs and the checkout page is blank, and it stays broken on every reload.",
+        "file": "ui/checkout.js:10",
+        "recommendation": "Make loadLines return [] unless Array.isArray(parsed). Filter to entries that are objects with a string sku and an integer qty. Move the destructuring inside the try block."
+      },
+      {
+        "id": "xf555b80509",
+        "title": "Email validation accepts almost anything containing '@'",
+        "detail": "With novalidate on the form, the only email check is value.includes('@'), so '@', 'a@' and 'a b@c' all pass and are sent to the API.",
+        "file": "ui/checkout.js:60",
+        "recommendation": "Use a stricter check, such as field.checkValidity() with the native type=email constraints or a simple regex, and show the error text described in the error-announcement finding."
+      },
+      {
+        "id": "x73a7286f71",
+        "title": "Validation errors have no text, no association and no screen reader announcement",
+        "detail": "showError only adds the .invalid class, which turns the border red. There is no error message next to the field. There is no aria-invalid, no aria-describedby and no live-region announcement, and focus is not moved to the first bad field. The failure is conveyed by colour only. SPEC 8 requires errors to be explained in text next to the field and announced to screen reader users.",
+        "file": "ui/checkout.js:47",
+        "recommendation": "For each invalid field, render a message element such as <p id=\"name-error\"> with text like 'Enter your full name'. Set aria-invalid=\"true\" and aria-describedby on the field. Put the messages in a role=\"alert\" region, or focus the first invalid field. Clear all of this in clearErrors."
+      },
+      {
+        "id": "xedc5208c24",
+        "title": "Checkout can submit an empty order",
+        "detail": "An empty basket renders a blank line list and zero totals from src/totals.js:15 while Place order stays active. With valid contact fields, checkout sends a request with an empty lines array. If the empty basket is treated as an order, its zero shipping conflicts with the SPEC.md threshold when no waiver applies.",
+        "file": "ui/checkout.js:71",
+        "recommendation": "Show an explicit empty-basket state and prevent submission until the basket contains an item."
+      },
+      {
+        "id": "xdf6adb8373",
+        "title": "Malformed email addresses pass checkout validation",
+        "detail": "With native submission validation disabled by novalidate, the custom check only requires a nonempty value containing @. An address consisting of just @ reaches the order API without any field error.",
+        "file": "ui/checkout.js:60",
+        "recommendation": "Use the email input's required and type-mismatch validity states to reject malformed addresses and show the corresponding inline error."
+      },
+      {
+        "id": "x03e755a67e",
+        "title": "Unrecognised discount code gives no feedback",
+        "detail": "An unknown code is silently treated as no discount. Matching is now deliberately exact and case-sensitive (SPEC 3), so a customer who types 'save10' gets no discount and no hint why. The discount is also not shown as its own line in the totals, because the summary shows only 'Subtotal after discount'.",
+        "file": "ui/checkout.js:40",
+        "recommendation": "Show a text message next to the code field (linked with aria-describedby) such as 'Code applied' or 'Code not recognised'. Optionally show a discount line in the summary. Keep the matching exact, as the spec requires."
+      },
+      {
+        "id": "x591af4040f",
+        "title": "Repeated activation sends multiple requests for the same order",
+        "detail": "The handler leaves Place order available with no progress message while awaiting the response, and it remains available after success. Two activations with the same details before the first response produce two identical POST requests. Another activation after success sends the same basket again.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Guard the handler against concurrent submissions, show the pending state, and clear the purchased basket from the UI and storage after confirmation."
+      },
+      {
+        "id": "x5a11416192",
+        "title": "Keyboard focus is lost after 'Remove one'",
+        "detail": "The click handler calls render(), which replaces the whole <ul> with replaceChildren. The focused button is destroyed and focus falls back to <body>. Keyboard and screen reader users lose their place on every removal. Nothing announces the change either.",
+        "file": "ui/checkout.js:34",
+        "recommendation": "After render, move focus to the next remove button, or to the list or a heading if no lines are left. Alternatively update the existing nodes in place. Announce the new quantity or total via a live region."
+      },
+      {
+        "id": "x29887b0f4b",
+        "title": "Malformed email addresses pass checkout validation",
+        "detail": "The form disables browser validation, and the custom email check only looks for an at sign. An address consisting of '@' passes and is sent to the order endpoint.",
+        "file": "ui/checkout.js:60",
+        "recommendation": "Use the email input's type validation for the trimmed value and show an inline error when its format is invalid."
+      }
+    ],
+    "id": "rb73a0dc82ff2"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

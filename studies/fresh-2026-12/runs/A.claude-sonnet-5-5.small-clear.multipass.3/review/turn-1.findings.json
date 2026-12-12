@@ -1,0 +1,116 @@
+{
+  "findings": [
+    {
+      "title": "Remove one does not update the line total, so prices and totals do not follow",
+      "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, so the subtotal, shipping, tax and total stay at the old values, and the UI shows the old per-line price next to the lower quantity. Reproduced: 10 x coffee (11990 cents), then removeOne, gives qty 9 and subtotal still 11990. Breaks SPEC 7.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recompute lineTotal after the decrement: line.lineTotal = line.qty * cart.catalog[sku].priceCents. Better, drop the stored lineTotal and derive it from qty and catalog price in subtotal() and in the UI, so it cannot go stale."
+    },
+    {
+      "title": "Stock check ignores the quantity already in the cart",
+      "detail": "addItem calls checkStock(product, qty) with only the quantity being added, then does line.qty += qty. Adding in several steps, or restoring a saved line and then adding, pushes the line past stock. Reproduced: coffee stock is 8; addItem 5 then addItem 5 gives a line of qty 10. The same merge path can exceed 99 if stock is raised, because the 99 cap is only checked on the increment. Breaks SPEC 6 ('however the items were added') and the SPEC 1 upper bound.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute the resulting quantity first: const next = (line?.qty ?? 0) + qty. Validate next against product.stock and 99 before mutating the cart. Pass next to checkStock."
+    },
+    {
+      "title": "Quantity validation accepts 0, so a zero-quantity line can be created",
+      "detail": "isValidQuantity uses qty >= 0, but SPEC 1 says 1 to 99. addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0 (reproduced). The line then shows as 'x 0' in the UI. A saved cart containing qty 0 is restored the same way at checkout.js:12. removeOne also never takes the line below 1 and removes at 0, so zero-quantity lines only arise through this path.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Change the check to qty >= 1 && qty <= 99. Keep removal as a separate operation that deletes the line."
+    },
+    {
+      "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+      "detail": "orderTotals passes raw (the pre-discount subtotal) to shippingFor. SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Reproduced: 6 x honey = 5094 cents, SAVE10 gives discounted 4585, but shipping comes out 0 instead of 599.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code) so the threshold uses the discounted subtotal."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "tax = floor((discounted + shipping) * 0.08). SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Reproduced: a 550 cent cart with 599 cent shipping gets tax 91 (8% of 1149) where the spec gives 44.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Base the tax on discounted only. Total is then discounted + shipping + tax."
+    },
+    {
+      "title": "Tax is truncated instead of rounded half-up, using a float multiply",
+      "detail": "Math.floor(x * 0.08) rounds down. SPEC 5 requires half-up to the cent. A 674 cent subtotal has 8% = 53.92, which floors to 53 where half-up gives 54. The float multiplier 0.08 is also against the spirit of SPEC 2, which asks for integer cents.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer maths: Math.floor((discounted * 8 + 50) / 100), or Math.round(discounted * 8 / 100). Apply it to the discounted subtotal only (see the previous finding)."
+    },
+    {
+      "title": "Discount codes are not matched case-insensitively or with surrounding spaces trimmed",
+      "detail": "lookupCode does CODES[input] on the raw string. 'save10', ' SAVE10 ' and 'freeship' are all ignored. Reproduced: ' save10 ' gives no discount (discounted equals the full 5094). SPEC 3 requires case-insensitive matching that ignores spaces before and after. The lookup also uses a plain object, so inherited keys such as 'constructor' or '__proto__' return a truthy value. It is harmless today because they have no kind, but fragile.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Normalise first: const key = String(input ?? '').trim().toUpperCase(). Then look it up with Object.hasOwn(CODES, key) or a Map."
+    },
+    {
+      "title": "Place order is a non-focusable div, not a button",
+      "detail": "The only submit control is <div class=\"place-order\">. It has no role, no tabindex and no key handler, so it cannot be reached or activated by keyboard, and screen readers do not announce it as a control. The form has no submit button, so pressing Enter in a field does not submit either. Breaks SPEC 8 ('Everything works with the keyboard alone'). The click handler is attached to the div at checkout.js:80.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use <button type=\"submit\">Place order</button> and listen for the form's submit event (preventDefault, then submitOrder). Keep the existing styles on the button."
+    },
+    {
+      "title": "Email field has no visible label (placeholder only)",
+      "detail": "The email input has only placeholder=\"Email address\", with no <label for=\"email\">. The other two fields do have labels. The placeholder disappears when typing and is not a reliable accessible name. Breaks SPEC 8 ('Every field has a visible label').",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> before the input. The placeholder can be removed."
+    },
+    {
+      "title": "Validation errors are only a red border: no text, not announced, colour only",
+      "detail": "showError only adds the class 'invalid', which changes the border colour (styles.css:40-42). There is no error message next to the field, no aria-invalid, no aria-describedby, and nothing is sent to the status live region. Screen reader users get no feedback, and sighted users who cannot distinguish the colour change get none either. Failed submit also does not move focus to the first invalid field. Breaks SPEC 8 ('Errors are explained in text next to the field and announced').",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "On error, set aria-invalid=\"true\" on the field. Render a text message (for example 'Enter your full name' or 'Enter a valid email address') in an element linked with aria-describedby, placed next to the field. Announce it via role=\"alert\" or the status region, and focus the first invalid field. Clear all of this in clearErrors."
+    },
+    {
+      "title": "Keyboard focus indicator is removed everywhere",
+      "detail": "`*:focus { outline: none; }` removes the focus ring from every element. Inputs get only a border-colour change to #1a6b3c, which is weak against the #767676 default border. The 'Remove one' buttons and the order button get no focus style at all. Breaks SPEC 8 ('keyboard focus is always visible').",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the blanket outline: none rule. Add a clear :focus-visible style, for example `:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }`. Keep it on inputs and buttons."
+    },
+    {
+      "title": "Corrupt or unexpected saved cart data crashes the page at load",
+      "detail": "The restore loop `for (const { sku, qty } of loadLines())` runs at module top level, and the iteration and destructuring are outside the try/catch. loadLines returns whatever JSON.parse yields. If the stored value is a non-array (for example {} or a number) the for-of throws a TypeError. If an element is null the destructuring throws. Either aborts the module, so render() never runs and the checkout page is blank, and it stays broken on every reload.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Make loadLines return [] unless Array.isArray(parsed). Filter to entries that are objects with a string sku and an integer qty. Move the destructuring inside the try block."
+    },
+    {
+      "title": "Keyboard focus is lost when a line is removed",
+      "detail": "The Remove one handler calls render(), which does list.replaceChildren(...) and destroys the focused button. Focus drops to <body>, so a keyboard or screen reader user has to tab from the top of the page after each removal. Nothing announces that the quantity or totals changed either, and totals are not in a live region.",
+      "file": "ui/checkout.js:31",
+      "severity": "should",
+      "recommendation": "After rendering, move focus to the same line's button (or the next one, or the list heading if the line is gone). Announce the change through an aria-live region such as 'Removed one honey, 2 left'. Alternatively update the existing li in place rather than rebuilding the list."
+    },
+    {
+      "title": "Place order can be sent with an empty cart and can be submitted repeatedly",
+      "detail": "submitOrder validates name and email but not cart.lines.length, so an empty basket posts an order with lines: []. Nothing is disabled while sendOrder is in flight, so double activation sends duplicate orders. After success the cart is not cleared or the form disabled. An empty cart also renders a blank list with no message.",
+      "file": "ui/checkout.js:55",
+      "severity": "should",
+      "recommendation": "Block submission and show a text message when the cart is empty. Disable the button while the request is pending. Clear the cart and storage on success. Show 'Your basket is empty' in the summary when there are no lines."
+    },
+    {
+      "title": "Email validation only checks for the presence of '@'",
+      "detail": "The check `value.includes('@')` accepts values such as '@', 'a@' or 'x y@z'. The input has novalidate, so the browser's own check is also off. Bad addresses go to /api/orders.",
+      "file": "ui/checkout.js:60",
+      "severity": "could",
+      "recommendation": "Use a stricter pattern, or field.validity.typeMismatch / checkValidity() on the type=email input. Show the explanatory error text next to the field."
+    },
+    {
+      "title": "No feedback when a discount code is not recognised or when it is applied",
+      "detail": "An unknown code is silently ignored by lookupCode, and a valid one changes only the totals. The summary row says 'Subtotal after discount' but never shows the discount amount or which code is active. Users cannot tell whether a typo or an accepted code is why the total did or did not change. The raw, untrimmed code is also posted to the API (checkout.js:70).",
+      "file": "ui/checkout.js:40",
+      "severity": "could",
+      "recommendation": "Show a text status next to the code field ('SAVE10 applied: 10% off' or 'Code not recognised'), connected with aria-describedby or a live region. Send the normalised code to the API."
+    }
+  ]
+}

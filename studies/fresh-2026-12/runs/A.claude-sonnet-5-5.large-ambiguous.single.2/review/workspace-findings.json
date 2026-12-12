@@ -1,0 +1,158 @@
+{
+  "findings": [
+    {
+      "title": "Search is case-sensitive for mixed-case titles and authors",
+      "detail": "The query is lower-cased but the book title and author are not, so 'dune' will not match a book titled 'Dune' and 'Herbert' will not be found by 'herbert'. SPEC 1 requires case-insensitive matching on titles and authors.",
+      "file": "server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "Compare against book.title.toLowerCase() and book.author.toLowerCase()."
+    },
+    {
+      "title": "Pagination skips the first page of results",
+      "detail": "`page` is 1-based (clampInt minimum is 1, and the UI starts at page 1), but the slice uses `page * size` as the start offset. Page 1 therefore returns items 20-39 and the first `size` results are never shown. SPEC 2 says page starts at 1.",
+      "file": "server/routes/books.js:12",
+      "severity": "must",
+      "recommendation": "Slice from (page - 1) * size to (page - 1) * size + size."
+    },
+    {
+      "title": "Copies on the hold shelf are counted as available",
+      "detail": "availableCopies counts copies in state 'hold-shelf' as well as 'shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page ('N of M copies available') will overstate availability.",
+      "file": "server/services/availability.js:6",
+      "severity": "must",
+      "recommendation": "Count only c.state === 'shelf'."
+    },
+    {
+      "title": "Renewal rule is inverted: only overdue loans can be renewed",
+      "detail": "The guard `if (due > now)` returns the error 'Overdue loans cannot be renewed.' when the loan is NOT yet due, so on-time loans are rejected. Loans that are already overdue pass the check and are renewed. SPEC 5 requires the opposite. The loan is also not checked for returnedAt, so a returned loan can still be renewed.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Reject when due <= now (overdue) and also reject loans that have returnedAt set."
+    },
+    {
+      "title": "Fines round partial days up instead of counting full days only",
+      "detail": "Math.ceil(lateMs / DAY_MS) charges a full 25 cents for any lateness, including a few hours. SPEC 6 says fines are per full day late and a book returned a few hours late costs nothing.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Use Math.floor(lateMs / DAY_MS); keep the cap."
+    },
+    {
+      "title": "Hold queue is served last-in, first-out",
+      "detail": "queueFor sorts by createdAt descending (b before a), so the newest hold is first. nextHolder returns that newest hold to staff, and placeHold reports a new hold's position as 1 when others are already waiting. SPEC 7 requires first come, first served.",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+    },
+    {
+      "title": "ISBN-13 check digit uses the wrong weights, so valid ISBNs are rejected",
+      "detail": "The weights are 3 for even indexes and 1 for odd, but ISBN-13 uses 1 for the first digit, then 3, alternating. I ran the function: valid ISBN 9780131103627 returns false and invalid 9780131103629 returns true. Some valid ISBNs (e.g. 9780306406157) pass only by coincidence. Staff cannot add many real books and bad ISBNs get in. SPEC 9.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Use `i % 2 === 0 ? 1 : 3`. Add tests with known-valid and known-invalid ISBNs."
+    },
+    {
+      "title": "Reminder job reports 0 emails sent and does not wait for the sends",
+      "detail": "due.forEach(async ...) does not await its callbacks, and `return { sent }` runs before any `sent += 1` executes, so the count returned (and shown by the admin UI) is always 0. Any send failure becomes an unhandled promise rejection, and a loan whose member is missing would throw inside the callback. SPEC 11 says the job reports how many emails it actually sent.",
+      "file": "server/services/notify.js:16",
+      "severity": "must",
+      "recommendation": "Use a for...of loop with await (or Promise.allSettled), count only successful sends, and return the count after they finish."
+    },
+    {
+      "title": "Branch opening hours show the wrong weekday",
+      "detail": "DAY_NAMES starts with Monday, but stored hours use JavaScript weekday numbers where Sunday is 0 (SPEC 19). Every day is shifted by one (0 shows as Monday, and 6 shows as Sunday), and h.day 6 maps to 'Sunday' rather than 'Saturday'.",
+      "file": "server/routes/branches.js:4",
+      "severity": "must",
+      "recommendation": "Make the array ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']."
+    },
+    {
+      "title": "Upcoming events are sorted latest first",
+      "detail": "The comparator is b.startsAt.localeCompare(a.startsAt), which gives descending order. SPEC 20 requires soonest to latest.",
+      "file": "server/routes/events.js:7",
+      "severity": "must",
+      "recommendation": "Sort with a.startsAt.localeCompare(b.startsAt), or compare parsed dates."
+    },
+    {
+      "title": "Dialogs do not manage focus and cannot be closed with Escape",
+      "detail": "openDialog appends the dialog and never moves focus into it, never traps focus, and has no Escape key handler. Focus stays on the page behind the backdrop, so keyboard and screen-reader users are not taken to the message. It is used for every confirmation and error message. SPEC 15 (also 14).",
+      "file": "ui/modal.js:4",
+      "severity": "should",
+      "recommendation": "Focus the Close button (or the dialog) on open, keep Tab inside the dialog, close on Escape, and return focus to the opener when it closes. A native <dialog> with showModal() does all of this."
+    },
+    {
+      "title": "Search box has no visible label",
+      "detail": "The only text for the #q input is a placeholder, which disappears on typing and is not a label. SPEC 12 requires every form control to have a visible label.",
+      "file": "ui/search.html:16",
+      "severity": "should",
+      "recommendation": "Add <label for=\"q\">Title or author</label> before the input."
+    },
+    {
+      "title": "Search result count is not announced to screen readers",
+      "detail": "The count in #result-count is updated by search.js (textContent) but the element is a plain <p> with no live-region role, so changes are not announced. SPEC 13.",
+      "file": "ui/search.html:19",
+      "severity": "should",
+      "recommendation": "Add role=\"status\" (or aria-live=\"polite\") to #result-count."
+    },
+    {
+      "title": "'Place hold' is a <span>, not a button, so it cannot be used by keyboard",
+      "detail": "The control is <span class=\"button\" id=\"place-hold\"> with a click listener. A span is not focusable and has no button role or Enter/Space handling, so keyboard and screen-reader users cannot place holds. SPEC 14.",
+      "file": "ui/book.html:18",
+      "severity": "should",
+      "recommendation": "Use <button type=\"button\" id=\"place-hold\">Place hold</button>."
+    },
+    {
+      "title": "Muted loan text fails WCAG AA contrast",
+      "detail": "--muted is #b0b0b0 and .loan uses it on the white background, so every on-time loan in the account page is about 2.2:1. SPEC 16 requires at least 4.5:1 for body text.",
+      "file": "ui/styles.css:65",
+      "severity": "should",
+      "recommendation": "Use a darker grey (e.g. #595959 or darker gives 7:1) for --muted (defined at styles.css:7)."
+    },
+    {
+      "title": "Overdue loans are shown by colour only",
+      "detail": "An overdue loan only gets the class loan--overdue (red text). The text is just '<title>, due <date>', with no 'Overdue' wording. SPEC 17 says overdue loans say 'Overdue' in words.",
+      "file": "ui/account.js:23",
+      "severity": "should",
+      "recommendation": "Add visible text such as ' (Overdue)' when `overdue` is true."
+    },
+    {
+      "title": "Overdue table has no header cells",
+      "detail": "The header row is built with <td> elements, and the table has no <th>, so screen readers do not see column headers. SPEC 18.",
+      "file": "ui/admin.html:17",
+      "severity": "should",
+      "recommendation": "Use <thead><tr><th scope=\"col\">Title</th>...</tr></thead>."
+    },
+    {
+      "title": "No way to sign in or create data",
+      "detail": "Auth reads sessions from the 'sessions' table (and the UI reads localStorage 'session'), but no route, script or seed code inserts sessions, members, books, copies, branches or events (grep for insert( finds only holds, loans, registrations and books). The store is in-memory and starts empty, so as shipped no member or staff user can authenticate and the member and admin routes always answer 401. This may be handled outside this folder; if so, it needs documenting.",
+      "file": "server/middleware/auth.js:6",
+      "severity": "should",
+      "recommendation": "Add a login route (or document how sessions are provisioned) and seed or import data. Note that data is lost on restart because the store is in-memory."
+    },
+    {
+      "title": "Malformed JSON body or URL escape returns 500 instead of 400",
+      "detail": "readBody calls JSON.parse on the raw text and match calls decodeURIComponent; a SyntaxError or URIError has no .status, so toResponse logs it as an unhandled error and returns 500. A client typo is reported as a server fault and fills the error log.",
+      "file": "server/app.js:53",
+      "severity": "could",
+      "recommendation": "Catch the parse error and throw an error with status 400; do the same around decodeURIComponent (app.js:44)."
+    },
+    {
+      "title": "Request bodies are read with no size limit",
+      "detail": "readBody concatenates every chunk into a string with no cap, so one large POST can use a lot of memory. The body is also read before authentication is checked, so unauthenticated clients can do this.",
+      "file": "server/app.js:52",
+      "severity": "could",
+      "recommendation": "Stop reading and return 413 above a small limit (e.g. 100 KB), and authenticate before reading the body."
+    },
+    {
+      "title": "Rate-limit table is never pruned",
+      "detail": "One entry per client address is added to `clients` and never removed, so memory grows with the number of distinct addresses seen. The 60/minute limit itself is correct (SPEC 10).",
+      "file": "server/middleware/rate-limit.js:9",
+      "severity": "could",
+      "recommendation": "Periodically delete entries whose window has expired."
+    },
+    {
+      "title": "A member can register for the same event more than once",
+      "detail": "register only checks capacity, not whether req.user.id already has a registration for the event, so one member can take several seats.",
+      "file": "server/routes/events.js:14",
+      "severity": "could",
+      "recommendation": "Return 409 if a registration for this event and member already exists."
+    }
+  ]
+}

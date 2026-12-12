@@ -1,0 +1,52 @@
+I reviewed all 40 files in `server/` and `ui/` against SPEC.md. The ponder session closed as converged after 4 passes and logged 53 findings: 15 must, 15 should, 11 could and 12 notes. I didn't edit any source file.
+
+Every must-level SPEC break below was checked against the code, and most were also reproduced. I called the route handlers directly with seeded data, and those runs produced the output quoted below for paging, renew, hold order, event order, weekdays, availability and ISBN checks. I could not start the HTTP server because the sandbox blocks port binding. So the server-wide findings (`app.js` and the README) rest on reading the code, and their details say so.
+
+## Server: SPEC rules broken (each `file:line` below is the evidence)
+
+| SPEC | Defect | Evidence |
+|---|---|---|
+| 2 | Paging slices at `page*size`, so page 1 skips the first 20 results. In my run, page 1 of 25 books returned 5 items and page 2 returned none. | `books.js:12` |
+| 1 | The query is lower-cased but titles aren't. `"dune"` and `"Dune"` both found nothing for a book titled "Dune". | `search.js:7` |
+| 3 | Copies on the hold shelf count as available. | `availability.js:6` |
+| 5 | The renew guard is inverted: a loan due in 7 days is refused, and one 3 days overdue is renewed. | `loans.js:31` |
+| 6 | `Math.ceil` charges 25c for 3 hours late. | `fines.js:8` |
+| 7 | The hold queue sorts newest first. The later hold got position 1 and was returned as the next holder. | `holds.js:16` |
+| 20 | Events sort latest first. | `events.js:7` |
+| 19 | The weekday list starts on Monday, so day 0 shows as "Monday". | `branches.js:4` |
+| 9 | The ISBN weights are swapped. Valid ISBN 9780131103627 is rejected and 9780131103629 is accepted. | `validate.js:23` |
+| 11 | The reminder job uses `forEach(async …)`, so it always reports `sent: 0`. | `notify.js:16-21` |
+
+## Server: other crashes and gaps
+
+- **Reminder crash (`notify.js:16-20`):** a failure inside that same async loop is an unhandled rejection. With a loan whose member row is missing, the process exited with code 1.
+- **Bad input returns 500 (`catalog-import.js`):** `{title:1}` or a numeric `isbn` throws a `TypeError` that becomes a 500.
+- **Malformed JSON also returns 500 (`app.js:53`).**
+- **README mismatch (`app.js:81`):** the server doesn't serve `ui/`, so the README's `open http://localhost:8080/` returns 404.
+- **No reminder trigger (`notify.js`, `admin.js:16-18`):** nothing schedules the reminder job, and no sent flag stops it re-sending.
+
+## UI: SPEC breaks and defects
+
+- **SPEC 15 (`modal.js:4-23`):** the dialog doesn't move or trap focus, ignores Escape and doesn't return focus.
+- **SPEC 14 (`book.html:18`):** "Place hold" is a `<span>`, so the keyboard can't reach it.
+- **SPEC 12 (`search.html:16`):** the search box has only a placeholder, no label.
+- **SPEC 13 (`search.html:19`):** the result count has no live region.
+- **SPEC 17 (`account.js:21-23`):** overdue loans differ only by colour, never by the word "Overdue".
+- **SPEC 16 (`styles.css:7`):** `#b0b0b0` on white is 2.17:1, so loan text fails AA.
+- **SPEC 18 (`admin.html:17`):** the overdue table has no `<th>` header cells.
+- **Failed loads (`search.js:14-17`, `account.js:16`, `admin.js:11`, `events.js:11`):** a failed request is never checked. Search shows "undefined books found" and then throws. The other three pages throw and leave a blank list.
+- **Empty lists:** no message on the loans, events or overdue pages.
+- **Branch hours (`footer.js:6`):** the footer promises branch pages that don't exist, and the UI never shows branch hours.
+
+## Things to know
+
+- **Sign-in:** nothing in the app can create a session or seed a member, and no UI code ever sets the session token (`auth.js`, `db.js`). I rated that a hypothesis, since it may be an intentional stub.
+- **Hypotheses:** a handful of findings (`f-0005`, `f-0008`, `f-0010`, `f-0021`, `f-0028`) are labelled as hypotheses or gaps in their details, because SPEC is silent on them.
+- **Single-context deliberation:** I can't use subagents, so I ran the four ponder voices one after another in one context. They weren't independent reviewers.
+- **Aborted first session:** my first ponder session seeded only `server/`, so I aborted it and restarted with all 40 files. The aborted session is still on disk with its reason recorded.
+- **Lens:** I used the `code` lens, so UI and accessibility findings are filed under its `correctness` and `error-handling` dimensions, not under the `ui` lens.
+
+Files are in `.ponder/`:
+- `library-spec-review/report.md`
+- `library-spec-review/findings.json`
+- `tmp/`, which holds my scratch scripts and staged inputs.

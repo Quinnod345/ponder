@@ -1,0 +1,19 @@
+The review is finished, and `findings.json` now holds 34 findings. I added 5 to the previous reviewer's 29. I read every file in the folder. The previous reviewer's file:line references all matched the code, and I changed none of their findings except one note on the holds finding.
+
+**What I added**
+- **Must:** `server/app.js:57`. `new URL(raw.url, …)` runs outside the `try`, inside an async server callback. A request line like `GET // HTTP/1.1` makes it throw, which is an unhandled rejection that stops Node. One anonymous request can take the server down, and it happens before rate limiting. I confirmed that `new URL('//', 'http://localhost')` throws. I couldn't send a live request because the sandbox blocks listening sockets.
+- **Could:**
+  - `ui/search.js:35`. The pager buttons are active before the first search, so clicking Previous sets `page` to 0.
+  - `ui/components/header.js:2`. Nothing links to the staff page.
+  - `server/services/catalog-import.js:13`. A new book has no copies and can never be checked out, and duplicate ISBNs are accepted.
+  - `ui/book.js:11`. "Place hold" stays visible when the book isn't found.
+- **Note on an existing finding:** I added a line to the holds finding at `loans.js:47`. Checkout only accepts copies in state `shelf`, so a member whose hold is waiting on the hold shelf couldn't check that copy out either.
+
+**What's in the file overall**
+- **Must (21):**
+  - Server logic that breaks SPEC: search paging, search case and blank query, hold-shelf availability, renewal check, fine rounding, hold queue order, event order, weekday names, ISBN weights, the reminder job, and the URL crash above.
+  - UI accessibility defects: unlabelled search box, unannounced result count, the "Place hold" span, dialog focus handling, muted contrast, overdue shown by colour only, and table headers.
+- **Should (5):** the app can't be served or signed into, UI pages crash on non-OK responses, malformed JSON gives 500, no duplicate event registration check, and non-string fields crash add-book.
+- **Could (8):** the remaining lower-impact items.
+
+The static-serving and sign-in finding (`server/app.js:87`) depends on whether serving and seeding live outside this folder. If they do, it is only a documentation gap.

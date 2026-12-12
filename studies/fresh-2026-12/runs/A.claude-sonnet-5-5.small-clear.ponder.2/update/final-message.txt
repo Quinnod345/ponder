@@ -1,0 +1,26 @@
+I updated the review through ponder in a new session, `checkout-review-rev2`. It converged after 3 passes with all 13 files graded, and `ponder verify` reconciles. Ponder can't reopen a closed session, so I started a new one. It carries over the earlier review's open findings as a baseline, and the changes appear as ledger entries. The old session `checkout-code-vs-spec-md-2026-12-11` is unchanged. I did not edit any source files.
+
+I re-ran the code in node to check each change below. `SPEC.md` and `reports/bug-417.md` are the only files newer than my first review.
+
+The revised review has 23 open findings: 10 of them are must-fix and 5 of them should-fix, plus the could-level lookup finding and the notes.
+
+## Retracted
+
+- **f-0004, discount codes not normalised.** SPEC 3 now says codes are matched exactly as typed, case-sensitive and untrimmed, on purpose. `src/discount.js:9` already does that, so the finding asked for what the spec now forbids.
+
+## Corrected
+
+- **f-0019, discount code feedback.** I removed the claim that sending the untrimmed code is a bug, because that now matches the spec. What remains is that the page never says whether a code was applied. That gap matters more now that `save10` silently does nothing.
+- **f-0001, quantity 0.** The title now says 1 to 10, and the finding still holds because `src/cart.js:13` accepts 0.
+- **f-0002, stock and cap checked against the increment only.** The cap case is now reachable: adding 6 oats twice gives a line of 12, over the new cap of 10. Before, I had called the cap case latent, because no item has stock above 40.
+- **f-0003, `removeOne` leaves the price stale.** I added the report 417 reproduction: 3 honey, then "Remove one", gives qty 2 but a line total of 2547 (3 × 849). The order payload at `ui/checkout.js:71` sends only `sku` and `qty`. So the wrong price on screen is certain, but I can't tell from this folder whether the server billed 2 or 3 jars.
+
+## New
+
+- **f-0023 (must):** `src/cart.js:13` still allows up to 99, and `addItem(oats, 11)` succeeds. Saved lines above 10 should be clamped rather than silently dropped by the catch at `ui/checkout.js:12-15`.
+- **f-0024 (could):** `lookupCode` reads inherited properties, so `'constructor'` returns `Object`. No total is wrong today, but "exactly as typed" should match the code table's own keys only.
+- **f-0022 (note):** report 417 is fully explained by f-0003, so I recorded it once as a note and not as a second defect.
+
+Every other finding holds unchanged: the totals and tax rules, the email label, the "Place order" div, field errors, focus visibility and the `loadLines` crash.
+
+Ponder's `apply --dry-run` for the new session lists 16 findings at should or above, the same count as before.

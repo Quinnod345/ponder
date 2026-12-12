@@ -1,0 +1,34 @@
+The review is finished: I found 16 problems across the 12 files, and none of the source was edited. The ponder session converged after 3 passes. Coverage is 12 of 12 files, `ponder verify` reconciles, and `ponder report` has been run. The full list is in the ledger at `.ponder/checkout-code-vs-spec-md-2026-12-12/`. I never ran the code, so every finding comes from reading it.
+
+## Must-fix: breaks SPEC.md
+
+| Finding | Evidence |
+|---|---|
+| f-0001: "Remove one" lowers `qty` but not `lineTotal`, so prices and totals don't follow (SPEC 7). | `src/cart.js:34`, `:40` |
+| f-0002: Stock and the 99 cap are checked only against the amount being added, not the resulting line quantity (SPEC 1, 6). Adding 8 coffee twice gives 16 against a stock of 8. | `src/cart.js:20-24` |
+| f-0004: Free shipping is tested on the undiscounted subtotal (SPEC 4). | `src/totals.js:18` |
+| f-0005: Tax includes shipping and is floored instead of rounded half-up (SPEC 5). | `src/totals.js:19` |
+| f-0006: Discount codes are case-sensitive and untrimmed (SPEC 3). | `src/discount.js:9` |
+| f-0008: The email field has only a placeholder and no label (SPEC 8). | `ui/checkout.html:33` |
+| f-0009: "Place order" is a `div`, so it can't be reached by keyboard and Enter doesn't submit (SPEC 8). | `ui/checkout.html:38`, `ui/checkout.js:80` |
+| f-0010: Validation errors are only a red border, with no text, no announcement, and no focus move (SPEC 8). | `ui/checkout.js:47-49`, `:58-65` |
+| f-0015: `*:focus{outline:none}` removes every focus ring, and only inputs get a faint border change (SPEC 8). | `ui/styles.css:44-50` |
+
+## Should-fix
+
+- **f-0003:** `isValidQuantity` accepts 0, and `removeOne` can take a zero-quantity line to -1 (`src/cart.js:13`, `:34-35`).
+- **f-0007:** `loadLines` doesn't check the shape of the stored JSON, so a stored `null`, `{}` or `[null]` crashes the page on load (`src/storage.js:16`, `ui/checkout.js:10-16`).
+- **f-0011:** Double-clicking sends duplicate orders, and the cart isn't cleared after success (`ui/checkout.js:55-77`).
+- **f-0012:** An empty basket shows nothing and can still be submitted with `lines: []` (`ui/checkout.js:21-45`, `:55-72`).
+- **f-0013:** Removing an item rebuilds the list and drops keyboard focus (`ui/checkout.js:23-35`).
+
+## Could-fix
+
+- **f-0014:** The email check is just `includes('@')`, and an unrecognised discount code gets no feedback (`ui/checkout.js:60`, `:40`).
+- **f-0021:** A saved line that no longer fits (for example, over stock) is dropped silently (`ui/checkout.js:10-16`).
+
+The remaining five findings are notes where the file is fine. `src/format.js`, `src/catalog.js`, `src/inventory.js`, `src/api.js` and `ui/icons/basket.svg` didn't break the spec. `pluralize` and `restock` are never used. The `src/api.js` note is a low-confidence hypothesis: `res.json()` could throw on an empty success body, and I can't confirm the server contract from this repo.
+
+The code lens has no accessibility dimension, so I graded the UI findings under `correctness` and tied them to SPEC 8.
+
+I also created `.ponder/` here, with the ledger and a few scratch files in `.ponder/tmp/`.

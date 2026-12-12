@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/services/notify.js",
+    "findings": [
+      {
+        "id": "x91b7fad4fb",
+        "title": "The reminder count is finalized before send attempts resolve",
+        "detail": "Array.forEach ignores the promises from its async callback. The job returns the initial sent count of zero while every increment happens after an await. A fixture verified that the mail stub was called and the job still returned {sent: 0}. A real mail transport alone would leave the job reporting zero after successful sends.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the send attempts and count successful sends before returning the job result."
+      },
+      {
+        "id": "xf0f1bcc504",
+        "title": "Reminder job reports sent=0 and can fail silently: forEach(async) is not awaited",
+        "detail": "SPEC 11: the reminder job reports how many emails it actually sent. sendDueReminders iterates with due.forEach(async ...) and returns { sent } immediately, before any callback has incremented the counter, so the response is always sent: 0 on the first await. A rejection inside a callback (for example a loan whose member is missing, member.email on null) is an unhandled promise rejection that can terminate the process on modern Node, and is never counted.",
+        "file": "server/services/notify.js:15-21",
+        "recommendation": "Use a for...of loop with await, count only after sendEmail resolves, and catch/skip per-loan failures."
+      },
+      {
+        "id": "x4e176982e1",
+        "title": "Reminder delivery only writes a log entry",
+        "detail": "The provided email sender logs the recipient and subject and then returns. The folder contains no implementation of the production mail relay mentioned in the comment. Even a manual run cannot deliver the emails required by SPEC.md §11.",
+        "file": "server/services/notify.js:7",
+        "recommendation": "Connect the sender to a mail transport and use the transport outcome to determine whether delivery succeeded."
+      },
+      {
+        "id": "x56a73326e7",
+        "title": "Reminder job always reports sent: 0 and can crash the process",
+        "detail": "sent is incremented inside due.forEach(async ...). forEach does not await the callbacks, so `return { sent }` runs before any sent += 1. I ran sendDueReminders with one matching loan and it returned { sent: 0 }. This breaks SPEC 11 ('reports how many emails it actually sent'). If a loan's member is missing, get() returns null and member.email throws inside the un-awaited async callback. That is an unhandled promise rejection, and on current Node it terminates the server (I confirmed this behaviour for an async rejection with no handler).",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Loop with for...of and await sendEmail, or use Promise.all over the loans. Skip loans with no member, and count only successful sends."
+      },
+      {
+        "id": "xdf899a5580",
+        "title": "Repeated reminder runs process the same loans again",
+        "detail": "The job selects qualifying loans solely by return status and due date. The manual action at ui/admin.js:33 can invoke it more than once. Two runs on the same date each called the logging sender for the same loan. A delivery transport would receive both attempts.",
+        "file": "server/services/notify.js:14",
+        "recommendation": "Track reminder delivery by loan and due date so repeated or overlapping runs deliver at most one reminder for that due date."
+      },
+      {
+        "id": "xd574945dab",
+        "title": "Reminder job always reports 0 sent and can crash the server (SPEC 11)",
+        "detail": "`due.forEach(async ...)` does not wait for the callbacks. `return { sent }` runs before any `sent += 1`, so the response always says sent: 0 and the admin UI shows 'Sent 0 reminders.' (admin.js:36). Errors inside the un-awaited callbacks are also unhandled: if get('members', ...) returns null (member.email on null) or sendEmail throws, it is an unhandled promise rejection, which terminates the Node process by default.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use a for...of loop with await (or Promise.allSettled), count only emails that succeeded, skip loans whose member is missing, and return the real count."
+      },
+      {
+        "id": "x03783525e6",
+        "title": "Reminder job is not idempotent: running it again emails everyone again",
+        "detail": "sendDueReminders selects every unreturned loan due in two days and nothing records that a reminder was sent. Verified: running it twice logged the same email twice. The admin page has a plain button that can be clicked repeatedly, and a scheduled run plus a manual one would double-send. SPEC says reminders go out two days before due, which implies once.",
+        "file": "server/services/notify.js:13",
+        "recommendation": "Store a reminderSentAt on the loan (or a log of sent reminders) and skip loans that already have one."
+      },
+      {
+        "id": "x14b3adfc94",
+        "title": "The supplied reminder transport never sends email",
+        "detail": "sendEmail only writes a log entry. No relay or alternate transport is wired in, so even a reminder run on the correct date cannot deliver the email required by SPEC.md:21.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect a mail transport whose promise resolves on successful handoff, and make the logging transport an explicit development option."
+      },
+      {
+        "id": "x866c10f4b8",
+        "title": "The reminder job returns before counting completed sends",
+        "detail": "forEach discards the promises from its async callbacks. The job snapshots sent before any awaited send resumes, so it reports zero even when a due-loan callback completes successfully. This breaks the reporting requirement in SPEC.md:21.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await all delivery outcomes before responding and count only successful deliveries."
+      },
+      {
+        "id": "x939a3e7d23",
+        "title": "Reminder job reports 0 emails sent and swallows failures",
+        "detail": "The loop uses forEach with an async callback, which is not awaited. `sent` is returned as 0 before any callback has incremented it, so the admin UI always shows 'Sent 0 reminders' (SPEC 11 requires the actual count). A member lookup returning null (line 17) or a failed send would become an unhandled promise rejection, which crashes the Node process by default.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use `for (const loan of due) { ... await sendEmail(...); sent += 1; }` with a try/catch per loan, and skip loans whose member is missing."
+      },
+      {
+        "id": "x1414008f86",
+        "title": "Due-date reminders are never delivered by the app",
+        "detail": "SPEC.md:21 calls for emails two days before a loan is due. The only job entry point is the explicit staff POST at server/app.js:35, and its delivery function only logs metadata. Starting the app neither schedules the job nor connects it to a mail transport.",
+        "file": "server/services/notify.js:7",
+        "recommendation": "Connect the job to a mail transport and run it daily on the same date basis used to select loans."
+      },
+      {
+        "id": "xe35bc614bc",
+        "title": "The reminder job reports zero before sends finish",
+        "detail": "Array.forEach does not await its async callbacks. The function returns the initial sent value before the increments after await can run. With two qualifying loans, both sender calls ran and the report still returned sent: 0. Callback failures also escape the job's returned promise.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await each send or collect and await all settled outcomes, then count successful sends and report failures."
+      },
+      {
+        "id": "x6a26962f5b",
+        "title": "The reminder job returns its count before sends finish",
+        "detail": "The async forEach callbacks update sent after an await, but the function returns the object immediately. A run with an eligible loan reaches the delivery function and still returns zero. This count would remain wrong with a real transport, contrary to SPEC.md:21.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the delivery results and count only the successful sends before returning."
+      },
+      {
+        "id": "x53c94f43ea",
+        "title": "Reminder job always reports sent: 0 and can crash the process",
+        "detail": "The reminders are sent inside `due.forEach(async ...)`. forEach does not await the callbacks, so `return { sent }` runs before any `sent += 1`, and the count returned to staff is always 0 (SPEC 11 requires the actual number). Failures are also unobserved: if a loan's member is missing, `member.email` throws inside the async callback, which becomes an unhandled promise rejection. On current Node versions that terminates the server.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use a for...of loop with await (or Promise.allSettled), skip or log members that are missing, and count only emails that were actually sent."
+      },
+      {
+        "id": "x1adbfe83ca",
+        "title": "Reminder job reports before sends finish",
+        "detail": "The asynchronous forEach callbacks increment sent after the response object has been created, so it reports zero even when email callbacks run. Rejections also escape the job.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await each send and report the number of successful sends, handling failures within the job."
+      },
+      {
+        "id": "x4621a1e9cb",
+        "title": "Reminder job reports sent: 0 and an email failure can crash the server",
+        "detail": "The loop is due.forEach(async ...). forEach does not await the callbacks, so `return { sent }` runs before any increment: the admin response always says 0 even when emails were sent (SPEC item 11: the job must report how many it actually sent). The callbacks are also fire-and-forget: member being null (line 18) or sendEmail rejecting becomes an unhandled promise rejection, which terminates the Node process by default.",
+        "file": "server/services/notify.js:15-21, ui/admin.js:36",
+        "recommendation": "Use for...of with await, skip loans whose member is missing, count only successful sends, and report failures."
+      },
+      {
+        "id": "x3adb431818",
+        "title": "The reminder job returns its count before sends finish",
+        "detail": "The async forEach callbacks increment sent after the send function resolves, while the report captures the earlier zero immediately. With one eligible loan, the current logging stub is called and the report returns zero. Replacing the stub with a real transport alone would still leave the reported count at zero, violating SPEC.md:21.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the delivery results and count only the successful sends before returning."
+      },
+      {
+        "id": "x696fba6182",
+        "title": "The reminder mail function only logs messages",
+        "detail": "The production relay appears in a comment, but the implemented function writes a log entry and returns without sending mail. Running the reminder job cannot deliver the emails required by SPEC.md:21.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Wire the mail function to the configured production transport and surface delivery failures to the reminder job."
+      },
+      {
+        "id": "xc87d544e59",
+        "title": "Reminder job reports zero before sends finish",
+        "detail": "The async callbacks passed to forEach continue past the return statement. The job returns {sent: 0} before incrementing the count for eligible reminders. This breaks SPEC.md §11.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await each delivery or collect and await delivery outcomes, then count successful sends."
+      },
+      {
+        "id": "x259c34abe4",
+        "title": "Reminder job always reports sent: 0 and can crash the process",
+        "detail": "sent is incremented inside due.forEach(async ...). forEach does not await the callbacks, so `return { sent }` runs before any sent += 1. I ran sendDueReminders with one matching loan and it returned { sent: 0 }. This breaks SPEC 11 ('reports how many emails it actually sent'). If a loan's member is missing, get() returns null and member.email throws inside the un-awaited async callback. That is an unhandled promise rejection, and on current Node it terminates the server.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Loop with for...of and await sendEmail, or use Promise.all over the loans. Skip loans with no member, and count only successful sends."
+      },
+      {
+        "id": "x06f36124b2",
+        "title": "Due-date reminders only produce log entries",
+        "detail": "The mail implementation in this checkout only writes a log entry. SPEC.md:21 requires emails to go out two days before the due date. The only entry point here is the manual staff endpoint at server/routes/admin.js:16, and the job selects loans based on the UTC date of that invocation.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect the job to a mail transport and provide a scheduler or a documented external trigger for the date-based run."
+      },
+      {
+        "id": "x83222a7f1a",
+        "title": "Running the reminder job twice emails the same members twice",
+        "detail": "sendDueReminders selects every open loan due two days from now and never records that a reminder was sent (no reminderSentAt flag on the loan). Staff can press 'Send due-date reminders' (admin.html:30) more than once, and the same loans are emailed each time. SPEC 11 says reminders go out two days before due, which reads as once. This is a hypothesis about intent (SPEC does not state idempotency).",
+        "file": "server/services/notify.js:12-22, ui/admin.html:30",
+        "recommendation": "Set loan.reminderSentAt after a successful send and exclude loans that have it in the filter."
+      },
+      {
+        "id": "x4a52d89c07",
+        "title": "The shipped reminder job never sends scheduled email",
+        "detail": "The delivery function only logs a message. Its sole entry point in the app is the manual staff route at server/app.js:35, so the app neither sends email nor runs the job automatically two days before due dates.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect the production mail transport and schedule a daily job for the existing two-day eligibility rule."
+      },
+      {
+        "id": "xf320bea139",
+        "title": "Reminder job always reports sent: 0 and can crash the process (SPEC 11)",
+        "detail": "due.forEach(async ...) does not wait for the callbacks, and `sent += 1` runs after an await, so `return { sent }` always returns 0. Verified: with one loan due in two days the email was logged but the job returned { sent: 0 } (the admin UI then shows 'Sent 0 reminders.'). Errors inside the async callback become unhandled promise rejections: with a loan whose member does not exist, member.email threw 'Cannot read properties of null' as an unhandled rejection, which terminates the Node process by default (my test installed a handler to observe it). The same applies if sendEmail itself rejects: the failure is never caught or counted anywhere, it just becomes an unhandled rejection.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use for...of with await (or Promise.allSettled), increment sent only after a successful sendEmail, skip loans whose member is missing, and return the real count."
+      },
+      {
+        "id": "x4c27a5225f",
+        "title": "Reminder log lines contain member email addresses",
+        "detail": "sendEmail logs the recipient address (line 9) at info level for every reminder. Personal data should not go into general logs.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Log the member id instead of the address."
+      },
+      {
+        "id": "xc48245f75c",
+        "title": "Reminder delivery only writes to logs",
+        "detail": "The checked-in sender logs an email record without delivering a message. The only job trigger is a manual staff request, so the app has no automatic reminder path.",
+        "file": "server/services/notify.js:7",
+        "recommendation": "Connect a production mail transport and schedule the job daily, recording successful deliveries to prevent duplicate notices on retry."
+      },
+      {
+        "id": "x19b15bee40",
+        "title": "Reminder job always reports 0 sent and can crash the process",
+        "detail": "due.forEach(async ...) does not await its callbacks, so `return { sent }` runs before any increment. The response always says sent: 0 (SPEC 11) and the admin UI shows 'Sent 0 reminders.'. If a loan's member is missing, get() returns null and member.email throws inside an un-awaited async callback; that is an unhandled rejection, which terminates Node by default. A failed sendEmail is also counted/ignored the same way.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use a for...of loop with await (or Promise.allSettled), skip loans with no member, and count only successful sends."
+      },
+      {
+        "id": "xdfc6152c47",
+        "title": "Reminder count is always 0 because forEach does not await async callbacks",
+        "detail": "sent is returned before any callback finishes, so the job reports 0 emails regardless. Spec requires the number actually sent.",
+        "file": "server/services/notify.js:16-21, SPEC.md:11",
+        "recommendation": "Use for...of with await (or Promise.allSettled) and count successes."
+      },
+      {
+        "id": "x42e20b1de1",
+        "title": "Reminder job always reports sent: 0, and does not wait for sends",
+        "detail": "",
+        "file": "server/services/notify.js",
+        "recommendation": ""
+      },
+      {
+        "id": "x0cdcec4f10",
+        "title": "The reminder job returns before its send count is known",
+        "detail": "forEach discards the promises from its async callbacks. The returned count is captured before the awaited calls increment it, so the staff page displays zero even when the job found eligible loans and attempted sending. Failures also fall outside the job's returned promise.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await each delivery or await the settled batch, then count confirmed sends and report failures explicitly."
+      },
+      {
+        "id": "x04a5a76493",
+        "title": "Reminder job always reports sent: 0 and does not wait for the emails",
+        "detail": "SPEC 11: the job reports how many emails it actually sent. sendDueReminders uses due.forEach(async ...) which does not await the callbacks, then returns { sent } straight away, before any increment runs. Reproduced with 3 loans due in two days: result { sent: 0 }. The admin UI (admin.js:36) therefore always shows 'Sent 0 reminders.' and a failed sendEmail becomes an unhandled promise rejection that can terminate the process.",
+        "file": "server/services/notify.js:15-21, ui/admin.js:36",
+        "recommendation": "Use for (const loan of due) with await and try/catch per email, counting only successes. Done when 3 due loans return sent: 3 and a throwing sendEmail is counted as not sent without crashing."
+      },
+      {
+        "id": "xac0630c4a4",
+        "title": "Reminder retries select loans already processed that day",
+        "detail": "The job selects open loans by due date alone and records no per-loan send outcome. Running it twice for the same day produced two mail attempts for the same loan. With a live transport, a manual rerun or retry after a partial failure could deliver repeated reminders.",
+        "file": "server/services/notify.js:14",
+        "recommendation": "Track successful reminders for each loan and due date. Retry unsent reminders and prevent concurrent runs from sending the same reminder twice."
+      },
+      {
+        "id": "x5f08212bb7",
+        "title": "Reminder job always reports sent: 0 and can crash the process (SPEC 11)",
+        "detail": "due.forEach(async ...) does not wait for the callbacks. `sent += 1` runs after an await, so `return { sent }` executes first and always returns 0 (the admin UI shows 'Sent 0 reminders.'). Errors inside the async callback, for example get('members', ...) returning null so member.email throws, or a sendEmail failure, become unhandled promise rejections, which terminate the Node process by default. A failed send would also be counted as sent.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use for...of with await (or Promise.allSettled), increment sent only after a successful sendEmail, skip loans whose member is missing, and return the real count."
+      },
+      {
+        "id": "x78f657337f",
+        "title": "Reminder delivery and scheduling are absent",
+        "detail": "The email function only logs and the job is invoked only by a manual admin action. The shipped application cannot deliver automatic two-day reminders.",
+        "file": "server/services/notify.js:7",
+        "recommendation": "Connect a mail transport and schedule the job with per-loan deduplication for retries and repeated runs."
+      },
+      {
+        "id": "xe10d064b0b",
+        "title": "The reminder job returns a zero count before sends complete",
+        "detail": "SPEC.md:21 requires the count of emails actually sent. The async forEach callbacks yield at server/services/notify.js:18, and the job returns its result before any callback increments sent.",
+        "file": "server/services/notify.js:21",
+        "recommendation": "Await delivery results and count successful sends before returning the response."
+      },
+      {
+        "id": "x56450f7e5c",
+        "title": "The reminder sender never delivers an email",
+        "detail": "The sender only logs the recipient, subject, and message length. The rest of the app contains no mail relay integration, so running the reminder job cannot deliver the email required by SPEC.md:21.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect the reminder sender to the production mail transport and resolve its promise only after the transport accepts the message."
+      },
+      {
+        "id": "xd19e6a7231",
+        "title": "Reminder job always reports sent: 0 and can crash the process",
+        "detail": "due.forEach(async ...) does not await its callbacks, so `return { sent }` runs before any `sent += 1`; the endpoint (and the admin dialog 'Sent N reminders') reports 0 regardless of emails sent (SPEC 11). Also, if a member record is missing, member.email throws inside an un-awaited async callback, producing an unhandled rejection that terminates the Node process.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use for...of with await (or Promise.allSettled), count successes, and guard against missing members."
+      },
+      {
+        "id": "x4a26f0e961",
+        "title": "Reminder job always reports sent: 0 (SPEC 11)",
+        "detail": "forEach(async ...) does not wait for the callbacks, so 'return { sent }' runs before any sent += 1. Reproduced: the email is logged but the job returns {\"sent\":0}. A rejection inside a callback (for example, a missing member) also escapes as an unhandled promise rejection rather than being counted.",
+        "file": "server/services/notify.js:16-21",
+        "recommendation": "Use for...of with await, count only sends that succeed, and handle or report failures per email."
+      },
+      {
+        "id": "x22a3192d78",
+        "title": "The documented app only logs reminders when staff trigger them",
+        "detail": "The checked-in mail function writes a log entry, and the manual staff endpoint at server/app.js:35 is the only wired trigger. The documented standalone app therefore delivers no email when a loan reaches two days before its due date as required by SPEC.md:21.",
+        "file": "server/services/notify.js:7",
+        "recommendation": "Connect the reminder job to a configured mail transport and schedule it to run on the day it uses to select loans."
+      },
+      {
+        "id": "x740506ec1a",
+        "title": "The reminder job returns its count before delivery completes",
+        "detail": "The asynchronous forEach callbacks increment sent only after awaiting the mail function. The job returns first. With one eligible loan, the mail stub logged one dispatch and the job returned a count of zero.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the delivery attempts and count only successful sends after they settle."
+      },
+      {
+        "id": "x0751fcaf75",
+        "title": "The shipped app never delivers scheduled reminder emails",
+        "detail": "The delivery function only logs the message, and the only entry point is a manually triggered staff endpoint. Borrowers therefore receive no email two days before a loan is due.",
+        "file": "server/services/notify.js:7-14, server/routes/admin.js:16-17, server/app.js:33-35, server/app.js:87-93, SPEC.md:21",
+        "recommendation": "Connect the delivery function to the production mail relay and arrange for a daily job to invoke the due-date selection, with retries that avoid duplicate deliveries."
+      },
+      {
+        "id": "x8c38585c62",
+        "title": "Reminders are re-sent on every run",
+        "detail": "Nothing records that a loan has been reminded, so each click of \"Send due-date reminders\" (admin.html:30) emails every matching member again.",
+        "file": "server/services/notify.js:14",
+        "recommendation": "Store reminderSentAt on the loan and skip loans that have it."
+      },
+      {
+        "id": "x08fbb848dc",
+        "title": "Due reminders have no scheduled delivery",
+        "detail": "The only trigger is the staff endpoint at server/app.js:35, and the sendEmail implementation only logs the message metadata. As shipped, even a manual run on the correct date sends no email. SPEC.md:21 requires emails to go out two days before the loan is due.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect a mail transport and schedule the job to run on the day its reminders are due."
+      },
+      {
+        "id": "xc63448bb9e",
+        "title": "Reminder job always reports sent: 0 and swallows send failures",
+        "detail": "SPEC 11: the job reports how many emails it actually sent. sendDueReminders iterates with due.forEach(async ...) (notify.js:16-20); forEach does not await the callbacks, so `return { sent }` (notify.js:21) runs before any increment and reports 0 (the log still shows the emails going out). The async callbacks are also unobserved: a sendEmail rejection or a missing member (member.email on null, notify.js:18) becomes an unhandled promise rejection, which terminates the Node process by default.",
+        "file": "server/services/notify.js:16-21",
+        "recommendation": "Use a for...of loop with await (or Promise.allSettled) and increment sent only after sendEmail resolves; catch and log per-loan failures; skip loans whose member is missing."
+      },
+      {
+        "id": "xa0a4a2f6ed",
+        "title": "Reminder emails are never delivered",
+        "detail": "The only sendEmail implementation writes an informational log entry. The production relay mentioned in the comment is absent from the delivery path, so the staff reminder action cannot send mail.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect sendEmail to the production mail relay and make its promise reflect whether the relay accepted the message."
+      },
+      {
+        "id": "x9da5e40464",
+        "title": "Reminder job always reports `sent: 0` and can crash the process (SPEC 11)",
+        "detail": "The loop is `due.forEach(async ...)`. forEach does not await the async callbacks, so `return { sent }` runs before any `sent += 1` executes. Verified: with one matching loan, `sendDueReminders()` returned `{ sent: 0 }`. SPEC requires the job to report how many emails it actually sent. Also, `member.email` throws if the member no longer exists; since the callback's promise is not awaited, that becomes an unhandled rejection, which terminates the Node process by default.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use a `for...of` loop with `await`, skip loans whose member is missing (or whose send fails), and increment `sent` only after a successful `sendEmail`."
+      },
+      {
+        "id": "x6e2d5dedf2",
+        "title": "The reminder job returns its count before processing finishes",
+        "detail": "The asynchronous forEach callbacks increment sent after their awaited calls finish. The outer function immediately returns the original value of zero, so the admin action reports zero even when eligible loans reach the delivery function.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the delivery outcomes before building the response and count successful deliveries."
+      },
+      {
+        "id": "x116bed6deb",
+        "title": "Reminder job reports sent: 0 (and can crash the process)",
+        "detail": "due.forEach(async ...) does not wait for the callbacks. `return { sent }` on line 21 runs before any `sent += 1`, so the count is always 0 even when emails go out. SPEC 11 says the job must report how many emails it actually sent. A thrown error inside the async callback (for example `member` is null on line 17, or sendEmail fails) becomes an unhandled promise rejection, which terminates Node 15+ by default.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use `for (const loan of due) { ... await sendEmail(...); sent += 1; }` with a null check on member and a try/catch per email, counting only successes."
+      },
+      {
+        "id": "xcdfe3be550",
+        "title": "Due-date reminders have no production sending path",
+        "detail": "The only caller is a staff action, and the mail function only writes a log entry. The shipped app sends no actual reminder email on the required day.",
+        "file": "server/services/notify.js:7-14, server/routes/admin.js:16-17, server/app.js:33-36, ui/admin.js:33-36, SPEC.md:21",
+        "recommendation": "Connect a mail transport and a daily job with delivery tracking to prevent duplicate sends on retries."
+      },
+      {
+        "id": "xdc77aac6b0",
+        "title": "Same-day reminder retries process loans again",
+        "detail": "The job selects all open loans due on the target date every time it runs and records no delivery state. Pressing the staff reminder button twice on the same day invokes the sender twice for the same loan (ui/admin.js:33 and server/routes/admin.js:16). With a working mail transport, each retry would send another copy.",
+        "file": "server/services/notify.js:14",
+        "recommendation": "Track one successful reminder per loan and due date and prevent overlapping runs from sending the same reminder twice."
+      },
+      {
+        "id": "x8cec36216a",
+        "title": "The reminder job returns before its sends finish",
+        "detail": "forEach ignores the promises from its async callbacks. One eligible loan invoked sendEmail but produced {\"sent\":0} because the result captured the counter before the increment. Delivery failures can also escape the route's error handling.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the deliveries, handle failures, and count only successfully completed sends before returning the result."
+      },
+      {
+        "id": "x30df0b00d8",
+        "title": "Reminder job always reports sent: 0 and can crash the process",
+        "detail": "SPEC 11: the job reports how many emails it actually sent. `due.forEach(async ...)` does not await the callbacks, so `return { sent }` runs before any `sent += 1` and always returns 0 (the admin UI then says 'Sent 0 reminders', ui/admin.js:36). Errors thrown inside the callbacks (e.g. `member` is null so `member.email` throws, or sendEmail rejects) become unhandled promise rejections, which terminate the process on current Node versions, and failed sends cannot be excluded from the count.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Use a `for...of` loop with `await` (or Promise.allSettled) and only count successful sends; skip loans whose member is missing."
+      },
+      {
+        "id": "x73f8d5f828",
+        "title": "Reminder job always reports sent: 0 and can crash the server on a failed send",
+        "detail": "sendDueReminders iterates with due.forEach(async ...) (notify.js:16-20). forEach does not await the async callbacks, so `return { sent }` (notify.js:21) executes before any `sent += 1` runs: the admin sees 'Sent 0 reminders.' (ui/admin.js:36) however many emails go out. The detached callbacks have no catch either: if sendEmail rejects (notify.js:7-10 says delivery goes through a mail relay in production), the rejection is unhandled, which terminates a default Node process, outside the try/catch at app.js:82; a missing member (notify.js:18) would do the same. SPEC 11 requires the count of emails actually sent.",
+        "file": "server/services/notify.js:12-22, server/routes/admin.js:16-18, ui/admin.js:36",
+        "recommendation": "Use for...of with await, wrap each send in try/catch, increment sent only after sendEmail resolves, and skip loans whose member is missing. Done when two due loans return sent 2 and a failing send is not counted and does not crash."
+      },
+      {
+        "id": "xc9cf03952e",
+        "title": "Nothing schedules the reminder job and each run re-emails everyone",
+        "detail": "No setInterval, cron or timer exists in server/ or ui/ (grep), so reminders only go out if a staff member clicks the admin button. sendDueReminders also records nothing on the loan, so every run for the same due date sends the same emails again; a double click or a second staff member duplicates all reminders. SPEC 11 says reminders go out two days before due. Moderate confidence because an external scheduler might call POST /api/admin/reminders.",
+        "file": "server/services/notify.js:12-21, server/routes/admin.js:16-18, ui/admin.html:30",
+        "recommendation": "Mark loans with reminderSentAt and skip them next run; add a daily timer or document the external caller. Done when two consecutive runs send each reminder once."
+      },
+      {
+        "id": "xdd1ca878fa",
+        "title": "The reminder delivery function only writes a log entry",
+        "detail": "SPEC.md:21 calls for reminder emails. The supplied sendEmail function logs the recipient, subject, and message length. The application contains no mail transport implementation, so running the job delivers no email.",
+        "file": "server/services/notify.js:7",
+        "recommendation": "Connect sendEmail to a mail transport and have it resolve only when the transport accepts the message."
+      },
+      {
+        "id": "xbdf5424b11",
+        "title": "The reminder job finalizes its count before sends finish",
+        "detail": "The job starts async forEach callbacks and returns the count before they resume after sendEmail. An eligible loan reached the stub email function and the job returned sent: 0. With a mail relay connected, successful sends would still be omitted from the response.",
+        "file": "server/services/notify.js:12-21, server/routes/admin.js:16-17, SPEC.md:21",
+        "recommendation": "Await each delivery result before returning and count only successful deliveries."
+      },
+      {
+        "id": "x2254ea8c65",
+        "title": "The shipped reminder workflow has no email delivery or schedule",
+        "detail": "sendEmail only logs the recipient and message metadata. The sole entry point is the staff POST at server/app.js:35, and there is no scheduled invocation in the folder. The shipped workflow therefore cannot deliver the two-days-before reminders required by SPEC.md:21.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect the job to an email transport and schedule the job to run daily against the due-date window."
+      },
+      {
+        "id": "x5cfc2d1e3c",
+        "title": "Rerunning reminders processes the same loan twice",
+        "detail": "The job is exposed through the staff action at ui/admin.js:34. Running it twice on the same UTC day with one eligible loan logged the same reminder twice. The selection checks the due date and return status but records no successful sends.",
+        "file": "server/services/notify.js:14",
+        "recommendation": "Deduplicate sends by loan and due date, including overlapping job runs. Record successful deliveries and allow failed deliveries to be retried."
+      },
+      {
+        "id": "x5731dfdb18",
+        "title": "Reminder job writes member email addresses into the log",
+        "detail": "sendEmail passes the recipient address to log.info on every reminder (notify.js:9), so anyone who can read the logs sees member addresses.",
+        "file": "server/services/notify.js:7-10",
+        "recommendation": "Log the member id, or a masked address, instead of the full address."
+      },
+      {
+        "id": "xfcc3f70a03",
+        "title": "Reminders are logged without being delivered",
+        "detail": "SPEC.md:21 requires reminder emails to go out two days before a loan is due. sendEmail only writes a log entry, and the only invocation path is the staff POST at server/app.js:35 and server/routes/admin.js:16–17. The shipped app has neither a delivery transport nor a scheduled run.",
+        "file": "server/services/notify.js:9",
+        "recommendation": "Connect the reminder job to an email transport and schedule it daily, counting only successful deliveries."
+      },
+      {
+        "id": "xf700f15073",
+        "title": "Reminder job always reports zero sent and ignores failures",
+        "detail": "due.forEach(async ...) discards the promises, so the function returns { sent: 0 } before any email runs and sent is incremented later. SPEC 11 requires the true count. A loan whose member is missing throws inside an unawaited promise (unhandled rejection that can crash the process), and a failing sendEmail is counted nowhere.",
+        "file": "server/services/notify.js:15-21, SPEC.md:21",
+        "recommendation": "Loop with for...of and await, count only successful sends, catch per-loan errors and report failures."
+      },
+      {
+        "id": "x86de6417cf",
+        "title": "The reminder job returns before it counts sends",
+        "detail": "forEach does not await its async callbacks. The job returns the initial sent count of zero before any callback increments it, even when an eligible loan reaches sendEmail. Callback failures also bypass the caller's error handling.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await delivery attempts and build the result from completed successful sends. Handle delivery failures within the job."
+      },
+      {
+        "id": "x5065a94984",
+        "title": "The reminder job reports zero before its send tasks finish",
+        "detail": "The async forEach callbacks increment sent after awaiting sendEmail. The job returns the initial zero before any increment. A local check with one due loan emitted one email log entry and returned zero. If a send task rejects, its rejection cannot reach the admin route through the job promise.",
+        "file": "server/services/notify.js:12-21, server/routes/admin.js:16-18, ui/admin.js:33-36, SPEC.md:21",
+        "recommendation": "Wait for the send tasks before returning and count successful outcomes."
+      },
+      {
+        "id": "x740f13dafb",
+        "title": "The reminder job reports zero before its sends finish",
+        "detail": "The included mailer simulates delivery by logging at server/services/notify.js:9. With one eligible loan, it logged one send and the job returned {sent: 0}. The async forEach callbacks increment sent only after the outer function has constructed its response. A rejected callback also bypasses the request's error handler. SPEC.md:21 requires the job to report completed sends.",
+        "file": "server/services/notify.js:16",
+        "recommendation": "Await the delivery operations and count confirmed successes before returning the report. Handle delivery failures within the job."
+      }
+    ],
+    "id": "r296a71a27e7e"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

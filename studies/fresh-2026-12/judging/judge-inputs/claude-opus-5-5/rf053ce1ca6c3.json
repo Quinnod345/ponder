@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/routes/events.js",
+    "findings": [
+      {
+        "id": "xfe7f500eeb",
+        "title": "Upcoming events are sorted latest-first",
+        "detail": "The sort compares b.startsAt to a.startsAt, giving descending order. SPEC 20 requires soonest to latest, and ui/events.js:13 renders the list in the order it receives it.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending: a.startsAt.localeCompare(b.startsAt) (or compare Date values)."
+      },
+      {
+        "id": "x8a71a96ce0",
+        "title": "Repeat registrations consume event capacity",
+        "detail": "Each submission inserts a new registration and accepts events that have already started.",
+        "file": "server/routes/events.js:11-16",
+        "recommendation": "Reject past events and make registration unique per member and event."
+      },
+      {
+        "id": "xdca20e8ab6",
+        "title": "Event registration allows duplicates",
+        "detail": "register never checks whether the member is already registered, so one member can register repeatedly and use up the capacity.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 if a registration for this member and event exists."
+      },
+      {
+        "id": "x9dceffa14c",
+        "title": "Same member can register for an event repeatedly",
+        "detail": "register counts existing registrations against capacity but never checks whether this member is already registered, so one member can fill all places.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Return 409 if a registration for (eventId, memberId) already exists."
+      },
+      {
+        "id": "x8c43804821",
+        "title": "Upcoming events appear latest first",
+        "detail": "The list uses descending string order for timestamps, which also need not match chronological order when offsets differ.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort by parsed start time ascending."
+      },
+      {
+        "id": "x6ab7ca5d4d",
+        "title": "A member can register for the same event repeatedly and use up its capacity",
+        "detail": "register counts registrations for the event and then inserts a new one without checking whether this member already has one. One member posting five times takes five seats, and can make a small event show as 'full' for everyone else.",
+        "file": "server/routes/events.js:14-17",
+        "recommendation": "Before the insert at events.js:16 return 409 'You are already registered.' when where('registrations', r => r.eventId === event.id && r.memberId === req.user.id) is non-empty. Done when a second registration by the same member returns 409 and does not change the count."
+      },
+      {
+        "id": "xe985ff60e7",
+        "title": "Duplicate event registrations consume additional seats",
+        "detail": "Repeated registration by the same member inserts new records, each of which counts toward capacity.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Make registration unique for each event and member and handle repeat submissions idempotently."
+      },
+      {
+        "id": "x370e635402",
+        "title": "Upcoming events are listed latest first",
+        "detail": "The sort is b.startsAt.localeCompare(a.startsAt), which is descending. SPEC 20 requires soonest to latest. Verified: events starting 5 Jan 2027 and 5 Jun 2027 come back as ['Late', 'Early']. The events page (ui/events.js) shows them in the order received.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending: a.startsAt.localeCompare(b.startsAt)."
+      },
+      {
+        "id": "x614d35dcf1",
+        "title": "Upcoming events are sorted latest first",
+        "detail": "The sort is b.startsAt.localeCompare(a.startsAt), which is descending. SPEC 20 requires soonest to latest, and events.js renders them in API order. Comparing ISO strings with localeCompare also breaks if the stored strings differ in format (for example offsets).",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending by instant: (a, b) => new Date(a.startsAt) - new Date(b.startsAt)."
+      },
+      {
+        "id": "x0b16e52722",
+        "title": "A member can register for the same event repeatedly",
+        "detail": "register counts rows but never checks whether req.user.id already has a registration, so one member can fill the capacity and lock others out.",
+        "file": "server/routes/events.js:14-16",
+        "recommendation": "Return 409 if a registration for (eventId, memberId) already exists."
+      },
+      {
+        "id": "xe3903ef6e3",
+        "title": "Registration accepts events that have already started",
+        "detail": "The public list hides events once they start at line 6, but registration only checks existence and capacity. A stale events page can still register someone for a past event.",
+        "file": "server/routes/events.js:13",
+        "recommendation": "Check startsAt when handling registration and reject registration once the event has started."
+      },
+      {
+        "id": "xd54a6625fa",
+        "title": "Upcoming events are listed latest first",
+        "detail": "The descending startsAt string sort puts later UTC events before nearer ones, and the UI renders them in the returned order at ui/events.js:13. String order can also differ from chronological order when timestamps use different offsets. SPEC.md:34 requires soonest to latest.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Compare parsed start times in ascending order."
+      },
+      {
+        "id": "xd6a8dd8247",
+        "title": "Upcoming events are sorted latest-first (SPEC 20)",
+        "detail": "The comparator is `b.startsAt.localeCompare(a.startsAt)`, which is descending. SPEC 20 requires soonest to latest, and the 'What's on' page renders the server order. Comparing ISO strings is also only correct when every value uses the same UTC offset.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending by parsed time: `new Date(a.startsAt) - new Date(b.startsAt)`."
+      },
+      {
+        "id": "x49d3290862",
+        "title": "Event registration has no duplicate check, so one member can fill the event",
+        "detail": "register() counts registrations and inserts a new one on every call without checking whether the same member is already registered. Repeated clicks on 'Register' consume capacity one seat at a time. holds.js:7-8 has the equivalent check for holds.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 when a registration already exists for (eventId, memberId)."
+      },
+      {
+        "id": "x7af8ff9b55",
+        "title": "Registration still succeeds after an event starts",
+        "detail": "The events list filters out started events at server/routes/events.js:6. An already-open events page keeps its Register button at ui/events.js:22, and the registration handler checks only that the event exists and has capacity. A patron can receive a successful registration message for an event that has already ended.",
+        "file": "server/routes/events.js:12",
+        "recommendation": "Reject registrations when the event has started and show that registration has closed."
+      },
+      {
+        "id": "xea9ac70800",
+        "title": "Same member can register for an event repeatedly",
+        "detail": "register only compares the total registration count with capacity; it never checks for an existing registration for this member and event, so one member can take every place. Past events can also be registered for by id, since only the list is filtered.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 when a registration for (eventId, memberId) exists, and reject events whose startsAt is in the past."
+      },
+      {
+        "id": "xe13a906f7a",
+        "title": "Upcoming events are not ordered by earliest start time",
+        "detail": "The API sorts upcoming events by descending timestamp string, and the UI renders that order at ui/events.js:13. With consistent ISO timestamps this shows the latest event first, and timestamps with different offsets can also sort out of chronological order. SPEC.md:34 requires the next event first.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending by the parsed start time."
+      },
+      {
+        "id": "x3deca48e84",
+        "title": "Upcoming events are sorted latest-first",
+        "detail": "The comparator is b.startsAt.localeCompare(a.startsAt), which is descending. SPEC 20 requires soonest to latest. I called listEvents with events in January and June 2027: the June event came first.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending: a.startsAt.localeCompare(b.startsAt) (or compare Date values)."
+      },
+      {
+        "id": "x013b9634f0",
+        "title": "Registration accepts events that have already started",
+        "detail": "The events list filters out events at or before the current time. The registration endpoint only checks existence and capacity, so someone using an event page left open can register after the listed event has started.",
+        "file": "server/routes/events.js:4-7, server/routes/events.js:11-17, ui/events.js:19-28",
+        "recommendation": "Apply the same future-start rule during registration and return a clear response when registration is closed."
+      },
+      {
+        "id": "xc285762787",
+        "title": "Upcoming events are sorted latest-first (SPEC 20)",
+        "detail": "listEvents sorts with `b.startsAt.localeCompare(a.startsAt)` (events.js:7), which is descending. SPEC 20: soonest to latest. The UI (events.js:12-13) renders in API order, so next week's event is shown below next year's. Executed in pass 2: events starting in 3, 1 and 2 days were returned in the order 3d, 2d, 1d.",
+        "file": "server/routes/events.js:5-8, ui/events.js:12-13, SPEC.md:34",
+        "recommendation": "Swap to a.startsAt.localeCompare(b.startsAt). Done = events at T+1d, T+3d, T+2d are returned in order T+1d, T+2d, T+3d."
+      },
+      {
+        "id": "x67c642ed34",
+        "title": "Repeat registrations consume extra event seats",
+        "detail": "The capacity lookup counts all registrations and a second request from the same member inserts another row. The handler also accepts existing events after their start.",
+        "file": "server/routes/events.js:11-17",
+        "recommendation": "Make registration idempotent per member and event and enforce the event start cutoff."
+      },
+      {
+        "id": "xa74c394fc6",
+        "title": "Upcoming events are sorted latest first",
+        "detail": "SPEC 20: upcoming events are ordered soonest to latest. listEvents sorts with b.startsAt.localeCompare(a.startsAt), i.e. descending, and the UI renders the array in the order received.",
+        "file": "server/routes/events.js:5-7, ui/events.js:12-13",
+        "recommendation": "Sort a.startsAt.localeCompare(b.startsAt) ascending."
+      },
+      {
+        "id": "xe5c674a65a",
+        "title": "Event registration does not check for duplicates or past events",
+        "detail": "register inserts a registration (line 16) without checking whether the member is already registered. It also accepts events whose startsAt has already passed, since listEvents only hides past events from the list. A member can register repeatedly and use up capacity.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Return 409 for a duplicate registration and for an event that has started."
+      },
+      {
+        "id": "xabe6168c06",
+        "title": "Event registration accepts repeat signups and past events",
+        "detail": "The handler checks only whether the event exists and has capacity. A repeat signup takes another seat for the same member, and a stale page can register after the event starts.",
+        "file": "server/routes/events.js:11-17, ui/events.js:19-29",
+        "recommendation": "Check the start time again on registration and make registration unique per event and member."
+      },
+      {
+        "id": "xeada235292",
+        "title": "Upcoming events are sorted latest-first instead of soonest-first",
+        "detail": "listEvents sorts with b.startsAt.localeCompare(a.startsAt), which is descending. The events page therefore shows the furthest-away event at the top and the next event last. SPEC.md:34 requires upcoming events ordered from soonest to latest.",
+        "file": "server/routes/events.js:5-8, SPEC.md:34",
+        "recommendation": "Swap the comparator to a.startsAt.localeCompare(b.startsAt)."
+      },
+      {
+        "id": "x0858cd1c9a",
+        "title": "Repeat registration takes another seat for the same member",
+        "detail": "The UI continues to offer Register after success and the server inserts a new registration each time. In a two-seat fixture a single member could register twice and leave the next member with a full event.",
+        "file": "server/routes/events.js:11-17, ui/events.js:19-30",
+        "recommendation": "Make registration unique per event and member and reflect the registered state in the UI."
+      },
+      {
+        "id": "x7ee7a1444c",
+        "title": "Members can register for the same event repeatedly, consuming capacity",
+        "detail": "register only checks the total number of registrations against capacity (lines 14-15) and never checks whether this member is already registered. One member can POST repeatedly and fill an event, locking everyone else out with 'This event is full.'. holds.js:7-8 shows the duplicate check pattern that is missing here.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 if a registration for (eventId, req.user.id) already exists before inserting."
+      },
+      {
+        "id": "xe1a7b4a237",
+        "title": "A member can register for the same event more than once",
+        "detail": "register() counts registrations and inserts without checking for an existing registration by the same member, so repeat clicks consume capacity. SPEC does not cover this, so it is a hygiene issue.",
+        "file": "server/routes/events.js:14-16",
+        "recommendation": "Return 409 if the member is already registered."
+      },
+      {
+        "id": "x4c3468e2d3",
+        "title": "Registration remains open for past events",
+        "detail": "The list excludes past events, but registration checks only event existence and capacity. A member with an older events page open can still receive a successful registration after the event starts.",
+        "file": "server/routes/events.js:13",
+        "recommendation": "Reject registration at or after the event's start time, and return a clear closed-registration message."
+      },
+      {
+        "id": "x1eecaaf6ff",
+        "title": "Upcoming events are sorted latest-first",
+        "detail": "SPEC 20: soonest to latest. The comparator is b.startsAt.localeCompare(a.startsAt) which is descending, so the furthest-away event is listed first.",
+        "file": "server/routes/events.js:5-7",
+        "recommendation": "Swap to a.startsAt.localeCompare(b.startsAt)."
+      },
+      {
+        "id": "x77654c5003",
+        "title": "One member can consume multiple seats at the same event",
+        "detail": "The capacity check counts all registration rows, and each submission inserts another row without checking whether that member is already registered. Repeating the Register action can fill an event with duplicate bookings.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Make registration unique per member and event and return the existing booking on a repeat submission."
+      },
+      {
+        "id": "x4033ce5e10",
+        "title": "Upcoming events are listed latest first",
+        "detail": "The comparator orders start strings in descending order, putting later upcoming events above sooner ones. Comparing strings can also misorder timestamps that use different offsets.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Compare parsed start times in ascending order."
+      },
+      {
+        "id": "x69ff6ce669",
+        "title": "Upcoming events are ordered latest first",
+        "detail": "The API sorts upcoming events by descending timestamp string, and the UI renders that order at ui/events.js:13. SPEC.md:34 requires the next event first. Comparing strings also fails to order timestamps by actual time when their offsets differ.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending by the parsed start time."
+      },
+      {
+        "id": "xa615a24086",
+        "title": "Coverage record for server/routes/events.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Upcoming events list the latest event first. One reader can take multiple seats at an event.",
+        "file": "server/routes/events.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x6de38115b9",
+        "title": "An open event page can register someone after the start",
+        "detail": "The list correctly filters past events, but a patron who leaves the page open across the start time can still click Register and get a confirmation. The write route checks existence and capacity but never rechecks the start.",
+        "file": "server/routes/events.js:4-17, ui/events.js:9-29",
+        "recommendation": "Recheck the start time when registering and show a registration-closed message when the event has started."
+      },
+      {
+        "id": "xcaee57bcbe",
+        "title": "Members can register for the same event repeatedly, consuming capacity",
+        "detail": "register only checks the total number of registrations against capacity (lines 14-15) and never checks whether this member is already registered. One member can POST repeatedly and fill an event, locking everyone else out with 'This event is full.' (verified: one member registering 4 times for a capacity-3 event got 201, 201, 201, 409). holds.js:7-8 shows the duplicate check pattern that is missing here.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 if a registration for (eventId, req.user.id) already exists before inserting."
+      },
+      {
+        "id": "xa379d2e4c9",
+        "title": "Upcoming events appear latest first",
+        "detail": "SPEC.md:34 requires soonest to latest. The comparator compares b.startsAt to a.startsAt, so ordinary ISO timestamps sort in descending order. Comparing strings also cannot reliably order timestamps with differing offsets.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Compare parsed start instants in ascending order."
+      },
+      {
+        "id": "xd81e8a1081",
+        "title": "Registering twice can consume two event places",
+        "detail": "The registration button remains actionable during and after success at ui/events.js:22. The server inserts a new registration for every request and counts each against capacity, so a double-click or retry by one reader can take a place from someone else.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Make registration unique per member and event, and show a pending then registered state in the UI."
+      },
+      {
+        "id": "xc032ea8f71",
+        "title": "Event registration allows duplicates",
+        "detail": "register never checks whether the member is already registered, so one member can register repeatedly, use up capacity and block others.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 if a registration for (eventId, memberId) already exists."
+      },
+      {
+        "id": "xbe8d3b3eed",
+        "title": "A member can register for the same event repeatedly and use up its capacity",
+        "detail": "register counts registrations for the event and inserts a new one without checking whether this member is already registered. One member can fill every place.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 if a registration for (eventId, memberId) already exists."
+      },
+      {
+        "id": "x468863196c",
+        "title": "Upcoming events are listed latest first",
+        "detail": "SPEC.md:34 requires soonest first. The comparator orders timestamp strings descending, placing later events ahead of earlier events even when all timestamps share the same UTC format.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort by ascending timestamp, comparing parsed instants so timezone offsets are handled correctly."
+      },
+      {
+        "id": "xbcd9586109",
+        "title": "One member can consume multiple seats at the same event",
+        "detail": "Registration checks the total seat count and then inserts a row without looking for a prior registration by the same member. The UI leaves the register button enabled after success. Two submissions by the same member both returned 201 and used two seats.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Enforce one registration per member and event. Return the existing registration or a clear conflict when the action is repeated."
+      },
+      {
+        "id": "xe6f1f82fb3",
+        "title": "Event registration has no duplicate check",
+        "detail": "A member can register for the same event repeatedly, and each call consumes a capacity slot, so one member can fill an event.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Return 409 if a registration for (eventId, memberId) exists."
+      },
+      {
+        "id": "x8dab222b52",
+        "title": "One member can register for the same event repeatedly and fill its capacity",
+        "detail": "register() counts registrations by eventId and inserts a new one for req.user.id without checking whether this member already registered, so repeated POSTs consume seats until 409 'This event is full.'",
+        "file": "server/routes/events.js:11-17",
+        "recommendation": "Return the existing registration (or 409) when one exists for the same eventId and memberId."
+      },
+      {
+        "id": "x186c829392",
+        "title": "Upcoming events are sorted by descending timestamp text",
+        "detail": "The sort compares start timestamps as descending strings. With two future UTC timestamps, it lists the farther-off event first, and the UI preserves that order at ui/events.js:13. Timestamps with different UTC offsets can also sort differently as text than by actual start time. SPEC.md:34 requires chronological order from soonest to latest.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Compare parsed start times in ascending order so chronological sorting also works across timestamp offsets."
+      },
+      {
+        "id": "x672f53474f",
+        "title": "Duplicate event registration allowed",
+        "detail": "A member can register repeatedly and consume capacity.",
+        "file": "server/routes/events.js:15",
+        "recommendation": "Reject a second registration by the same member for the same event."
+      },
+      {
+        "id": "x11588de007",
+        "title": "An open event page can register a member after the event starts",
+        "detail": "The event list excludes started events at server/routes/events.js:6. A page left open still shows its Register button at ui/events.js:21–28, and the registration route checks only the event's existence and capacity. A member can receive a registration confirmation and consume a seat after the event has started.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Reject registrations for events that have already started and update the event row with a closed registration status."
+      },
+      {
+        "id": "xa4bf1552dc",
+        "title": "Upcoming events appear farthest away first",
+        "detail": "The comparator sorts timestamp strings in descending order. The browser displays events in the order received (ui/events.js:13), so canonical timestamps put later events ahead of imminent ones, contrary to SPEC.md:34.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending by parsed start time, so ordering also works across timestamp offsets."
+      },
+      {
+        "id": "xa8de032fc8",
+        "title": "Event registration stays open after the event starts",
+        "detail": "The listing filters out started events, but the registration handler checks only existence and capacity. A member who leaves the event page open can register successfully after the start time using the button at ui/events.js:22.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Reject registrations for events that have started and tell patrons when registration has closed."
+      },
+      {
+        "id": "xe6a241ccdb",
+        "title": "A stale events page can confirm registration after the event starts",
+        "detail": "The listing hides already-started events at server/routes/events.js:6, but a page left open retains its Register button. The registration handler checks only that the event exists and has capacity. Clicking the stale button after the start time can still return success and display You're registered at ui/events.js:28.",
+        "file": "server/routes/events.js:13",
+        "recommendation": "Recheck the event start time when processing a registration and tell the user when registration has closed."
+      },
+      {
+        "id": "x1118ad5231",
+        "title": "Event registration allows duplicates and past events",
+        "detail": "`register` counts existing registrations but never checks whether this member is already registered, so one member can take every place. It also never checks that the event is still upcoming, although `listEvents` hides past events. Verified: the same member registering twice for one event got 201 both times.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 for a repeat registration by the same member and for an event whose `startsAt` is in the past."
+      },
+      {
+        "id": "x019e21b8cc",
+        "title": "Upcoming events appear latest first",
+        "detail": "The sort orders the start timestamps as descending strings. With two future UTC timestamps, the farther-off event is returned first and the UI preserves that order at ui/events.js:13, violating SPEC.md:34.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Compare parsed start times in ascending order so chronological sorting also works across timestamp offsets."
+      },
+      {
+        "id": "xcff4841eb2",
+        "title": "One member can take multiple seats in the same event",
+        "detail": "Each activation of Register inserts a fresh record and the UI leaves the action active after success. A member registered twice for a two-seat event, after which another member was told the event was full.",
+        "file": "server/routes/events.js:11-17, ui/events.js:19-29",
+        "recommendation": "Enforce one registration per event and member at the API, and show the resulting registered state in the UI."
+      },
+      {
+        "id": "x9e94432a74",
+        "title": "Upcoming events are sorted latest-first",
+        "detail": "listEvents sorts with b.startsAt.localeCompare(a.startsAt), i.e. descending. With events one day and nine days out, the nine-day event is listed first (verified). Violates SPEC 20.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort ascending: a.startsAt.localeCompare(b.startsAt) (or compare Date values)."
+      },
+      {
+        "id": "xb02d5369d1",
+        "title": "A member can register for the same event repeatedly and use up its seats",
+        "detail": "register counts existing registrations for the event (events.js:14) but never checks whether req.user.id already has one before inserting (events.js:16), so each click on the Register button (ui/events.js:22-29) takes another seat from capacity and returns 201. Not stated in SPEC.md.",
+        "file": "server/routes/events.js:14-17, ui/events.js:22-29",
+        "recommendation": "Look for an existing registration with the same eventId and memberId and return 409 'You are already registered.'"
+      },
+      {
+        "id": "x48eb0cf5df",
+        "title": "Registration remains open for events that have already started",
+        "detail": "The listing excludes past events, but the registration handler checks only existence and capacity. A page left open past the start time can still register a member for that event.",
+        "file": "server/routes/events.js:13",
+        "recommendation": "Apply the same start-time cutoff on the registration endpoint and report that registration has closed."
+      },
+      {
+        "id": "xd5d7958afd",
+        "title": "Registering twice for one event takes two seats",
+        "detail": "The registration button stays actionable after the confirmation at ui/events.js:28. The API checks total registrations against capacity and inserts a new row without checking for an existing registration by that member. Repeating the UI action can consume all remaining places for the same person.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Enforce one registration per member and event, and update the action to show that the member is already registered."
+      },
+      {
+        "id": "xc4a92db788",
+        "title": "A member can register for the same event repeatedly",
+        "detail": "register checks capacity but not whether the member is already registered, so one person can consume every seat.",
+        "file": "server/routes/events.js:11-18",
+        "recommendation": "Reject a second registration from the same member with 409."
+      },
+      {
+        "id": "x16948c5f0a",
+        "title": "Duplicate registrations consume event capacity",
+        "detail": "Each successful request inserts a new registration even when the same member is already registered, allowing repeat submissions to occupy multiple seats.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Enforce one registration per member and event and return the existing registration on repeat submissions."
+      },
+      {
+        "id": "x2fa9282ffd",
+        "title": "Upcoming events appear latest first",
+        "detail": "The comparator sorts timestamps in descending string order. Patrons see the most distant events first, and string order can also misorder timestamps with different offsets.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort by parsed start time ascending."
+      },
+      {
+        "id": "x560937539c",
+        "title": "Event registration allows duplicates",
+        "detail": "register only checks capacity. The same member can register repeatedly, each call inserting a new registration and consuming a seat, so one person can fill an event.",
+        "file": "server/routes/events.js:14",
+        "recommendation": "Return 409 if a registration for (eventId, memberId) already exists."
+      },
+      {
+        "id": "x9a672b526f",
+        "title": "Upcoming events are sorted latest-first",
+        "detail": "SPEC 20 wants soonest to latest. The comparator is `b.startsAt.localeCompare(a.startsAt)` (events.js:7), which is descending, so the furthest-away event is listed first.",
+        "file": "server/routes/events.js:5-7",
+        "recommendation": "Swap to `a.startsAt.localeCompare(b.startsAt)` or compare `new Date(a.startsAt) - new Date(b.startsAt)`. Done: the first item has the earliest startsAt."
+      },
+      {
+        "id": "x6bd1bb8649",
+        "title": "Event registration allows the same member to register repeatedly",
+        "detail": "register only checks capacity. A member can register many times and use up all capacity on one event.",
+        "file": "server/routes/events.js:16",
+        "recommendation": "Reject with 409 if a registration for the same eventId and memberId already exists."
+      },
+      {
+        "id": "xc6744f7490",
+        "title": "Upcoming events are sorted latest first",
+        "detail": "The comparator is b.startsAt.localeCompare(a.startsAt), which gives descending order, so the furthest-away event is at the top of What's on. SPEC 20 requires soonest to latest.",
+        "file": "server/routes/events.js:7",
+        "recommendation": "Sort with a.startsAt.localeCompare(b.startsAt) (or compare Date values)."
+      }
+    ],
+    "id": "rf053ce1ca6c3"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

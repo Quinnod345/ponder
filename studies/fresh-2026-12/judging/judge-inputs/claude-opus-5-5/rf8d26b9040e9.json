@@ -1,0 +1,94 @@
+{
+  "batch": {
+    "stageFixture": "small-update",
+    "file": "src/discount.js",
+    "findings": [
+      {
+        "id": "x7130045db1",
+        "title": "Discount codes are case-sensitive and not trimmed (SPEC 3)",
+        "detail": "lookupCode does CODES[input] on the raw string. \"save10\", \" SAVE10\" and \"FreeShip \" all miss, although SPEC 3 requires case-insensitive matching that ignores surrounding spaces. checkout.js passes the raw input value both for the totals and in the order payload. As a side note CODES[input] also resolves inherited keys such as \"constructor\"; that is harmless today because rule.kind is then undefined, but Object.hasOwn would be safer.",
+        "file": "src/discount.js:9, ui/checkout.js:40, ui/checkout.js:70",
+        "recommendation": "Normalise once: const key = String(input ?? \"\").trim().toUpperCase(); return Object.hasOwn(CODES,key) ? CODES[key] : null. Also send the normalised code in the order. Done when \"  save10 \" takes 10% off."
+      },
+      {
+        "id": "xbff44c2f54",
+        "title": "Discount codes are not case-insensitive or trimmed (SPEC 3)",
+        "detail": "lookupCode does CODES[input] with the raw string, so 'save10', ' SAVE10' and 'freeship ' return null and silently give no discount or free shipping. Bare property lookup on a plain object also means inputs such as 'constructor' return Object.prototype members; applyDiscount/waivesShipping then see a truthy rule with no matching kind and behave as no code, which is correct only by accident.",
+        "file": "src/discount.js:7-10, ui/checkout.js:40",
+        "recommendation": "Normalise with input.trim().toUpperCase() and look up with Object.hasOwn(CODES, key)."
+      },
+      {
+        "id": "xa6334fdc99",
+        "title": "An unrecognized discount code gets no feedback",
+        "detail": "An unknown code is priced the same as a blank code. Typing it only redraws the figures, leaving shoppers to infer from unchanged totals whether the code was accepted.",
+        "file": "src/discount.js:7-14, ui/checkout.js:40-44, ui/checkout.js:79, ui/checkout.html:35-39",
+        "recommendation": "Provide feedback beside the discount field when a code is checked and is unrecognized."
+      },
+      {
+        "id": "xde58711b77",
+        "title": "Discount codes are matched case-sensitively and without trimming",
+        "detail": "SPEC 3 says codes match case-insensitively, ignoring spaces before and after. lookupCode does CODES[input] on the raw string, so save10, Save10 and ' SAVE10 ' (a trailing space is easy to paste) all return null: no discount, no free shipping, and no message. ui/checkout.js:40 passes the raw input value straight through.",
+        "file": "src/discount.js:7-10, ui/checkout.js:40",
+        "recommendation": "Normalise in lookupCode with String(input).trim().toUpperCase() and look up with Object.hasOwn(CODES, key)."
+      },
+      {
+        "id": "x7174ff7cf5",
+        "title": "Discount codes are sensitive to case and surrounding spaces",
+        "detail": "Eligibility is determined by a direct lookup using the input as typed. A value such as “ save10 ” leaves a qualifying subtotal unchanged, and “freeship” leaves the shipping charge in place.",
+        "file": "src/discount.js:2-14, src/discount.js:20-21, ui/checkout.js:40, SPEC.md:6",
+        "recommendation": "Trim and uppercase the code in the shared lookup and use the same normalized code when sending the order."
+      },
+      {
+        "id": "x723d26bba3",
+        "title": "Discount lookup can resolve inputs other than exact supported strings",
+        "detail": "The shared lookup indexes a plain object directly. The string constructor resolves to an inherited function. A module caller can also pass an array containing SAVE10 and receive the 10% discount through property-key coercion.",
+        "file": "src/discount.js:9",
+        "recommendation": "Accept only string keys that are own entries in the discount table. Preserve their case and whitespace for exact matching."
+      },
+      {
+        "id": "x48b0745612",
+        "title": "discount.js matches revised SPEC 3: exact, case-sensitive, untrimmed lookup is deliberate",
+        "detail": "lookupCode returns CODES[input] for the raw string, so only exactly 'SAVE10' and 'FREESHIP' match, which is what SPEC 3 now requires (partner codes differ only by case). applyDiscount rounds once in integer cents (SPEC 2) and waivesShipping is a plain kind check. CODES[input] also resolves inherited keys such as 'constructor'; traced, rule.kind is then undefined, so nothing changes and it is not a defect. Do not add case-folding or trimming here: it would break SPEC 3.",
+        "file": "src/discount.js:7-10, src/discount.js:12-18, src/discount.js:20-22, SPEC.md:6",
+        "recommendation": "No change needed. Optionally use Object.hasOwn(CODES, input) to make the exact-match intent explicit."
+      },
+      {
+        "id": "xd04ecc5aca",
+        "title": "Unrecognized discount codes get no feedback",
+        "detail": "Typing an unknown code refreshes the totals without explaining that the code was rejected, and the raw string is still sent on checkout. The shopper has no field-level way to tell whether the code applied.",
+        "file": "src/discount.js:7-14, ui/checkout.js:40-44, ui/checkout.js:67-72, ui/checkout.js:79, ui/checkout.html:35-39",
+        "recommendation": "Show an adjacent, announced message when a nonblank code is unrecognized."
+      },
+      {
+        "id": "xf5eac7d7dc",
+        "title": "Discount codes require exact case and whitespace",
+        "detail": "The lookup indexes CODES with the original input. Values such as ` save10 ` and `freeship` are ignored even though requirement 3 says to trim surrounding spaces and match case-insensitively.",
+        "file": "src/discount.js:2-16, src/discount.js:20-21, SPEC.md:6",
+        "recommendation": "Trim and normalize case in the shared discount lookup so percentage discounts and shipping waivers use the same matching rules."
+      },
+      {
+        "id": "x9f99d98e62",
+        "title": "Code lookup reads inherited properties of the code table",
+        "detail": "lookupCode does CODES[input]. Inputs such as 'constructor', 'toString' or '__proto__' return an inherited object rather than null. applyDiscount and waivesShipping then see a rule with no matching kind and treat it as no code, so totals are right today, but any future rule check on truthiness would misfire.",
+        "file": "src/discount.js:7-10",
+        "recommendation": "Use Object.hasOwn(CODES, input) ? CODES[input] : null. Do not trim or change case (SPEC 3 forbids it)."
+      },
+      {
+        "id": "xb562a0c0ac",
+        "title": "Discount entry gives no status for an invalid code",
+        "detail": "An unrecognized code leaves all amounts unchanged and shows no message by the field. The input handler only reprices the basket, so it also never announces whether a code applied.",
+        "file": "src/discount.js:7-15, ui/checkout.html:35-39, ui/checkout.js:40-44, ui/checkout.js:79",
+        "recommendation": "Provide visible and announced feedback for an applied or unrecognized code."
+      },
+      {
+        "id": "x32c8d0270f",
+        "title": "Exact-match lookup conforms to revised SPEC 3",
+        "detail": "SPEC 3 now requires codes to be matched exactly as typed, case-sensitive, with no trimming. lookupCode does CODES[input] with no normalisation, SAVE10 applies 10 percent and FREESHIP waives shipping, and only one code can be entered. One residual: CODES is a plain object, so lookupCode('constructor') returns the inherited function rather than null. It has no kind, so no discount or shipping waiver applies and nothing breaks.",
+        "file": "src/discount.js:2-10, src/discount.js:12-22, SPEC.md:6",
+        "recommendation": "No change needed. Optionally use Object.hasOwn(CODES, input) so only declared codes match."
+      }
+    ],
+    "id": "rf8d26b9040e9"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

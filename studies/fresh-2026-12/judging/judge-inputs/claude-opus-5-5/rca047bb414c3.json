@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/db.js",
+    "findings": [
+      {
+        "id": "x375a516f38",
+        "title": "insert lets a record's own id override the generated id",
+        "detail": "insert builds { id: newId(...), ...record }, so a record that already carries an id replaces the generated one and can silently overwrite an existing row in the Map. No current caller passes an id (addBook and register pass explicit fields), so this is latent. It would become a data-overwrite bug if a handler ever spread request input into insert.",
+        "file": "server/db.js:12-16",
+        "recommendation": "Put id last: { ...record, id: newId(...) }."
+      },
+      {
+        "id": "xb016d72896",
+        "title": "The application has no data source for inventory, branches, or events",
+        "detail": "The store starts with empty collections. Branch and event handlers only read those collections, and staff book creation at server/services/catalog-import.js:13 inserts bibliographic records alone. The shipped app has no seed, import, or creation path for copy, branch, or event records, so checkouts lack inventory and the branch and event lists stay empty. Restarting also clears records created during use.",
+        "file": "server/db.js:5",
+        "recommendation": "Load the library's operational data at startup and persist records that need to survive restarts. Provide a supported way to maintain copy, branch, and event records."
+      },
+      {
+        "id": "xae7dfc9051",
+        "title": "In-memory store is small and correct; update() returns the live row",
+        "detail": "Collections are Maps keyed by id and every helper is a one-liner with no hidden state. update() mutates and returns the stored row itself, and loans.js:46-48 relies on that aliasing when it spreads `loan` after updating it. That works but is an implicit contract: a future copy-on-write store would silently break giveBack's response.",
+        "file": "server/db.js:22-27, server/routes/loans.js:46-48",
+        "recommendation": "Leave as is, or have giveBack use the object returned by update() so it no longer depends on aliasing."
+      },
+      {
+        "id": "xc470ac1b77",
+        "title": "Library records disappear on restart",
+        "detail": "All tables are process-local Maps and begin empty on every launch. This matches the README design, but a live service would lose lending and circulation records.",
+        "file": "server/db.js:2-15",
+        "recommendation": "Define a durable backing store before using the app for live records."
+      },
+      {
+        "id": "x93d86857d2",
+        "title": "In-memory store is consistent",
+        "detail": "insert/get/update/all/where behave as documented; id prefixes (first two letters of each collection) do not collide for the collections in use. No spec issues.",
+        "file": "server/db.js:12-35",
+        "recommendation": "None."
+      },
+      {
+        "id": "x15326c9ed8",
+        "title": "File coverage",
+        "detail": "Traced collection creation, insertion order, and update behavior while verifying sessions, holds, loans, and registrations.",
+        "file": "server/db.js:5",
+        "recommendation": ""
+      },
+      {
+        "id": "xcbac009f4a",
+        "title": "Coverage note",
+        "detail": "Traced in-memory initialization, insertion order, record lookup, update, and filtering through the affected routes.",
+        "file": "server/db.js:5-35",
+        "recommendation": ""
+      },
+      {
+        "id": "x9602fbd415",
+        "title": "A fresh launch has no usable member or staff session",
+        "detail": "The in-memory tables start empty. Authentication looks up a session and member, but no registered route or startup step provisions either, and the UI only reads an existing token. Member and staff actions are therefore unavailable through the documented launch even if the static files are served separately.",
+        "file": "server/db.js:5-15, server/middleware/auth.js:4-19, server/app.js:18-36, server/app.js:87-93, ui/account.js:7, ui/admin.js:7, README.md:10",
+        "recommendation": "Provide a working session provisioning and sign-in path for the in-memory app, with a documented first staff setup."
+      },
+      {
+        "id": "x8bf422a99f",
+        "title": "A fresh server has no library data or usable accounts",
+        "detail": "The store starts empty. No startup code loads books, copies, branches, events, members, or sessions. The staff route that can add a book itself requires an existing staff session. From the documented startup, public lists remain empty and authenticated workflows have no way to begin.",
+        "file": "server/db.js:5-9, server/app.js:18-36, server/app.js:87-93, server/middleware/auth.js:4-19",
+        "recommendation": "Add a documented bootstrap procedure that loads operational library records and a sign-in or provisioning path for members and staff."
+      },
+      {
+        "id": "xa54bba58ea",
+        "title": "A fresh start has no usable member or staff sessions",
+        "detail": "The in-memory store starts empty, and the route table at server/app.js:18 has no sign-in or provisioning route. Authentication at server/middleware/auth.js:6 requires an existing session and member. The UI reads a token from localStorage, for example at ui/account.js:7, but no page obtains one. After the documented startup, members and staff cannot use any authenticated workflow.",
+        "file": "server/db.js:5",
+        "recommendation": "Provide a usable sign-in and account provisioning path, including a supported way to set up the first staff account."
+      },
+      {
+        "id": "xe3ce40c41a",
+        "title": "Coverage grade for server/db.js",
+        "detail": "Checked Map insertion order, lookup defaults, mutation semantics and empty initialization.",
+        "file": "server/db.js:1-36",
+        "recommendation": ""
+      },
+      {
+        "id": "x8dcd73e0cf",
+        "title": "Fresh installations cannot populate copies, branch hours, or events",
+        "detail": "The store starts empty and startup does not seed it. The staff create route inserts a book record only, and there is no route to add copies, branches, or events. Checkout requires an existing shelf copy. Even after staff authentication is solved, new titles therefore cannot be checked out and the branch and event feeds remain empty.",
+        "file": "server/db.js:5-9, server/app.js:18-36, server/app.js:87-93, server/services/catalog-import.js:13-18, server/routes/loans.js:7-9, server/routes/branches.js:6-10, server/routes/events.js:4-8",
+        "recommendation": "Provide a documented loading or management path for copies, branch records, and events."
+      },
+      {
+        "id": "x959c159211",
+        "title": "Reviewed lazy in-memory tables, insertion order, identity lookup, live object updates and snapshot filtering. The session establishment defect is recorded at the auth boundary.",
+        "detail": "",
+        "file": "server/db.js:3",
+        "recommendation": ""
+      },
+      {
+        "id": "x12ce079dcb",
+        "title": "The documented setup cannot load copies, branches, or events",
+        "detail": "The store starts empty. The API route table at server/app.js:18 exposes branch and event reads, and the repository has no startup load or route that creates branches, events, or copies. Staff book creation inserts only a book record at server/services/catalog-import.js:13. Under the documented setup, availability always shows zero copies, the branch and event APIs return empty lists, and checkout cannot find a copy.",
+        "file": "server/db.js:5",
+        "recommendation": "Load these records from a supported data source or provide staff workflows to manage inventory, branches, and events."
+      },
+      {
+        "id": "x567bb6fe5d",
+        "title": "Store is correct for a single-threaded in-memory map",
+        "detail": "All operations are synchronous so there are no interleavings. insert spreads record after id so a caller-supplied id would override the generated one; update returns the live row (callers must not mutate it).",
+        "file": "server/db.js:12-27",
+        "recommendation": "Put id after the spread; document that rows are live references."
+      },
+      {
+        "id": "xf2dc7d5917",
+        "title": "The documented startup has no way to load copies, events, or branch hours",
+        "detail": "The store starts empty and the startup and route wiring at server/app.js:18 supplies no loader or writer for copies, branches, or events. Adding a book inserts only a catalogue record at server/services/catalog-import.js:13. Even with authenticated users and catalogue records, the documented app cannot stock a loanable copy, list an event, or display branch hours.",
+        "file": "server/db.js:5",
+        "recommendation": "Load inventory, branch, and event data during startup or provide a supported way to administer those records."
+      },
+      {
+        "id": "x91a499ca93",
+        "title": "Restarting the process discards library records",
+        "detail": "All rows are held in process-local maps. A restart loses staff catalogue additions, loans, returns, hold queues, and event registrations. The README documents the in-memory store, and the app ships without durable backing for these writes.",
+        "file": "server/db.js:2-34, server/services/catalog-import.js:13-18, server/routes/loans.js:41-48, server/routes/holds.js:4-10, server/routes/events.js:11-17, README.md:6",
+        "recommendation": "Persist the library records and verify that they survive a restart."
+      },
+      {
+        "id": "x64ed009c7c",
+        "title": "A fresh instance cannot establish a member or staff session",
+        "detail": "The store starts empty, loadUser only looks up an existing token, and the app routes neither provision nor sign in users. The UI only reads an existing session token. On a documented fresh start, account, hold, registration and staff actions all require a session the app cannot establish.",
+        "file": "server/db.js:5-10, server/middleware/auth.js:4-19, server/app.js:17-36, ui/account.js:7, ui/book.js:23-26, ui/events.js:22-26, ui/admin.js:7",
+        "recommendation": "Provide a supported way to provision users and obtain a session, with a visible sign-in entry point and the existing role checks."
+      },
+      {
+        "id": "x2e37fdbeb4",
+        "title": "A fresh server has no way to provision sessions or library inventory",
+        "detail": "The in-memory database starts empty, and no route or startup code creates a session, member, copy, branch, or event. The UI only retrieves an existing session token, so member and staff workflows are unavailable on a fresh run even if the pages are hosted.",
+        "file": "server/db.js:5-15, server/app.js:18-36, server/app.js:87-93, server/middleware/auth.js:4-18, ui/account.js:7, ui/admin.js:7",
+        "recommendation": "Provide usable startup data or provisioning for the required records and a supported way to establish member and staff sessions."
+      },
+      {
+        "id": "x0ab41e45a6",
+        "title": "Fresh installations cannot establish member or staff sessions",
+        "detail": "Every protected workflow needs a session already in the in-memory store. The application starts with empty Maps and provides no member/session provisioning route or sign-in UI. The browser only reads a preexisting token. Account, holds, event signup, and staff actions start inaccessible.",
+        "file": "server/db.js:5-9, server/middleware/auth.js:4-7, server/app.js:18-36, ui/account.js:7, ui/book.js:25, ui/events.js:25, ui/admin.js:7",
+        "recommendation": "Provide account and session provisioning for a fresh install and a browser sign-in flow."
+      },
+      {
+        "id": "x25b7394a6f",
+        "title": "In-memory store is simple and consistent",
+        "detail": "table/insert/get/update/all/where are small and correct for their use. Id prefixes from the first two letters of each collection do not collide. No defect found.",
+        "file": "server/db.js:7-35",
+        "recommendation": "No change."
+      },
+      {
+        "id": "x5e6aa85f65",
+        "title": "The shipped process has no way to load copies, branches, or events",
+        "detail": "A fresh instance initializes an empty Map. Staff can add a book record, but the app provides no loading path for physical copies, branch hours, or events. Adding a title leaves it with zero copies and leaves the branches and events APIs empty.",
+        "file": "server/db.js:5-15, server/app.js:18-36, server/app.js:87-93, server/services/catalog-import.js:13-18, server/routes/branches.js:6-11, server/routes/events.js:4-8, server/services/availability.js:5-10",
+        "recommendation": "Load or provide staff workflows for copies, branches, and events so the documented instance can use those features."
+      },
+      {
+        "id": "x3ddc5ebc7b",
+        "title": "The running app has no way to create copies, branches or events",
+        "detail": "The in-memory store starts empty and the only catalogue write creates a book record. No startup code or API route inserts a copy, branch or event. Even after session provisioning and a successful staff book import, checkout has no copies to lend and the branch and event lists stay empty.",
+        "file": "server/db.js:5-15, server/app.js:18-36, server/app.js:87-93, server/services/catalog-import.js:13-18, server/routes/loans.js:7-10, server/routes/branches.js:6-11, server/routes/events.js:4-8",
+        "recommendation": "Provide a documented data-loading path for copies, branches and events, and give staff a way to add physical copies to catalogue titles."
+      },
+      {
+        "id": "x6230e83c4c",
+        "title": "There is no way to establish a member or staff session",
+        "detail": "Protected calls require a session row that resolves to a member. The in-memory store starts empty, no route or startup path creates members or sessions, and the browser only reads an existing token. A fresh instance cannot use the account, holds, event registration, or staff workflows through the app.",
+        "file": "server/db.js:5-15, server/middleware/auth.js:4-19, server/app.js:18-36, server/app.js:87-93, ui/account.js:7, ui/admin.js:7, ui/book.js:25, ui/events.js:25",
+        "recommendation": "Provide a documented way to provision members and staff and establish sessions through the app."
+      },
+      {
+        "id": "xbe07905128",
+        "title": "Fresh installs cannot sign in as a member or staff",
+        "detail": "The in-memory collections begin empty. The server only looks up preexisting session tokens, the route table has no session or member creation path, and the UI only reads a token from local storage. A fresh instance cannot use loans, holds, registration or staff actions.",
+        "file": "server/db.js:5-9, server/middleware/auth.js:4-19, server/app.js:18-36, ui/account.js:7",
+        "recommendation": "Provide member and staff provisioning and a sign-in flow that issues sessions."
+      },
+      {
+        "id": "xf2bc13e5bf",
+        "title": "In-memory store is simple and consistent",
+        "detail": "table/insert/get/update/all/where are synchronous Map operations, so handlers run without interleaving and ids come from randomUUID. update returns null for a missing row and callers check it. Data is lost on restart, which README states.",
+        "file": "server/db.js:5-35",
+        "recommendation": "No change."
+      },
+      {
+        "id": "x0205086f3c",
+        "title": "A generated ID collision silently overwrites an existing record",
+        "detail": "The ID generator keeps only the first 12 hex characters of the UUID at server/util/ids.js:5, and insert writes directly to the map without checking whether the key exists. With two distinct UUIDs that share those retained characters, inserting the second book silently replaces the first. The same insertion logic is used for loans and holds.",
+        "file": "server/db.js:14",
+        "recommendation": "Use the full UUID and ensure inserts never replace an existing key."
+      },
+      {
+        "id": "x91cc5b28e3",
+        "title": "The running app has no source for copies, branches, or events",
+        "detail": "The store starts empty and the routes in server/app.js:18 provide no way to populate these three collections. Even with a valid staff session, adding a title only creates a book record at server/services/catalog-import.js:13. A normal run therefore has zero lendable copies and empty branch and event lists.",
+        "file": "server/db.js:5",
+        "recommendation": "Load the library's copy inventory, branches, and events at startup or provide a staff workflow to populate them."
+      },
+      {
+        "id": "x8913f656eb",
+        "title": "A clean startup has no way to sign in or provision core records",
+        "detail": "The in-memory collections start empty. Every protected operation resolves an existing session and member, but the route table and startup have no login, seed, or provisioning path. Even with the HTML served, members and staff cannot obtain a session, and copies, branches, and events cannot be populated through the app.",
+        "file": "server/db.js:5-15, server/app.js:18-35, server/app.js:87-93, server/middleware/auth.js:4-19, ui/account.js:7",
+        "recommendation": "Provide a documented bootstrap path for staff, member sessions, and initial catalogue and branch data, with a sign-in flow for the UI."
+      },
+      {
+        "id": "x1d12f443b9",
+        "title": "A fresh server has no way to provision users or library data",
+        "detail": "The in-memory store starts empty. The startup and route table at server/app.js:18 and server/app.js:87 never load records or create members, sessions, copies, branches, or events. Authentication requires existing members and sessions at server/middleware/auth.js:4, so a fresh instance cannot authenticate any user, including the staff member needed to add the first book.",
+        "file": "server/db.js:5",
+        "recommendation": "Provide a documented startup import or development seed and a supported way for members and staff to establish sessions."
+      },
+      {
+        "id": "xe13eafd649",
+        "title": "Library records disappear on restart",
+        "detail": "The documented in-memory store holds its collections in process-local maps. Restarting the server discards the entered catalog and all circulation, hold, and registration records.",
+        "file": "server/db.js:5",
+        "recommendation": "Use durable storage for production records and preserve consistent loan, copy, and hold updates across restarts."
+      },
+      {
+        "id": "xf9ae6aa3ad",
+        "title": "An ID collision silently overwrites an existing book",
+        "detail": "The ID generator keeps only the first 12 hexadecimal digits of a UUID at server/util/ids.js:5. In a deterministic check, two different UUIDs with that prefix gave two distinct books the same ID. The second insert replaced the first record, leaving only the second title in the catalogue. Existing copies and holds that reference that ID would now refer to the wrong title.",
+        "file": "server/db.js:14",
+        "recommendation": "Use the complete UUID and check that the generated key is unused before inserting. Retry on collision so adding a record cannot overwrite an existing one."
+      },
+      {
+        "id": "x7b70a0a928",
+        "title": "Library records disappear at restart",
+        "detail": "The documented in-memory store has no durable backing for loans, holds, or registrations.",
+        "file": "server/db.js:5-15",
+        "recommendation": "Persist circulation and catalogue records before using the service for live operations."
+      },
+      {
+        "id": "xff0021fae7",
+        "title": "A fresh instance has no way to load branch hours or events",
+        "detail": "The store starts empty and startup performs no data import. The branch and event routes at server/app.js:22 only read the two collections or register a member for an existing event. A running instance therefore cannot provide any branch hours or upcoming events, regardless of the weekday and sorting fixes for SPEC.md:33 and SPEC.md:34.",
+        "file": "server/db.js:5",
+        "recommendation": "Load branch hours and events at startup or give staff a supported way to populate both collections."
+      },
+      {
+        "id": "x64ae7405c3",
+        "title": "The running app cannot load copies, branches or events",
+        "detail": "The in-memory tables start empty, startup loads no data, and no route creates copies, branches or events (server/app.js:18). The staff catalogue importer only inserts book metadata (server/services/catalog-import.js:13), so even a book added by authenticated staff has no lendable copies. Branch and event listings also remain empty.",
+        "file": "server/db.js:5",
+        "recommendation": "Load the library's inventory, branches and events at startup or provide a supported means to populate those records."
+      },
+      {
+        "id": "x9e221df749",
+        "title": "The app offers no way to obtain a usable session",
+        "detail": "Every protected workflow requires an x-session token that matches an in-memory session and member. The store starts empty, the route table exposes no login or provisioning, and the browser only reads a token from local storage. A normal startup leaves member and staff workflows locked even if the UI is served.",
+        "file": "server/db.js:5-9, server/middleware/auth.js:4-18, server/app.js:18-35, ui/account.js:7, ui/admin.js:7",
+        "recommendation": ""
+      },
+      {
+        "id": "x640cb33514",
+        "title": "Startup provides no source for copies, branches, or events",
+        "detail": "The in-memory collections start empty. None of the routes in server/app.js:18 creates copies, branches, or events, and the catalogue add operation creates only a book record at server/services/catalog-import.js:13. The shipped startup cannot populate these workflows.",
+        "file": "server/db.js:5",
+        "recommendation": "Load the library's inventory, branch hours, and events at startup or provide a supported import and management workflow."
+      },
+      {
+        "id": "x0b8b606070",
+        "title": "Restarting the server loses circulation records",
+        "detail": "The documented in-memory store keeps every collection in a process-local Map. Using it for live circulation would discard catalog changes, loans, holds, and event registrations at restart, including the records staff need to reconcile books already checked out.",
+        "file": "server/db.js:5",
+        "recommendation": "Back live library operations with durable storage and commit linked changes, such as a loan and its copy state, in the same transaction."
+      },
+      {
+        "id": "x35466981e0",
+        "title": "There is no way to sign in through the app",
+        "detail": "Member and staff actions require a stored session. The app starts with an empty session store, exposes no session creation route, and the UI only reads a token from local storage. A fresh visitor cannot open their loans, place holds, or register for events through the site.",
+        "file": "server/db.js:5-9, server/middleware/auth.js:4-19, server/app.js:18-36, ui/components/header.js:2-7, ui/account.js:7, ui/book.js:23-26, ui/events.js:22-26",
+        "recommendation": "Provide a sign-in entry point that establishes a valid session and returns users to the action they started."
+      },
+      {
+        "id": "x120ef424f0",
+        "title": "The app has no way to sign in",
+        "detail": "Member and staff operations require an existing x-session token, but startup begins with empty in-memory collections and no route issues sessions. The header exposes Your loans with no sign-in entry. Once the website is served, ordinary users still cannot reach the signed-in flows.",
+        "file": "server/db.js:5-9, server/app.js:18-36, server/middleware/auth.js:4-19, ui/components/header.js:2-7, ui/account.js:7",
+        "recommendation": "Provide an entry point that establishes a session before offering protected actions."
+      },
+      {
+        "id": "x8f9032989e",
+        "title": "Library records disappear on restart",
+        "detail": "The documented in-memory store keeps mutations in a process-local Map. Restarting the service discards added books, active loans, holds, and event registrations.",
+        "file": "server/db.js:14",
+        "recommendation": "Back the production store with durable storage and verify that circulation records survive a restart."
+      },
+      {
+        "id": "xc95b534411",
+        "title": "In-memory store is small and consistent",
+        "detail": "Maps keyed by id, insert generates prefixed ids. Checked ids: table-name prefixes (bo, lo, ho, co, me, ev, re, br, se) do not collide. State is lost on restart, which the README states.",
+        "file": "server/db.js:12-16, README.md:6",
+        "recommendation": "No change needed."
+      },
+      {
+        "id": "xc3812ea81c",
+        "title": "Staff can add a title but cannot add a lendable copy",
+        "detail": "Creating a catalogue title adds a book row only. The store starts empty and no route or startup path can populate copies. Checkout requires a preexisting shelf copy, so a title added through the staff form always starts with zero copies and the app has no way to change that.",
+        "file": "server/db.js:5-15, server/app.js:18-36, server/app.js:87-93, server/services/catalog-import.js:13-18, server/routes/loans.js:7-9, ui/admin.html:20-28",
+        "recommendation": "Add an inventory provisioning path that records individual shelf copies for each title."
+      },
+      {
+        "id": "x0a339baf78",
+        "title": "Restarting the server loses circulation records",
+        "detail": "Every collection lives in a process-local Map. A restart discards catalog changes, loans, holds, and event registrations, including the records staff need to reconcile books already checked out.",
+        "file": "server/db.js:5",
+        "recommendation": "Back live library operations with durable storage and commit linked changes, such as a loan and its copy state, in the same transaction."
+      },
+      {
+        "id": "x9af25ba126",
+        "title": "The running app has no source of copies, events, or branch hours",
+        "detail": "The store starts empty and the startup and route wiring at server/app.js:18 supplies no loader or writer for copies, branches, or events. Adding a book inserts only a catalogue record at server/services/catalog-import.js:13. Even with authenticated users and catalogue records, the documented app cannot stock a loanable copy, list an event, or display branch hours.",
+        "file": "server/db.js:5",
+        "recommendation": "Load inventory, branch, and event data during startup or provide a supported way to administer those records."
+      },
+      {
+        "id": "x3398a5a791",
+        "title": "Coverage check",
+        "detail": "Checked in-memory table creation, insertion order, lookup and update behavior through the lending, hold, and authentication callers.",
+        "file": "server/db.js:5-34",
+        "recommendation": ""
+      },
+      {
+        "id": "x5461bf46ad",
+        "title": "In-memory store is consistent",
+        "detail": "Id prefixes come from the first two letters of the table name and are unique across the tables used. No defect found.",
+        "file": "server/db.js:12-16",
+        "recommendation": "No change."
+      },
+      {
+        "id": "xa33c4a29e9",
+        "title": "Coverage appraisal",
+        "detail": "The in-memory tables and mutation helpers were traced through route callers. The session provisioning gap is recorded against authentication.",
+        "file": "server/db.js:5-35",
+        "recommendation": ""
+      },
+      {
+        "id": "xfad1a22d1f",
+        "title": "A fresh server has no way to populate copies, branches, or events",
+        "detail": "The store starts empty, and the API route table at server/app.js:18 exposes reading branches and events but no way to create them or add inventory copies. Even staff book creation inserts only a book record at server/services/catalog-import.js:13. The normal application therefore always shows zero copies and empty branch and event lists, and checkout cannot find a copy.",
+        "file": "server/db.js:5",
+        "recommendation": "Load these records from a supported data source or provide staff workflows to manage inventory, branches, and events."
+      },
+      {
+        "id": "x3e64c7ca12",
+        "title": "The store is never populated: no members, copies, events or branches can exist",
+        "detail": "The only insert() calls are for registrations, holds, loans and books (via staff). Nothing creates members, copies, events or branches, so checkout (needs a copy), events, branches and the staff role cannot work on a fresh start, and the in-memory store is lost on restart.",
+        "file": "server/db.js:5-16, server/routes/loans.js:8-9, server/routes/branches.js:7, server/routes/events.js:5",
+        "recommendation": "Add seed/import data or admin routes for these tables, or persist the store."
+      },
+      {
+        "id": "xbad166bf67",
+        "title": "A process restart erases library transactions",
+        "detail": "The in-memory store described at README.md:6 keeps every write in a process-local map. New book records, loans, returns, holds, and event registrations disappear when the process exits. A fresh process could not read a hold created in the preceding process.",
+        "file": "server/db.js:14",
+        "recommendation": "Persist production records in durable storage and commit the related loan, copy, and hold changes together."
+      },
+      {
+        "id": "xc3bd8b4e6a",
+        "title": "In-memory store is simple and consistent",
+        "detail": "Single-threaded synchronous Map operations, so handlers are atomic between awaits. Data is lost on restart, which is declared in the file header. insert spreads record after id, so a caller-supplied id would override the generated one; current callers do not pass one.",
+        "file": "server/db.js:12-16",
+        "recommendation": "Put id after the spread so it cannot be overridden."
+      },
+      {
+        "id": "x35b6313d48",
+        "title": "Fresh instances cannot create a member or staff session",
+        "detail": "The in-memory store starts empty. Authentication only looks up an existing session and member. No startup initialization or route creates either, and the UI only reads a session token from storage. Member and staff actions therefore stay at 401 on a fresh documented launch.",
+        "file": "server/db.js:5-10, server/middleware/auth.js:4-19, server/app.js:18-36, server/app.js:87-93, ui/account.js:7, ui/admin.js:7",
+        "recommendation": "Provide a documented way to provision member and staff accounts and sign in with an issued session."
+      },
+      {
+        "id": "xdae102dfd6",
+        "title": "The documented setup cannot load copies, branches, or events",
+        "detail": "The store starts empty. The API route table at server/app.js:18 exposes branch and event reads, and the repository has no startup load or route that creates branches, events, or copies. The branch and event APIs therefore return empty lists under the documented setup. Staff book creation adds only the book record at server/services/catalog-import.js:13, leaving the new title with zero copies to check out.",
+        "file": "server/db.js:5",
+        "recommendation": "Load these records from a supported data source or provide staff workflows to manage inventory, branches, and events."
+      },
+      {
+        "id": "x6b4701f4bd",
+        "title": "Review coverage",
+        "detail": "Checked collection initialization, enumeration order, and update semantics.",
+        "file": "server/db.js:5-34",
+        "recommendation": ""
+      },
+      {
+        "id": "xb4577095a7",
+        "title": "In-memory store works; rows are shared live objects",
+        "detail": "table/insert/get/update/all/where (db.js:7-35) behave as expected, and the id prefixes (first two letters of the table name) don't collide across the tables in use. get() and all() return the stored row objects themselves, so handlers must copy before shaping a response (members.js:6-9 does; loans.js:48 relies on update() mutating the same object). No defect found, just an invariant to keep in mind.",
+        "file": "server/db.js:12-35",
+        "recommendation": "No change needed."
+      },
+      {
+        "id": "xb06f78b3a9",
+        "title": "In-memory store is small and consistent",
+        "detail": "table/insert/get/update/all/where are thin and have no hidden state beyond the Map. Id prefix name.slice(0,2) cannot collide because rows are keyed per table. Nothing seeds the store, which matters elsewhere (see auth.js finding) but is not a defect of db.js itself.",
+        "file": "server/db.js:5-35",
+        "recommendation": "None."
+      },
+      {
+        "id": "x386e13fa06",
+        "title": "Restarting the server loses lending and catalog records",
+        "detail": "The collections live solely in process memory. Staff additions, returns, and active loans and holds disappear on restart.",
+        "file": "server/db.js:5-15, server/db.js:22-26, server/routes/loans.js:11-19, server/routes/holds.js:9",
+        "recommendation": "Use durable storage and verify that open loans and holds survive restart."
+      },
+      {
+        "id": "x1d0ac2d7ea",
+        "title": "Nothing creates members, sessions, copies, branches or events, so the API cannot be used end to end",
+        "detail": "db.js is an empty in-memory store with no seed. loadUser reads the 'sessions' collection, but no route or script in the repo ever inserts a session or a member, and the UI never writes the 'session' value it reads from localStorage, so every member and staff route answers 401. Admin 'Add a book' creates only a book record, and checkout needs a copy id, yet nothing creates copies, branches or events either. In this repo as shipped, search, loans, holds, events and branches have no data to work with.",
+        "file": "server/db.js:5-36, server/middleware/auth.js:6, server/routes/admin.js:6-8, server/routes/loans.js:8, ui/account.js:7",
+        "recommendation": "Add a seed module loaded at startup (a staff member, a member, sessions, branches, events, books with copies) and a sign-in route that creates sessions, or document where the data comes from in the README. Done when a fresh start can sign in and borrow a seeded book. Confidence is moderate because seeding may live outside this repo."
+      },
+      {
+        "id": "xa5ce84fe39",
+        "title": "Library records disappear on restart",
+        "detail": "The process-local Maps are the only store for the catalogue, circulation records, and registrations. Restarting the process discards all records.",
+        "file": "server/db.js:5",
+        "recommendation": "Use durable storage for production and verify records remain available after a restart."
+      },
+      {
+        "id": "xa9514a2019",
+        "title": "A fresh app has no usable member or staff session",
+        "detail": "Authentication looks up a session and a member in an initially empty in-memory store. There is no provisioning or sign-in route in the dispatcher, and the UI only reads a previously stored token. A fresh process rejects protected requests before patrons or staff can use them.",
+        "file": "server/db.js:5-15, server/middleware/auth.js:4-19, server/app.js:17-36, ui/account.js:7, ui/admin.js:7",
+        "recommendation": "Provide a supported way to provision members and staff and establish sessions."
+      },
+      {
+        "id": "x0ce6637747",
+        "title": "Coverage record for server/db.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. The app has no way to sign in.",
+        "file": "server/db.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x37c031db0c",
+        "title": "In-memory store is consistent and simple",
+        "detail": "table/insert/get/update/where are small and correct; single-threaded Node means no interleaving between check and write in the handlers.",
+        "file": "server/db.js:7-35",
+        "recommendation": "None."
+      },
+      {
+        "id": "xcfe2432660",
+        "title": "Nothing ever creates members, sessions, copies, branches or events, so the app cannot be exercised end to end",
+        "detail": "The store starts empty (db.js:5-10) and the only inserts in the server are books (catalog-import.js:13, staff only), holds, loans and registrations. No code creates a member, a session token, a copy, a branch or an event, and no sign-in route exists; every guarded route needs a session found via get('sessions', token) (auth.js:6) and the UI reads localStorage 'session', which nothing sets. As shipped, nobody can sign in, staff cannot exist, books have no copies to check out, and /api/branches and /api/events are always empty. Confidence is moderate because a seed or login may be intended to live outside this folder.",
+        "file": "server/db.js:5-10, server/middleware/auth.js:4-9, ui/account.js:7, server/services/catalog-import.js:13",
+        "recommendation": "Add a seed module loaded at startup (members including one staff member, sessions, branches, events, copies for each book) and a sign-in route or documented dev token. Done when sending the documented x-session token to GET /api/me returns 200 and GET /api/events and /api/branches return non-empty lists."
+      }
+    ],
+    "id": "rca047bb414c3"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

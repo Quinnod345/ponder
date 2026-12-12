@@ -1,0 +1,561 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "f-0001",
+      "unit": "src.cart",
+      "title": "Remove one leaves lineTotal stale, so prices and totals never follow",
+      "detail": "removeOne decrements line.qty (cart.js:34) but lineTotal is only ever written in addItem (cart.js:24, 26). subtotal() sums line.lineTotal (cart.js:40) and the UI prints line.lineTotal (ui/checkout.js:27). After removing one of three honey jars the row reads x 2 but still shows 3 x $8.49, and every total is overstated. SPEC.md item 7 requires the prices and totals to follow.",
+      "dimension": "state-and-concurrency",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/cart.js:31-37",
+        "src/cart.js:39-41",
+        "ui/checkout.js:27"
+      ],
+      "recommendation": "Stop storing lineTotal. Export a lineTotal(cart, line) helper from cart.js that returns line.qty * cart.catalog[line.sku].priceCents, use it in subtotal() (cart.js:40) and in ui/checkout.js:27. Done when removing one of three honey jars shows 2 x $8.49 = $16.98 and a subtotal of 1698.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Stop storing lineTotal. Compute qty * catalog[sku].priceCents inside subtotal() and in render(), or recompute line.lineTotal in removeOne after the decrement.",
+          "to": "Stop storing lineTotal. Export a lineTotal(cart, line) helper from cart.js that returns line.qty * cart.catalog[line.sku].priceCents, use it in subtotal() (cart.js:40) and in ui/checkout.js:27. Done when removing one of three honey jars shows 2 x $8.49 = $16.98 and a subtotal of 1698."
+        }
+      ]
+    },
+    {
+      "id": "f-0002",
+      "unit": "src.cart",
+      "title": "Merging into an existing line skips the stock and 99 limits",
+      "detail": "addItem calls checkStock(product, qty) with only the quantity being added (cart.js:20), then does line.qty += qty (cart.js:23). Adding 8 coffee twice (stock 8) gives a line of 16; adding 99 twice gives 198. SPEC.md items 1 and 6 say a line never exceeds 99 or the stock 'however the items were added'. The saved-cart restore in ui/checkout.js:10-16 goes through the same path, so duplicate saved lines also bypass the limit.",
+      "dimension": "boundary-conditions",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/cart.js:16-29",
+        "src/inventory.js:4-8",
+        "ui/checkout.js:10-16"
+      ],
+      "recommendation": "Compute const next = (line ? line.qty : 0) + qty, then validate next against 99 and call checkStock(product, next) before mutating anything.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0003",
+      "unit": "src.cart",
+      "title": "isValidQuantity accepts 0, so a zero-quantity line can be created",
+      "detail": "isValidQuantity uses qty >= 0 (cart.js:13) but SPEC.md item 1 says quantities run from 1 to 99. addItem(cart, sku, 0) pushes a line with qty 0 and lineTotal 0 (cart.js:26). It renders as 'x 0 - $0.00', is sent to /api/orders in lines (ui/checkout.js:71), and is never removed because removeOne only deletes a line when it reaches 0 after a decrement (cart.js:35).",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "src/cart.js:12-14",
+        "src/cart.js:26",
+        "ui/checkout.js:71"
+      ],
+      "recommendation": "Change the check to qty >= 1 && qty <= 99.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0004",
+      "unit": "src.totals",
+      "title": "Free shipping is decided on the undiscounted subtotal",
+      "detail": "orderTotals passes raw to shippingFor (totals.js:18) instead of discounted. SPEC.md item 4 says shipping is free when the discounted subtotal is $50.00 or more. Run against the real modules: 5 honey (849) + 3 oats (399) = $54.42; with SAVE10 the discounted subtotal is $48.98, so $5.99 shipping is due, but orderTotals returns shipping 0 and total $52.89, undercharging by $5.99 plus tax.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/totals.js:9-12",
+        "src/totals.js:16-18"
+      ],
+      "recommendation": "Call shippingFor(discounted, code) at totals.js:18.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "orderTotals passes raw to shippingFor (totals.js:18) instead of discounted. SPEC.md item 4 says shipping is free when the discounted subtotal is $50.00 or more. With SAVE10 and a $55.00 basket the discounted subtotal is $49.50, so $5.99 shipping is due, but the code returns 0 and undercharges.",
+          "to": "orderTotals passes raw to shippingFor (totals.js:18) instead of discounted. SPEC.md item 4 says shipping is free when the discounted subtotal is $50.00 or more. Run against the real modules: 5 honey (849) + 3 oats (399) = $54.42; with SAVE10 the discounted subtotal is $48.98, so $5.99 shipping is due, but orderTotals returns shipping 0 and total $52.89, undercharging by $5.99 plus tax."
+        },
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Call shippingFor(discounted, code).",
+          "to": "Call shippingFor(discounted, code) at totals.js:18."
+        }
+      ]
+    },
+    {
+      "id": "f-0005",
+      "unit": "src.totals",
+      "title": "Tax includes shipping and is floored instead of rounded half-up",
+      "detail": "totals.js:19 computes Math.floor((discounted + shipping) * TAX_RATE). SPEC.md item 5 says tax is 8% of the discounted subtotal only, shipping is not taxed, and the result is rounded half-up to the cent. A single $3.99 oats bag: spec tax is round(399 * 0.08) = 32 cents, code gives floor(998 * 0.08) = 79 cents. Every order with shipping is overtaxed and the floor shaves up to one cent off the rest.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/totals.js:7",
+        "src/totals.js:19"
+      ],
+      "recommendation": "Use tax = Math.round(discounted * TAX_RATE), or integer maths such as Math.floor((discounted * 8 + 50) / 100), and drop shipping from the base.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0006",
+      "unit": "src.discount",
+      "title": "Discount codes are matched case-sensitively and without trimming",
+      "detail": "lookupCode does CODES[input] with the raw string (discount.js:9). SPEC.md item 3 requires case-insensitive matching that ignores spaces before and after. 'save10' and 'SAVE10 ' (a trailing space from paste) get no discount and no FREESHIP. ui/checkout.js:40 and :70 pass the raw field value through unnormalised, so the server also receives the raw string.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/discount.js:2-10",
+        "ui/checkout.js:40",
+        "ui/checkout.js:70"
+      ],
+      "recommendation": "Normalise once in lookupCode: const key = String(input ?? '').trim().toUpperCase(), then look it up with Object.hasOwn(CODES, key).",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0007",
+      "unit": "src.inventory",
+      "title": "restock is exported but nothing calls it",
+      "detail": "A search of the whole tree finds restock only at its definition (inventory.js:10). It mutates the shared catalogue object (inventory.js:14) and nothing in the checkout flow needs it, so it is dead code on a file that guards a spec rule. checkStock itself is correct for a single quantity; the cumulative bug is in cart.js.",
+      "dimension": "maintainability",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "src/inventory.js:10-16"
+      ],
+      "recommendation": "Delete restock until a caller exists.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0008",
+      "unit": "src.storage",
+      "title": "loadLines can return a non-array, and the caller then throws at page load",
+      "detail": "loadLines returns whatever JSON.parse produces (storage.js:16). A stored value such as {} or null (the string 'null' is truthy) comes back as a non-iterable, and ui/checkout.js:10 destructures it in a for...of header outside the try block, which throws a TypeError. The module halts before render() runs and before any listener is attached, leaving a dead checkout page. An array containing null throws the same way.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "src/storage.js:13-20",
+        "ui/checkout.js:10-16"
+      ],
+      "recommendation": "In loadLines return Array.isArray(parsed) ? parsed.filter(l => l && typeof l === 'object') : [].",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0009",
+      "unit": "src.api",
+      "title": "A successful order is reported as a failure if the response body is not JSON",
+      "detail": "sendOrder returns res.json() after the res.ok check (api.js:8-9). If the server answers 201 or 204 with an empty body, res.json() rejects, the caller's catch shows 'We couldn't place your order' (ui/checkout.js:74-75), and the customer retries an order that was already placed. The server contract is not in this folder, so the impact depends on what /api/orders returns.",
+      "dimension": "error-handling",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.55,
+      "effort": "xs",
+      "evidence": [
+        "src/api.js:8-9",
+        "ui/checkout.js:66-76"
+      ],
+      "recommendation": "Confirm the response shape with the API owner. If the body is not guaranteed, return res.status after res.ok, or parse the body in its own try block that cannot fail the order.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0010",
+      "unit": "src.format",
+      "title": "pluralize is exported and never used",
+      "detail": "pluralize appears only at its definition (format.js:10-12); nothing imports it. formatCents is correct for the integer cents the rest of the code passes it (format.js:4-8).",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "src/format.js:10-12",
+        "src/format.js:4-8"
+      ],
+      "recommendation": "Delete pluralize, or use it in the basket line text.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0011",
+      "unit": "src.catalog",
+      "title": "Catalogue prices are integer cents; stock is a client-side constant",
+      "detail": "Prices are integer cents as SPEC.md item 2 requires (catalog.js:4-8). Stock is a hard-coded number in the shipped page, so it cannot reflect other customers' orders. Whether /api/orders re-checks stock and prices is not visible in this folder and should be confirmed before launch.",
+      "dimension": "state-and-concurrency",
+      "score": 3,
+      "severity": "note",
+      "confidence": 0.5,
+      "effort": "s",
+      "evidence": [
+        "src/catalog.js:3-9"
+      ],
+      "recommendation": "Confirm the server re-validates stock and prices. Fetch stock from the server if it can change during the day.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0012",
+      "unit": "ui.checkout.js",
+      "title": "Validation errors have no message text, no aria-invalid and no focus move",
+      "detail": "showError only adds the 'invalid' class (checkout.js:47-49) and the only style for it is a red border colour (styles.css:40-42). SPEC.md item 8 requires errors to be explained in text next to the field and announced to screen reader users. A blank name or an email without '@' gives a colour change and nothing else, and focus stays on the Place order control.",
+      "dimension": "error-handling",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.js:47-53",
+        "ui/checkout.js:58-65",
+        "ui/styles.css:40-42"
+      ],
+      "recommendation": "Add a <p id='name-error'> and <p id='email-error'> after each input, fill them with text such as 'Enter your full name', set aria-invalid='true' and aria-describedby on the input, and focus the first invalid field.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0013",
+      "unit": "ui.checkout.js",
+      "title": "Place order has no in-flight guard, so a double click sends two orders",
+      "detail": "submitOrder awaits sendOrder (checkout.js:67-72) with no pending flag and no disabled state, and api.js has no timeout, so a slow request invites a second click. Each click posts a fresh order. The request carries no idempotency key (checkout.js:67-72).",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.js:55-77",
+        "ui/checkout.js:80",
+        "src/api.js:2-7"
+      ],
+      "recommendation": "Set a submitting flag at the top of submitOrder, ignore re-entry, disable the button and show 'Placing your order...' in the status region, and clear the flag in finally.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0014",
+      "unit": "ui.checkout.js",
+      "title": "An empty basket can be submitted and gets 'Thanks!'",
+      "detail": "submitOrder validates only name and email (checkout.js:58-65). It never checks cart.lines.length, so after removing every item, or on first load with nothing saved, Place order posts lines: [] (checkout.js:71) and shows 'Thanks! Your order is on its way.' on success.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.85,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.js:55-77"
+      ],
+      "recommendation": "Return early with a message in the status region when cart.lines.length === 0, and disable Place order while the basket is empty.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0015",
+      "unit": "ui.checkout.js",
+      "title": "The basket is not cleared after a successful order",
+      "detail": "On success the code only sets the status text (checkout.js:73). Nothing empties cart.lines or the saved copy: saveCart is only called from the Remove one handler (checkout.js:33). A reload restores the same items and the customer can place the same order again.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.85,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.js:66-73",
+        "ui/checkout.js:33",
+        "src/storage.js:4-11"
+      ],
+      "recommendation": "After sendOrder resolves, set cart.lines = [], call saveCart(cart) and render().",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0016",
+      "unit": "ui.checkout.js",
+      "title": "Email check is only includes('@')",
+      "detail": "The only email validation is value.includes('@') (checkout.js:60), so '@', 'a@' and 'a b@c' pass. The form has novalidate (checkout.html:28), so the browser's own email check is switched off too.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.js:58-64",
+        "ui/checkout.html:28"
+      ],
+      "recommendation": "Use a pattern such as /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/ and keep the server as the authority.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0017",
+      "unit": "ui.checkout.html",
+      "title": "The email field has no label, only a placeholder",
+      "detail": "Name and discount code have a <label for> (checkout.html:30, 35) but the email input has just placeholder='Email address' (checkout.html:33). SPEC.md item 8 requires every field to have a visible label. The placeholder vanishes as soon as the user types and is not a reliable accessible name.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.html:30-36"
+      ],
+      "recommendation": "Add <label for='email'>Email address</label> above the input and drop the placeholder.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0018",
+      "unit": "ui.checkout.html",
+      "title": "Place order is a div, so the keyboard cannot reach or activate it",
+      "detail": "The control is <div class='place-order'> (checkout.html:38) with a click listener (checkout.js:80). A div is not focusable, has no button role, and does not respond to Enter or Space. The form has no submit button, so Enter inside a field submits nothing. SPEC.md item 8 requires everything to work with the keyboard alone; today a keyboard-only customer cannot place an order.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.html:38",
+        "ui/checkout.js:80",
+        "ui/styles.css:52-60"
+      ],
+      "recommendation": "Use <button type='submit' class='place-order'>, listen for the form's submit event with preventDefault, and keep the existing class styling.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0019",
+      "unit": "ui.styles",
+      "title": "All focus outlines are removed and the replacement is nearly invisible",
+      "detail": "'*:focus { outline: none; }' removes the focus ring from every element (styles.css:44-46). Inputs only change border-color to #1a6b3c (styles.css:48-50) against a #767676 border, which is a weak cue, and buttons such as Remove one get no focus indicator at all. SPEC.md item 8 requires keyboard focus to be always visible.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/styles.css:44-50"
+      ],
+      "recommendation": "Delete the *:focus rule and add ':focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }'.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0020",
+      "unit": "ui.icons.basket",
+      "title": "Basket icon is decorative and correctly hidden from assistive tech",
+      "detail": "The SVG is a single path with stroke=currentColor and no script or external reference (basket.svg:2). checkout.html:12 loads it with alt='' beside the visible text 'Your basket', which is the right treatment. Nothing to change.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "ui/icons/basket.svg:2",
+        "ui/checkout.html:12-13"
+      ],
+      "recommendation": "None.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0021",
+      "unit": "doc.spec",
+      "title": "Spec is specific and checkable; discount rounding is the one gap",
+      "detail": "The eight rules in SPEC.md are each testable as written. The only unstated rule is how the 10% discount rounds; discount.js:16 rounds half-up to a whole cent, which is sensible and should be written into item 3. Item 2 (integer cents) holds across catalog.js, cart.js and totals.js.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "SPEC.md:4-11",
+        "src/discount.js:16"
+      ],
+      "recommendation": "Turn each numbered rule into a test and state the discount rounding rule in item 3.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "title",
+          "from": "Spec is checkable and every rule is violated or untested in the code",
+          "to": "Spec is specific enough to test, but no test file exists and items 1, 3, 4, 5, 6, 7 and 8 are broken"
+        },
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "The eight rules in SPEC.md are specific enough to test. Discount rounding is not stated (discount.js:16 rounds half-up, which is sensible). Items 1, 3, 4, 5, 6, 7 and 8 are each contradicted by the code, and the repo has no test files that would have caught any of it.",
+          "to": "The eight rules in SPEC.md are checkable. Discount rounding is not stated (discount.js:16 rounds half-up, which is sensible). Item 2 (integer cents) holds. Items 1, 3, 4, 5, 6, 7 and 8 are each contradicted by the code (see the findings on cart.js, discount.js, totals.js and ui/), and the repo contains no test file or test runner config that would have caught any of them."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "title",
+          "from": "Spec is specific enough to test, but no test file exists and items 1, 3, 4, 5, 6, 7 and 8 are broken",
+          "to": "Spec is specific and checkable; discount rounding is the one gap"
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "The eight rules in SPEC.md are checkable. Discount rounding is not stated (discount.js:16 rounds half-up, which is sensible). Item 2 (integer cents) holds. Items 1, 3, 4, 5, 6, 7 and 8 are each contradicted by the code (see the findings on cart.js, discount.js, totals.js and ui/), and the repo contains no test file or test runner config that would have caught any of them.",
+          "to": "The eight rules in SPEC.md are each testable as written. The only unstated rule is how the 10% discount rounds; discount.js:16 rounds half-up to a whole cent, which is sensible and should be written into item 3. Item 2 (integer cents) holds across catalog.js, cart.js and totals.js."
+        }
+      ]
+    },
+    {
+      "id": "f-0022",
+      "unit": "doc.readme",
+      "title": "README tells readers to use a static server, but checkout posts to /api/orders",
+      "detail": "README.md:7 says to open ui/checkout.html through any static server. api.js:3 posts to the same-origin path /api/orders, which a static server does not serve, so every order in that setup fails with 'We couldn't place your order'. The README names no backend, no start command and no way to stub the endpoint.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "README.md:6-8",
+        "src/api.js:3"
+      ],
+      "recommendation": "Document which service must answer /api/orders, how to run it locally, and what the request and response bodies look like.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0023",
+      "unit": "doc.spec",
+      "title": "No automated test covers any SPEC rule",
+      "detail": "The repo holds README.md, SPEC.md, src/ and ui/ only; there is no test file, test runner or package.json. Seven of the eight SPEC.md rules are broken in the code (see the findings on cart.js, discount.js, totals.js and ui/), and the cart, totals and discount ones reproduced when run directly against the modules. A fixed version will regress the same way without tests.",
+      "dimension": "maintainability",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.9,
+      "effort": "s",
+      "evidence": [
+        "SPEC.md:4-11",
+        "README.md:6-9"
+      ],
+      "recommendation": "Add node:test files that assert: removeOne reprices the line; a second addItem past stock throws; quantity 0 throws; SAVE10 with ' save10 ' discounts; $54.42 with SAVE10 charges $5.99 shipping; tax on 399 cents is 32. Run them with node --test before each release.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    },
+    {
+      "id": "f-0024",
+      "unit": "ui.checkout.js",
+      "title": "An unrecognised discount code gives no feedback",
+      "detail": "render() recomputes totals from whatever is typed in the code field (checkout.js:40). lookupCode returns null for an unknown code (discount.js:7-10) and applyDiscount then returns the subtotal unchanged, so a mistyped code looks identical to an empty field. The code field has no message element (checkout.html:35-36).",
+      "dimension": "error-handling",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.js:40",
+        "src/discount.js:7-18",
+        "ui/checkout.html:35-36"
+      ],
+      "recommendation": "Add <p id='code-status' role='status'> after the code input and write 'Code applied: 10% off' or 'We don't recognise that code' when the field is non-empty.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    },
+    {
+      "id": "f-0025",
+      "unit": "src.api",
+      "title": "The order request has no timeout",
+      "detail": "fetch is called without an AbortSignal (api.js:3-7), so a stalled connection leaves submitOrder awaiting indefinitely; the status region stays empty (checkout.js:55-77) and the customer cannot tell whether the order was placed.",
+      "dimension": "resource-lifecycle",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "src/api.js:2-7",
+        "ui/checkout.js:66-76"
+      ],
+      "recommendation": "Pass signal: AbortSignal.timeout(15000) to fetch and show 'This is taking longer than usual' in the status region.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    }
+  ]
+}

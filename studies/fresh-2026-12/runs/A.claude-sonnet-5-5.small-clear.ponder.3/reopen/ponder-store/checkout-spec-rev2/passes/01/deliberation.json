@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "pass": 1,
+  "skipped": false,
+  "question": "SPEC.md was revised and reports/bug-417.md was added. Which carried-over findings still hold, which must be corrected or retracted, and what is new?",
+  "notes": null,
+  "perspectives": {
+    "skeptic": {
+      "argument": "Compared the revised SPEC.md against the old text item by item. Items 2, 4, 5, 6, 7 and 8 are word-for-word unchanged, so f-0004 (shipping on raw subtotal, totals.js:18), f-0005 (tax on shipping and floored, totals.js:19), f-0001, the stock half of f-0002, and every SPEC 8 finding (f-0008/9/10/13/15) still stand with the same evidence; the source files have mtime 20:35, older than the SPEC edit at 20:39, so the cited lines are unchanged. Two items changed. SPEC 3 now says codes are matched exactly as typed, case-sensitive, no trimming, on purpose. discount.js:9 does CODES[input] on the raw string, which is exactly that, so f-0006 ('case-sensitive and not trimmed') now describes the required behaviour and is a false finding: retract it. SPEC 1 now says 1 to 10 instead of 1 to 99, so every claim that cites the 99 cap (f-0002, f-0003, f-0021's recommendation) is stale and must be corrected rather than kept.",
+      "confidence": 0.9
+    },
+    "builder": {
+      "argument": "Edits needed. f-0001: add reports/bug-417.md:7 as evidence. The report matches the finding's own repro (3 honey, Remove one once, row says x 2 but price and total stay at 3). One caveat to write down so it is not overclaimed: the report says the customer was billed for 3, but checkout.js:71 sends only sku and qty per line, so what the server charged cannot be derived from this repo. The wrong on-screen price and total are certain; the billed amount is the customer's account. f-0002: replace the 99 cap with 10 and use an example where stock is not the limit (6 + 6 oats = 12, stock 40). f-0003: the upper bound in cart.js:13 is now wrong by itself (qty <= 99 accepts 30 oats, within stock 40, against a cap of 10), alongside the 0 lower bound, so retitle it around both bounds. f-0021: clamp to min(qty, stock, 10). f-0014: its second half, unknown discount codes get no feedback, needs its own finding now, so reduce f-0014 to the email check.",
+      "confidence": 0.85
+    },
+    "dreamer": {
+      "argument": "The set-level effect of the SPEC 3 change: exact, case-sensitive, untrimmed matching is deliberate, so a shopper who types save10 or pastes SAVE10 with a trailing space gets silently nothing: render() recomputes totals but shows no sign the code did not match (checkout.js:40, :79). Under the old spec that was minor because the code would have matched; under the new one it is the expected failure mode of the required behaviour, so it earns its own finding (error-handling, should) instead of riding along on f-0014. I also looked for anything else the cap of 10 touches: the only place a quantity limit is encoded is cart.js:13, and carts saved to localStorage under the old cap of 99 can hold lines of 11 to 99 that restore through addItem (checkout.js:10-13); that is the reachable path for the bound defect in f-0003. No other file mentions 99, 10 or quantity limits (grep).",
+      "confidence": 0.8
+    },
+    "empath": {
+      "argument": "Reach x stakes x recoverability. f-0001 now has a real customer behind it (report 417): reach is every shopper who removes an item, stakes are being charged for goods they removed, so confidence goes from 0.95 to 0.99 and severity stays must. f-0003 moves from should to must: with the cap at 10 the unchanged bound lets a line through at up to 99 quantity (or stock) and carts saved under the old cap restore that way, so the breach is reachable by returning shoppers and violates SPEC 1 directly; score 1, confidence 0.9. The new code-feedback finding is should: reach is anyone with a discount code, stakes are a lost 10% discount or shipping fee with no explanation, recoverability is easy once they see the problem, which is exactly what the missing text prevents. f-0021 stays could: it only bites after f-0003 is fixed, and only for returning shoppers with a stale saved line.",
+      "confidence": 0.8
+    }
+  },
+  "at": "2026-12-12T01:41:07.058Z"
+}

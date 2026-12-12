@@ -1,0 +1,43 @@
+I wouldn't ship this yet. The review turned up 17 must-fix problems and 6 should-fix ones, plus 3 minor ones. Most of them break behaviour that `SPEC.md` asks for.
+
+I read all 43 files and opened every cited line to check it. I also ran the code in node for the ISBN check, fines, reminders, search, rate limit and contrast, and the results matched the findings. I didn't edit any source files, use the web or use subagents.
+
+The ponder session (`library-app-2026-12-11`, code lens) converged after 3 passes. It graded every file and ended with a clean `ponder verify`. The ledger holds the findings with IDs `f-0001` to `f-0026`, plus 20 low-priority "no change needed" notes on files that were fine. The full report is at `.ponder/library-app-2026-12-11/report.md`. I couldn't write a docs file in the project root, and I kept a copy of the report in `.ponder/tmp/`.
+
+**Must fix: logic bugs against SPEC.md**
+- **ISBN check:** `validate.js:23` has the digit weights backwards. Valid ISBNs such as 9780131103627 are rejected, so staff can't add those books.
+- **Paging:** `books.js:12` slices from `page * size`, but pages start at 1. Page 1 returns the second page of results.
+- **Holds:** `holds.js:16` sorts newest first, so the queue is last come, first served.
+- **Events:** `events.js:7` lists events latest first.
+- **Branch hours:** `branches.js:4` starts the weekday names at Monday, but the stored numbers start at Sunday, so every day is labelled wrong.
+- **Renewals:** `loans.js:31` has the check inverted. Loans that aren't due yet are refused, and overdue loans can be renewed.
+- **Availability:** `availability.js:6` counts copies on the hold shelf as available.
+- **Fines:** `fines.js:8` rounds partial days up. A return 3 hours late costs 25 cents, and one 1 day and 1 hour late costs 50.
+- **Reminders:** `notify.js:16` doesn't wait for the emails to send, so the job always reports `sent: 0`. A loan whose member is missing also crashes the process (reproduced).
+- **Search:** `search.js:7` lowercases the query but not the titles and authors, so "dune" doesn't find "Dune".
+
+**Must fix: accessibility and setup**
+- **Dialogs:** `modal.js` never moves focus into the dialog and has no Escape handling.
+- **Place hold:** `book.html:18` makes it a `<span>`, so the keyboard can't reach it.
+- **Contrast:** `styles.css:7` uses a text colour with about 2.2:1 contrast, below the 4.5:1 the spec asks for.
+- **Overdue loans:** `account.js:22` marks them with colour only, with no "Overdue" text.
+- **Search page:** `search.html:16` has no label on the search box, and the result count isn't announced.
+- **Admin table:** `admin.html:17` has no header cells.
+- **README:** it says to open `http://localhost:8080/`, but `app.js` serves only `/api` routes and never serves `ui/`.
+
+**Should fix**
+- **Bad input returns 500:** malformed JSON, a bad `%` escape or a body of `null` returns a 500 instead of a 400 (`app.js:44`, `:53`). Non-string fields on admin add-book do the same (`catalog-import.js:14`).
+- **Request bodies:** they have no size limit and are read before the auth check (`app.js:52`, `:73`).
+- **No sign-in or data:** nothing creates sessions, members or books, so every protected route returns 401 (`auth.js:6`). This is the least certain finding, because the spec doesn't mention sign-in and it may be handled outside this repo.
+- **Events:** one member can register for the same event repeatedly (`events.js:14-16`).
+- **UI errors:** `account.js:16`, `admin.js:11`, `search.js:14` and `events.js:11` all break the page when the API returns an error such as a 401.
+
+**Minor**
+- **Rate limiter:** its client table is never cleaned up (`rate-limit.js:5`).
+- **Display name:** blank and non-string display names are accepted (`members.js:17`).
+- **Footer:** it points to branch pages that don't exist (`footer.js:6`).
+- **Dead code:** `money.js`, `truncate` and `isBefore` have no callers. I filed these as notes, not findings.
+
+The rate limit itself works: request 61 is the first one blocked. The staff-only checks cover every admin route, and the UI builds its text safely.
+
+One correction from my own work: my first ISBN example happened to pass under both weightings. I caught it when I ran it, and `f-0001` now cites ISBNs that really fail.

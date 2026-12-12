@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "SPEC.md",
+    "findings": [
+      {
+        "id": "xef2455ea76",
+        "title": "Valid discount codes fail with mixed case or surrounding spaces",
+        "detail": "The lookup uses the input directly as a key. Lowercase or padded SAVE10 fails to discount the subtotal, and lowercase or padded FREESHIP fails to waive shipping.",
+        "file": "SPEC.md:6, src/discount.js:2-9, src/discount.js:12-21, ui/checkout.js:40",
+        "recommendation": "Trim and case-normalize codes in the shared lookup before checking recognized codes."
+      },
+      {
+        "id": "x9a6debd830",
+        "title": "Removing one leaves the old line price and subtotal",
+        "detail": "Two jars of honey cost $16.98. After removing one, the cart shows one jar and still uses $16.98 for the line and subtotal, carrying that amount into checkout totals.",
+        "file": "SPEC.md:10, src/cart.js:31-40, src/totals.js:16-20, ui/checkout.js:27-34",
+        "recommendation": "Recompute the remaining line amount using the updated quantity."
+      },
+      {
+        "id": "xb15964a4e1",
+        "title": "Repeated adds bypass stock and the 99-unit line limit",
+        "detail": "addItem validates the increment before it finds and updates the line. Adding one bag of coffee to a line already holding the eight in stock produces a quantity of nine. With enough stock, adding one to a line holding 99 produces a quantity of 100.",
+        "file": "SPEC.md:4, SPEC.md:9, src/cart.js:16-26, src/catalog.js:6, src/inventory.js:4-7",
+        "recommendation": "Compute the resulting line quantity and check it against both stock and 99 before changing the line."
+      },
+      {
+        "id": "x01a31c54ed",
+        "title": "Zero quantities create invalid cart lines",
+        "detail": "addItem accepts 0 and creates a line with quantity 0. Removing one from that line then leaves quantity −1 because removal only deletes a line when it reaches exactly zero.",
+        "file": "SPEC.md:4, src/cart.js:12-26, src/cart.js:31-36",
+        "recommendation": "Reject add quantities below one before mutating the cart."
+      },
+      {
+        "id": "x9ee7e566ae",
+        "title": "Coverage note",
+        "detail": "All eight requirements used as the checkout review baseline.",
+        "file": "SPEC.md:4",
+        "recommendation": ""
+      },
+      {
+        "id": "x8afd6a4dd6",
+        "title": "An inherited SKU can produce NaN prices",
+        "detail": "A saved line with SKU constructor and quantity 1 is accepted as a product because the catalog lookup accepts inherited properties. The stock and price fields are undefined, so the checkout shows Object and $NaN.NaN.",
+        "file": "SPEC.md:5, src/catalog.js:3, src/cart.js:18-26, src/inventory.js:4-6, ui/checkout.js:10-14, ui/checkout.js:25-27",
+        "recommendation": "Require a catalog entry to be an own property before using it as a product."
+      },
+      {
+        "id": "x6c596136aa",
+        "title": "Free shipping uses the pre-discount subtotal",
+        "detail": "The shipping helper receives the raw subtotal. Six jars of honey cross the $50 threshold at $50.94 and still ship free after SAVE10 lowers the subtotal to $45.85.",
+        "file": "SPEC.md:7, src/totals.js:9-20, src/catalog.js:4",
+        "recommendation": "Pass the discounted subtotal to the shipping calculation."
+      },
+      {
+        "id": "xecd101d0f5",
+        "title": "Repeated additions can exceed stock",
+        "detail": "Adding seven honey jars twice produces a line of 14 against stock of 12. Restoring two seven-unit rows for the SKU has the same result because restoration calls addItem for every row and the stock check sees only the increment.",
+        "file": "SPEC.md:9, src/catalog.js:4, src/cart.js:16-24, src/inventory.js:4-7, ui/checkout.js:9-16",
+        "recommendation": "Check the proposed total against stock before changing the cart. Keep the prior line intact if the check fails."
+      },
+      {
+        "id": "x1a58102d0b",
+        "title": "Repeated additions can take a line above 99 units",
+        "detail": "The upper bound applies to each request. With stock available, adding 99 units and then 1 produces a line of 100.",
+        "file": "SPEC.md:4, src/cart.js:12-24, src/inventory.js:10-15",
+        "recommendation": "Validate the merged line quantity against the maximum before mutating the cart."
+      },
+      {
+        "id": "x08ba34f93b",
+        "title": "Inherited object keys are accepted as products and produce NaN prices",
+        "detail": "The catalog is an ordinary object. The unknown-SKU check accepts inherited entries such as constructor, which has no stock or priceCents. Restoring that saved SKU creates a line with a NaN price and displays $NaN.NaN in the basket.",
+        "file": "SPEC.md:5, src/catalog.js:3-9, src/cart.js:18-26, src/inventory.js:4-7, ui/checkout.js:9-16, ui/checkout.js:25-27, src/format.js:4-7",
+        "recommendation": "Require an own catalog entry for the SKU before checking stock or computing its price."
+      },
+      {
+        "id": "x1f56d92180",
+        "title": "An inherited catalogue key becomes an item with NaN pricing",
+        "detail": "A saved row with SKU constructor is restored as a product called Object and shows $NaN.NaN. The property lookup returns the inherited Object constructor, so the unknown-product and stock checks let it through and multiplication uses an undefined price.",
+        "file": "SPEC.md:5, src/catalog.js:3, src/cart.js:18-26, src/inventory.js:4-6, ui/checkout.js:9-15, ui/checkout.js:24-27, src/format.js:4-7",
+        "recommendation": "Require an own catalogue entry for a SKU before applying stock checks or calculating its price."
+      },
+      {
+        "id": "x3471f4fd10",
+        "title": "Removing an item destroys the focused control",
+        "detail": "Keyboard-activate Remove one on a line that still has units afterward. The handler rerenders with replaceChildren, discarding the focused button and creating a new button. No focus restoration occurs. This also leaves focus unmanaged when the row disappears.",
+        "file": "SPEC.md:11, ui/checkout.js:21-39",
+        "recommendation": "Preserve the existing button when the row survives and move focus to a logical control when a row is removed."
+      },
+      {
+        "id": "xfcd26ddeb0",
+        "title": "Tax rounds down instead of half-up",
+        "detail": "With FREESHIP applied to an $8.49 jar of honey, the shipping charge is zero and the tax is 67.92 cents before rounding. The checkout reports $0.67 where SPEC.md requires $0.68.",
+        "file": "SPEC.md:8, src/catalog.js:4, src/totals.js:7, src/totals.js:17-20",
+        "recommendation": "Use half-up rounding on the tax amount before adding it to the total."
+      },
+      {
+        "id": "x2a138f26b4",
+        "title": "Remove one buttons have no visible keyboard focus",
+        "detail": "The global focus rule suppresses the browser outline, and the replacement border color applies only to inputs. A shopper tabbing through Remove one buttons cannot see which one is focused.",
+        "file": "SPEC.md:11, ui/styles.css:44-50, ui/checkout.js:28-30",
+        "recommendation": "Keep or restore a visible focus indicator for every interactive control."
+      },
+      {
+        "id": "xd2e22da23c",
+        "title": "Sales tax rounds down instead of to the nearest cent",
+        "detail": "One $8.49 jar with FREESHIP yields $0.67 tax. Eight percent is 67.92 cents, which should round to $0.68 even with shipping already zero.",
+        "file": "SPEC.md:8, src/catalog.js:4, src/totals.js:19",
+        "recommendation": "Round the 8% tax half-up to a whole cent."
+      },
+      {
+        "id": "x46655f96de",
+        "title": "Checkout requirements reference",
+        "detail": "The specification defines the numeric invariants, removal behavior and keyboard and form requirements used in the review.",
+        "file": "SPEC.md:4-11",
+        "recommendation": ""
+      },
+      {
+        "id": "x625406a0e1",
+        "title": "Removing an item discards keyboard focus",
+        "detail": "Activating a Remove one button replaces every list row, detaching the focused button even when its item remains. Keyboard shoppers lose their position and must navigate back for the next removal.",
+        "file": "SPEC.md:11, ui/checkout.js:21-39",
+        "recommendation": "Preserve the focused control when its row survives and move focus to a nearby meaningful control when its row disappears."
+      },
+      {
+        "id": "x0b9b810437",
+        "title": "Removing one item leaves the old line price",
+        "detail": "For a line that stays in the cart, removeOne decrements the quantity but leaves lineTotal unchanged. Two $3.99 oat packs still contribute $7.98 after one is removed.",
+        "file": "SPEC.md:10, src/cart.js:31-40, src/catalog.js:5, ui/checkout.js:25-34",
+        "recommendation": "Recompute the surviving line amount on removal or derive it from unit price and quantity."
+      },
+      {
+        "id": "x1c2b22f5ee",
+        "title": "Checkout includes shipping in the tax calculation",
+        "detail": "The tax calculation adds shipping to its base. For one $8.49 honey with $5.99 shipping, checkout shows $1.15 in tax. Applying the specified 8% rate and half-up rounding to the merchandise alone yields $0.68.",
+        "file": "SPEC.md:8, src/totals.js:17-20, src/catalog.js:4, ui/checkout.js:40-44",
+        "recommendation": "Calculate tax from the discounted merchandise subtotal alone."
+      },
+      {
+        "id": "x4a26a2111e",
+        "title": "Repeated additions exceed available stock",
+        "detail": "Adding seven jars of honey and then six leaves 13 in the basket with 12 in stock. The check receives the increment before the existing quantity is added. Restoring separate saved lines for the same SKU follows the same path.",
+        "file": "SPEC.md:9, src/catalog.js:4, src/cart.js:18-26, src/inventory.js:4-6, ui/checkout.js:10-12",
+        "recommendation": "Check the resulting line quantity against stock before mutating the cart."
+      },
+      {
+        "id": "x440e27379d",
+        "title": "Inherited catalog keys can turn totals into NaN",
+        "detail": "Catalog lookup accepts an inherited key such as toString as a product. With quantity one, the missing stock and price on the inherited value let the line through and produce a NaN line total. Restoring that SKU displays $NaN.NaN in the totals.",
+        "file": "SPEC.md:5, src/cart.js:16-26, src/catalog.js:3-9, src/inventory.js:4-7, src/format.js:4-7, ui/checkout.js:9-15, ui/checkout.js:40-44",
+        "recommendation": "Require an own catalog entry before treating a SKU as a product."
+      },
+      {
+        "id": "x8d253a2299",
+        "title": "Some unknown SKUs put NaN into cart totals",
+        "detail": "The product lookup accepts inherited object properties as catalog entries. Adding the unknown SKU toString against the supplied catalog produces a NaN line total and invalid monetary output.",
+        "file": "SPEC.md:5, src/catalog.js:3-9, src/cart.js:18-26, src/inventory.js:4-7, src/format.js:4-7",
+        "recommendation": "Require the SKU to be an own catalog entry before using its stock or price."
+      },
+      {
+        "id": "x95c9f8a759",
+        "title": "Email has no persistent visible label",
+        "detail": "The email field uses a placeholder as its only visible identifier. It disappears when the shopper types, breaking the visible-label requirement.",
+        "file": "SPEC.md:11, ui/checkout.html:28-36",
+        "recommendation": "Add a visible label associated with the email field."
+      },
+      {
+        "id": "x9214058981",
+        "title": "Repeated adds bypass the stock limit",
+        "detail": "Adding eight ground coffees and then one more produces a line of nine against stock of eight. The stock check sees only the most recent add.",
+        "file": "SPEC.md:9, src/catalog.js:6, src/cart.js:20-24, src/inventory.js:4-7",
+        "recommendation": "Pass the resulting line quantity to the stock check before mutating the line."
+      },
+      {
+        "id": "x026ee4e636",
+        "title": "Repeated additions exceed the 99-unit limit",
+        "detail": "After restocking a product to at least 100 units through the inventory module, adding 99 and then one leaves a line with quantity 100. Each increment passes its own quantity check.",
+        "file": "SPEC.md:4, src/cart.js:12-24, src/inventory.js:10-15",
+        "recommendation": "Check the proposed line quantity against the 99-unit maximum before adding it."
+      },
+      {
+        "id": "x6bc635f31a",
+        "title": "The Remove one buttons have no visible keyboard focus",
+        "detail": "The global focus rule removes the default outline. The only replacement styles inputs, leaving the native Remove one buttons without a focus indicator.",
+        "file": "SPEC.md:11, ui/styles.css:44-50, ui/checkout.js:28-31",
+        "recommendation": "Keep the browser focus outline or provide a visible focus style on all interactive controls."
+      },
+      {
+        "id": "xccc0b90dea",
+        "title": "The email field loses its visible label when filled",
+        "detail": "Email address appears only as placeholder text. After typing or autofill, the field has no persistent visible label. The checkout requirement calls for a visible label for every field.",
+        "file": "SPEC.md:11, ui/checkout.html:30-36",
+        "recommendation": "Add a visible label associated with the email input."
+      },
+      {
+        "id": "x3cdac73627",
+        "title": "Field errors are indicated only by a border color",
+        "detail": "Submitting a blank required field adds an invalid class and returns. Native validation is disabled, no field message is rendered, and the live status is left untouched. Focusing the invalid field also replaces the error border with the focus color.",
+        "file": "SPEC.md:11, ui/checkout.html:28-39, ui/checkout.js:47-65, ui/styles.css:40-50",
+        "recommendation": "Render and associate field-specific messages and announce validation errors to screen readers."
+      },
+      {
+        "id": "xb3ea74e7c1",
+        "title": "Repeated additions can exceed available stock",
+        "detail": "Adding 8 ground coffees and then 1 leaves 9 in a line against stock of 8. Restoring two saved entries for that SKU uses the same add path.",
+        "file": "SPEC.md:9, src/catalog.js:6, src/cart.js:16-26, src/inventory.js:4-7, ui/checkout.js:10-15",
+        "recommendation": "Pass the proposed combined line quantity to checkStock before mutation."
+      },
+      {
+        "id": "x687dcd0cbd",
+        "title": "Removing an item drops keyboard focus",
+        "detail": "Activating Remove one rebuilds every row with replaceChildren. The focused button is removed even when the same product remains, and no surviving control receives focus.",
+        "file": "SPEC.md:11, ui/checkout.js:21-39",
+        "recommendation": "Preserve the focused control when its row remains and move focus to a logical survivor when its row disappears."
+      },
+      {
+        "id": "x755258cc4c",
+        "title": "There are no tests for any of the eight SPEC rules",
+        "detail": "The folder holds src/, ui/, README.md and SPEC.md and no test file or test script (there is no package.json either). Quantity caps, stock, remove-one, discount codes, shipping threshold, tax base and tax rounding are all one-line rules, and each is currently broken (see the cart, discount and totals findings). A single table-driven test per rule would have failed on every one of them, and would stop the fixes regressing.",
+        "file": "SPEC.md:4-11, README.md:6-10",
+        "recommendation": "Add a node:test file per module (cart, discount, totals) with one case per SPEC rule using the reproductions in the cart, discount and totals findings, and run it in CI before deploy."
+      },
+      {
+        "id": "x7a0630e476",
+        "title": "File coverage review",
+        "detail": "Checkout requirements cover quantity, integer cents, discounts, shipping, tax, stock, removal, and accessible form behavior.",
+        "file": "SPEC.md:4-11",
+        "recommendation": ""
+      },
+      {
+        "id": "x9a4eab7975",
+        "title": "Removing one leaves the old line price in checkout totals",
+        "detail": "removeOne decrements qty but leaves lineTotal unchanged for surviving lines, and subtotal sums that cached price. Two jars of honey reduced to one still show a $16.98 line instead of $8.49. The subtotal and dependent totals use the stale amount.",
+        "file": "SPEC.md:10, src/cart.js:23-26, src/cart.js:31-40, ui/checkout.js:27, ui/checkout.js:40-44",
+        "recommendation": "Recompute the surviving line total from the new quantity and unit price before rendering."
+      },
+      {
+        "id": "xc8f349d6b7",
+        "title": "Place order cannot be activated with the keyboard",
+        "detail": "Place order is a div with only a click listener. It is outside the tab order, and the three blocking inputs have no submit button to trigger implicit submission.",
+        "file": "SPEC.md:11, ui/checkout.html:28-39, ui/checkout.js:79-81",
+        "recommendation": "Use a native submit button and handle the form submit event."
+      },
+      {
+        "id": "xc163f9abd5",
+        "title": "Remove one leaves the original line price and totals",
+        "detail": "Removing one from a two-jar honey line leaves quantity 1 and a displayed line amount of $16.98. The subtotal also remains $16.98 because it sums the cached line amounts. One jar should contribute $8.49 immediately.",
+        "file": "SPEC.md:10, src/catalog.js:4, src/cart.js:31-40, ui/checkout.js:25-34, ui/checkout.js:40-44",
+        "recommendation": "Recompute the surviving line amount in cents when removing one, and preserve removal of the final unit."
+      },
+      {
+        "id": "x0fcfee11eb",
+        "title": "Repeated additions bypass the line quantity and stock limits",
+        "detail": "addItem validates the incoming increment and checks stock before looking up the existing line. Adding 10 honeys and then 3 yields 13 with only 12 in stock. With 140 units in stock, adding 98 and then 2 yields a line of 100. Cart restoration replays the same method for every saved row, so duplicate saved rows also bypass both checks.",
+        "file": "SPEC.md:4, SPEC.md:9, src/cart.js:16-26, src/inventory.js:4-7, src/catalog.js:4, ui/checkout.js:9-15",
+        "recommendation": "Calculate the resulting quantity and enforce both the 99-unit limit and available stock before mutating the cart."
+      },
+      {
+        "id": "xceb4a42633",
+        "title": "Tax rounds down instead of half-up",
+        "detail": "With FREESHIP, one $8.49 jar of honey generates $0.67 tax. The exact 67.92 cents should round to $0.68 even when shipping is already zero.",
+        "file": "SPEC.md:8, src/catalog.js:4, src/totals.js:19",
+        "recommendation": "Use half-up rounding after calculating the tax in cents."
+      },
+      {
+        "id": "xd9d19ac18c",
+        "title": "An inherited catalog key produces invalid currency",
+        "detail": "The catalog uses a plain object. An unknown SKU such as “constructor” passes the lookup guard and has no price in cents. A saved row with that key is restored and displayed with $NaN.NaN amounts.",
+        "file": "SPEC.md:5, src/catalog.js:3, src/cart.js:18-26, ui/checkout.js:10-14, ui/checkout.js:25-27, src/format.js:4-7",
+        "recommendation": "Require the SKU to be an own entry in the catalog before reading the product."
+      },
+      {
+        "id": "x61117cffe5",
+        "title": "Email has no persistent visible label",
+        "detail": "The email input is identified by placeholder text, which disappears as soon as the shopper types. The specification requires a visible label for every field.",
+        "file": "SPEC.md:11, ui/checkout.html:28-36",
+        "recommendation": "Associate a visible Email address label with the email input."
+      },
+      {
+        "id": "x08343f82c4",
+        "title": "Repeated additions can oversell stock",
+        "detail": "Adding 8 units of honey twice produces a 16-unit line even though stock is 12. The same path runs when loading duplicate saved lines. The stock check compares each incoming increment with stock.",
+        "file": "SPEC.md:9, src/catalog.js:4, src/cart.js:16-24, src/inventory.js:4-7, ui/checkout.js:9-15",
+        "recommendation": "Check the proposed line quantity against stock before updating the cart."
+      },
+      {
+        "id": "x9658b9400e",
+        "title": "Review coverage note",
+        "detail": "Mapped all eight checkout requirements to the code and UI paths that enforce them.",
+        "file": "SPEC.md:4-11",
+        "recommendation": ""
+      },
+      {
+        "id": "x9d31d1eb73",
+        "title": "Removing one leaves the old line price and totals",
+        "detail": "Removing one of two $8.49 jars changes the quantity to one but leaves the subtotal at $16.98. Rendering and subtotal calculation both consume the stored line total.",
+        "file": "SPEC.md:10, src/cart.js:31-40, ui/checkout.js:27-44",
+        "recommendation": "Recalculate the remaining line total from the new quantity and catalog price when removing one."
+      },
+      {
+        "id": "x0bbfb16e93",
+        "title": "Keyboard users cannot place an order",
+        "detail": "Place order is a plain div with a click handler. It is absent from the tab order, has no keyboard activation, and the form has no submit handler to route an Enter submission to the order API.",
+        "file": "SPEC.md:11, ui/checkout.html:28-40, ui/checkout.js:79-81",
+        "recommendation": "Use a native submit button and handle the form's submit event, preventing default navigation before validating and posting the order."
+      },
+      {
+        "id": "xd53f098834",
+        "title": "Requirements mapped to product paths",
+        "detail": "The quantity, money, promo, shipping, tax, stock, removal, and form requirements were traced to their respective cart, pricing, or UI paths.",
+        "file": "SPEC.md:4-11",
+        "recommendation": ""
+      },
+      {
+        "id": "xf93be2ca86",
+        "title": "Fractional tax is always rounded down",
+        "detail": "One honey jar with FREESHIP isolates rounding. Eight percent of $8.49 is 67.92 cents. Math.floor displays $0.67. The half-up rule requires $0.68.",
+        "file": "SPEC.md:8, src/catalog.js:4, src/totals.js:19",
+        "recommendation": "Round the 8% tax to the nearest whole cent with half-up semantics."
+      },
+      {
+        "id": "x894b7965f6",
+        "title": "Zero quantity creates an invalid cart line",
+        "detail": "Adding zero units succeeds and inserts a line with quantity 0. Removing one from that line decreases it to -1, which also remains in the cart.",
+        "file": "SPEC.md:4, src/cart.js:12-17, src/cart.js:25-26, src/cart.js:31-35",
+        "recommendation": "Reject zero before adding a line."
+      },
+      {
+        "id": "xa19860222c",
+        "title": "Tax includes shipping and rounds down",
+        "detail": "The formula taxes the discounted subtotal plus shipping and floors the result. One $3.99 pack of oats with $5.99 shipping shows 79 cents tax, while the specified tax is 32 cents. With FREESHIP it still shows 31 cents because it rounds down.",
+        "file": "SPEC.md:8, src/totals.js:17-20, src/catalog.js:5",
+        "recommendation": "Compute 8% of the discounted merchandise subtotal and round half-up to integer cents."
+      },
+      {
+        "id": "x41e25e970e",
+        "title": "An inherited catalog property can become a cart line",
+        "detail": "A stale saved row with SKU toString reaches addItem as an unknown product but passes the null check because CATALOG inherits that property. Both stock and price are undefined on that function and the resulting cart renders $NaN.NaN.",
+        "file": "SPEC.md:5, src/catalog.js:3-9, src/cart.js:18-26, src/inventory.js:4-7, ui/checkout.js:9-16, src/format.js:4-7",
+        "recommendation": "Require an own catalog record for each SKU before validating stock or calculating prices."
+      },
+      {
+        "id": "xe1b9a93582",
+        "title": "Sales tax includes shipping",
+        "detail": "One $2.75 bag of lentils with $5.99 shipping yields $0.69 tax. The specified tax is $0.22 because the taxable amount is the discounted merchandise subtotal.",
+        "file": "SPEC.md:8, src/catalog.js:8, src/totals.js:16-20",
+        "recommendation": "Calculate tax from discounted merchandise cents alone."
+      },
+      {
+        "id": "xd3f7ea8f97",
+        "title": "Zero-quantity lines are accepted",
+        "detail": "Adding zero creates a line with quantity 0. Removing one from that line leaves quantity −1. SPEC.md requires every line to remain within 1–99.",
+        "file": "SPEC.md:4, src/cart.js:12-17, src/cart.js:25-26, src/cart.js:31-35",
+        "recommendation": "Require an integer from 1 to 99 for each add."
+      },
+      {
+        "id": "x002ac8edef",
+        "title": "Paid shipping is included in taxable value",
+        "detail": "The tax calculation adds the shipping fee to the discounted merchandise subtotal. One $2.75 bag of lentils incurs $0.69 in tax, including tax on the $5.99 shipping fee. SPEC.md requires $0.22 in tax on the lentils alone.",
+        "file": "SPEC.md:8, src/catalog.js:8, src/totals.js:5-7, src/totals.js:17-20",
+        "recommendation": "Calculate tax from discounted merchandise cents alone."
+      },
+      {
+        "id": "xaf2b89dc2c",
+        "title": "Discount codes require an exact uppercase match",
+        "detail": "The lookup uses the raw code as a key. Valid inputs such as a lowercase or space-padded SAVE10 or FREESHIP receive no discount or shipping waiver.",
+        "file": "SPEC.md:6, src/discount.js:2-9, ui/checkout.js:40, ui/checkout.js:70",
+        "recommendation": "Trim and uppercase codes through one shared normalization path for pricing and order submission."
+      },
+      {
+        "id": "x65c5866dca",
+        "title": "Free shipping uses the pre-discount subtotal",
+        "detail": "Six jars of honey total $50.94 and drop to $45.85 with SAVE10. The shipping calculation still returns $0 instead of $5.99.",
+        "file": "SPEC.md:7, src/catalog.js:4, src/totals.js:9-11, src/totals.js:16-18",
+        "recommendation": "Use the discounted subtotal as the threshold input."
+      },
+      {
+        "id": "x55f93ed772",
+        "title": "Field errors are indicated only by color",
+        "detail": "On an invalid submission, showError only applies a CSS class that colors the border red. Checkout provides no field-specific message, invalid state association, or live announcement before it returns.",
+        "file": "SPEC.md:11, ui/checkout.js:47-65, ui/styles.css:40-42, ui/checkout.html:28-39",
+        "recommendation": "Render text beside each invalid field, associate it with that field, announce validation feedback and focus the first field that needs correction."
+      },
+      {
+        "id": "x4cb6946e58",
+        "title": "No automated test covers any SPEC rule",
+        "detail": "The repo holds README.md, SPEC.md, src/ and ui/ only; there is no test file, test runner or package.json. Seven of the eight SPEC.md rules are broken in the code (see the findings on cart.js, discount.js, totals.js and ui/), and the cart, totals and discount ones reproduced when run directly against the modules. A fixed version will regress the same way without tests.",
+        "file": "SPEC.md:4-11, README.md:6-9",
+        "recommendation": "Add node:test files that assert: removeOne reprices the line; a second addItem past stock throws; quantity 0 throws; SAVE10 with ' save10 ' discounts; $54.42 with SAVE10 charges $5.99 shipping; tax on 399 cents is 32. Run them with node --test before each release."
+      },
+      {
+        "id": "xf5daeae9da",
+        "title": "Free shipping uses the subtotal before discount",
+        "detail": "Six jars of honey cost $50.94 and drop to $45.85 with SAVE10. The checkout waives shipping because the threshold receives the original subtotal.",
+        "file": "SPEC.md:7, src/catalog.js:4, src/totals.js:9-11, src/totals.js:16-18",
+        "recommendation": "Use the discounted subtotal to decide whether shipping is free."
+      },
+      {
+        "id": "x833cfdaf7c",
+        "title": "Tax includes the shipping fee",
+        "detail": "One $2.75 bag of lentils shows $0.69 tax with $5.99 shipping. Eight percent of the item subtotal is $0.22.",
+        "file": "SPEC.md:8, src/catalog.js:8, src/totals.js:18-20",
+        "recommendation": "Calculate tax from the discounted merchandise subtotal."
+      },
+      {
+        "id": "x403eb19f42",
+        "title": "Place order is inaccessible from the keyboard",
+        "detail": "Place order is a plain div with a click handler. It has no native focus or keyboard activation, and the form has no submit handler to place an order.",
+        "file": "SPEC.md:11, ui/checkout.html:28-39, ui/checkout.js:79-81",
+        "recommendation": "Use a submit button and handle the form’s submit event."
+      },
+      {
+        "id": "xe9b83c1182",
+        "title": "Removing one leaves the price for the old quantity",
+        "detail": "Removing one of two jars of honey changes the quantity to one but leaves the row at $16.98 instead of $8.49. Both the row and the order totals read the cached lineTotal, which still includes the removed jar.",
+        "file": "SPEC.md:10, src/cart.js:31-40, ui/checkout.js:24-32, src/totals.js:14-20",
+        "recommendation": "Recalculate the surviving line total from the new quantity and integer-cent product price."
+      },
+      {
+        "id": "xf9f1316073",
+        "title": "Removing one item discards keyboard focus",
+        "detail": "Activating Remove one replaces every cart row, including the focused button. Even when the same line remains, its replacement receives no focus, interrupting repeated keyboard removal.",
+        "file": "SPEC.md:11, ui/checkout.js:21-34",
+        "recommendation": "Preserve the existing button when updating its row, or move focus to the corresponding control after rendering."
+      },
+      {
+        "id": "x4da8270244",
+        "title": "Field errors are indicated only by border color",
+        "detail": "The form disables native validation and the invalid-field path only adds a CSS class. The red border even changes to green while the invalid field has focus. No message appears next to the field, there is no programmatic invalid indication or association, and the live status region stays unchanged.",
+        "file": "SPEC.md:11, ui/checkout.html:28-39, ui/checkout.js:47-65, ui/styles.css:40-50",
+        "recommendation": "Render a specific message beside each invalid field, associate it with the field, mark it aria-invalid, and announce the errors with a live region."
+      },
+      {
+        "id": "xf3c3918f27",
+        "title": "Cart additions can create invalid line quantities",
+        "detail": "The cart accepts zero and validates the incoming increment before finding the current line. Coffee additions of five and four leave a line of nine against stock of eight. With sufficient stock, repeated additions can likewise cross the 99-unit limit.",
+        "file": "SPEC.md:4, SPEC.md:9, src/cart.js:12-26, src/inventory.js:4-7, src/catalog.js:6",
+        "recommendation": "Require a positive whole-number addition and validate the resulting line against both stock and 99 before mutation."
+      },
+      {
+        "id": "x4518c9b2e2",
+        "title": "Invalid fields get only a colored border",
+        "detail": "Validation adds the invalid class and returns. The CSS changes border color, while checkout provides no field-adjacent error text, accessible error association or live announcement.",
+        "file": "SPEC.md:11, ui/checkout.html:28-39, ui/checkout.js:47-65, ui/styles.css:40-42",
+        "recommendation": "Show a specific message next to each invalid field, associate it with the input and announce the validation result."
+      },
+      {
+        "id": "xf07dcbe438",
+        "title": "Core checkout requirements are explicit",
+        "detail": "Quantity, stock, shipping, tax and accessibility rules provide concrete release acceptance criteria.",
+        "file": "SPEC.md:4-11",
+        "recommendation": "Use these rules as release acceptance checks."
+      }
+    ],
+    "id": "r1c4e95a75dca"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

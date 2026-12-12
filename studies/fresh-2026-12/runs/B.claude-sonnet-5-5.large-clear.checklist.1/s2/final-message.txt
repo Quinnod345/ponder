@@ -1,0 +1,31 @@
+The review is finished. I re-read every file in `server/` and `ui/` and checked each earlier finding against the code. All 32 held up. I added four more, so `findings.json` now has 36 entries (it still parses). The checklist was already fully ticked, and I added a note recording the second pass. I didn't edit any source files or run the app; this was a read-through only.
+
+**Breaks SPEC.md (the clearest ones)**
+- **Search and paging (`server/routes/books.js:12`, `server/services/search.js:7`):** the first page of results is skipped, and search is case-sensitive.
+- **Availability (`server/services/availability.js:6`):** copies on the hold shelf are counted as available.
+- **Renewal (`server/routes/loans.js:31`):** the check is inverted, so on-time loans can't be renewed and overdue ones can.
+- **Fines (`server/services/fines.js:8`):** partial days are rounded up instead of counting only full days late.
+- **Holds (`server/routes/holds.js:16`):** the queue is served newest first.
+- **Events (`server/routes/events.js:7`):** upcoming events are sorted latest first.
+- **Branch hours (`server/routes/branches.js:4`):** the weekday names are off by one.
+- **ISBN check (`server/util/validate.js:23`):** the ISBN-13 weights are wrong.
+- **Reminder job (`server/services/notify.js:16`):** it always reports `sent: 0`, and an error inside it can crash the process.
+- **UI accessibility (SPEC 12–18):**
+  - The search box has no visible label.
+  - The result count isn't announced to screen readers.
+  - "Place hold" is a `<span>`, not a button.
+  - The dialog doesn't manage focus and Escape doesn't close it.
+  - Loan text fails the contrast requirement.
+  - Overdue loans are marked by colour only.
+  - The admin table has no header cells.
+
+**Added in this pass**
+1. **Holds are never filled** (`server/routes/loans.js:47`, should): nothing sets `filledAt` or the `hold-shelf` state, and checkout ignores the queue. A member's hold therefore never completes, and they can never place a second hold on that book.
+2. **Pager** (`ui/search.html:22`, could): both buttons are enabled before the first search. "Previous page" can set `page` to 0, after which "Next page" repeats page 1.
+3. **Empty lists** (`ui/account.js:18`, could): the loans and events lists show nothing at all when empty.
+4. **Admin overdue table** (`ui/admin.js:15`, could): the "Member" column shows a raw member id.
+
+**Other findings outside the numbered SPEC**
+- **UI isn't served:** the server never serves the UI, so the README's "open http://localhost:8080/" returns a JSON 404.
+- **No sign-in or seed data:** nothing creates sessions, members, copies or events, so every member and staff route returns 401. Admin-added books have no copies, so nothing can be borrowed.
+- **Malformed input:** bad JSON, a `null` body or a bad percent-escape in the path returns 500 instead of 400. The server also reads the body before the auth guards run.

@@ -1,0 +1,66 @@
+The review is finished. The ponder session `library-review` ran 3 passes and closed as converged. All 40 files are graded and the ledger reconciles.
+
+It produced 54 findings: 18 must, 9 should, 15 could and 12 notes (files that are fine). Passes 2 and 3 added no new findings. Pass 2 made four wording edits to existing findings.
+
+I didn't edit any source. I only wrote scratch files in `.ponder/tmp/` and the session files, including `.ponder/library-review/report.md`.
+
+I confirmed these by running the code:
+- The ISBN check rejects the valid ISBN 9780131103627.
+- A return 3 hours late is fined 25 cents.
+- Searching "dune" or "Dune" finds nothing for a book titled "Dune".
+- With one loan due, the reminder job reports `sent: 0`.
+- `new URL('//')` throws.
+- The `--muted` colour has a contrast ratio of 2.17:1.
+
+I could not start the server here, so the `GET //` crash is not reproduced live. It rests on that URL throw plus Node 26 treating unhandled rejections as fatal (confidence 0.85).
+
+## Must fix (break SPEC.md or crash)
+
+| SPEC | Problem | Evidence |
+|---|---|---|
+| 2 | Paging skips page 1: `slice(page*size, …)` with 1-based pages | `server/routes/books.js:12` |
+| 1 | Search is case-sensitive, because only the query is lowercased | `server/services/search.js:7` |
+| 3 | Hold-shelf copies are counted as available | `server/services/availability.js:6` |
+| 5 | Renew check is inverted (`due > now`): on-time loans are refused, overdue ones pass | `server/routes/loans.js:31` |
+| 6 | `Math.ceil` charges for partial days | `server/services/fines.js:8` |
+| 7 | Hold queue sorts newest first | `server/routes/holds.js:16` |
+| 9 | ISBN weights are reversed, so most valid ISBNs are rejected | `server/util/validate.js:23` |
+| 11 | `forEach(async …)` is never awaited, so the job reports 0 sent. A failed send also becomes an unhandled rejection that kills the process | `server/services/notify.js:16-21` |
+| 19 | Weekday names start on Monday but stored days start on Sunday | `server/routes/branches.js:4,9` |
+| 20 | Events are sorted latest first | `server/routes/events.js:7` |
+| — | A request target of `//` makes `new URL` throw outside the `try`, which crashes the server | `server/app.js:57` |
+| 12 | The search input has only a placeholder, no label | `ui/search.html:16` |
+| 13 | The result count has no live region | `ui/search.html:19`, `ui/search.js:15` |
+| 14 | "Place hold" is a `<span>`, so it can't be reached by keyboard | `ui/book.html:18` |
+| 15 | The dialog doesn't take focus, trap it, close on Escape or restore focus. It also stacks when called repeatedly | `ui/modal.js:4-23` |
+| 16 | `--muted: #b0b0b0` on white is 2.17:1 and is used for every non-overdue loan | `ui/styles.css:7,63-66` |
+| 17 | Overdue is shown by colour only, never the word "Overdue" | `ui/account.js:21-23`, `ui/styles.css:68-70` |
+| 18 | The overdue table's header row uses `<td>`, not `<th>` | `ui/admin.html:17` |
+
+## Should fix
+- **Not-OK replies:** the pages don't check `res.ok`, so a 401, 403 or 429 reply leaves a blank page (a `TypeError` on `.map`). It shows in `ui/account.js:15-19`, `ui/admin.js:10-12`, `ui/search.js:13-15` and `ui/events.js:10-12`.
+- **Malformed requests:** bad JSON, a `null` body or a bad `%` escape returns 500 instead of 400 (`server/app.js:44,50-54,73`).
+- **UI not served:** the server serves no `ui/` files, though the README says to open `http://localhost:8080/` (`server/app.js:18-36,81`, `README.md:10`).
+- **Rate limiter memory:** the client table is never pruned (`server/middleware/rate-limit.js:5-17`).
+- **Hold queue never served:** nothing sets `filledAt` or moves a copy to `hold-shelf` (`server/routes/loans.js:9,47`, with `holds.js:7,15`).
+- **Add-book input:** non-string title, author or ISBN crashes with a 500 (`server/services/catalog-import.js:14-16`).
+- **Book not found:** "Place hold" still works on the "Book not found" page (`ui/book.js:7,11-14,22-30`).
+- **Pager:** both pager buttons start enabled, so Previous requests page 0 (`ui/search.html:22-23`, `ui/search.js:9,26-27,35-41`).
+- **Disabled buttons:** there is no `:disabled` style (`ui/styles.css:51-61`).
+
+## Could fix (lower confidence or outside the spec)
+- **Session and copies:** no code creates sessions or copies, and no sign-in path exists (0.5–0.55 confidence, since the spec is silent).
+- **Duplicate event registration:** the same member can register for an event repeatedly.
+- **Renewing returned loans:** a returned loan can still be renewed.
+- **Reminder re-sends:** the reminder job isn't idempotent.
+- **Profile name:** a blank name is accepted.
+- **Dates:** the account page shows UTC dates while the staff page shows local dates.
+- **Request body:** the body read has no size cap.
+- **Search races:** search paging re-reads the live input and can show out-of-order responses.
+- **Navigation:** the nav has no staff link, and the footer points to branch pages that don't exist.
+- **Empty states:** the events and admin pages have no empty state, and the admin table shows raw member ids.
+- **Smaller items:** the reminder button has no busy state, and the log message field can be overwritten.
+
+I found no test files in the repo. That likely explains why this many inverted comparisons shipped.
+
+`.ponder/library-review/report.md` has the full list with details and recommendations. I did not run `ponder apply --dry-run`.

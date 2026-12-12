@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/middleware/auth.js",
+    "findings": [
+      {
+        "id": "xb102b52f93",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up a session and member in the in-memory store. The route table at server/app.js:18 has no sign-in endpoint, startup creates neither record type, and browser code only reads a session value from local storage, as shown in ui/account.js:7. Every member and staff request is rejected on a fresh launch.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provision member and staff accounts and connect the browser to a sign-in flow that issues valid sessions and keeps the existing staff role check."
+      },
+      {
+        "id": "x7f31b15724",
+        "title": "Nothing creates a session, so signed-in routes cannot be reached",
+        "detail": "loadUser looks up the x-session header in a 'sessions' table, but no route or code inserts into it, there is no seed data, and the UI never writes localStorage 'session'. Every member and staff route returns 401 and the UI only ever shows 'Sign in first.' with no way to sign in. SPEC does not specify login, so this may be intentionally stubbed; confidence is moderate.",
+        "file": "server/middleware/auth.js:5-7, server/app.js:18-36, ui/book.js:25",
+        "recommendation": "Add a sign-in endpoint and page that stores a session token, or document the intended seeding and test accounts."
+      },
+      {
+        "id": "x53b2cada66",
+        "title": "No way to sign in or create data",
+        "detail": "Sessions are only ever read (auth.js:6). Nothing inserts into 'sessions', 'members', 'copies', 'events' or 'branches' (only addBook inserts books), and the UI reads localStorage 'session' that nothing writes. Every member and staff route returns 401, and checkout, hold and event features cannot be exercised without out-of-band seeding.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a login endpoint and sign-in UI, or a documented seed script, so the guarded features and the staff-only SPEC 8 behaviour can be used."
+      },
+      {
+        "id": "x62c39924e5",
+        "title": "A fresh server has no way to sign in as a member or staff user",
+        "detail": "Authentication resolves the session header through in-memory sessions and members. The store starts empty at server/db.js:5, the startup and route table create neither record, and the UI only reads a token already in local storage. Member and staff operations therefore return 401 on the documented standalone startup.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Provide a sign-in flow backed by a member and session store, and make the documented local startup able to provision member and staff accounts."
+      },
+      {
+        "id": "xb96ce6d425",
+        "title": "No way to sign in or create data",
+        "detail": "Auth reads sessions from the 'sessions' table (and the UI reads localStorage 'session'), but no route, script or seed code inserts sessions, members, books, copies, branches or events (grep for insert( finds only holds, loans, registrations and books). The store is in-memory and starts empty, so as shipped no member or staff user can authenticate and the member and admin routes always answer 401. This may be handled outside this folder; if so, it needs documenting.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a login route (or document how sessions are provisioned) and seed or import data. Note that data is lost on restart because the store is in-memory."
+      },
+      {
+        "id": "xbfbf6cfb56",
+        "title": "No way to sign in or to load data: nothing creates sessions, members, copies, events or branches",
+        "detail": "Every member and staff route depends on the x-session header, which loadUser (auth.js:6) looks up in the 'sessions' collection. No code in the repo inserts into 'sessions' (grep: the only reference is this lookup), there is no login route, and no UI code ever calls localStorage.setItem('session', ...) (the pages only read it). There is also no seed data and no route that creates members, copies, events or branches, so the in-memory store starts empty and stays empty. As written, every guarded route returns 401 and the public ones return empty lists. This is an absence rather than a faulty line, so confirm whether sign-in and data loading are meant to live elsewhere.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add the sign-in flow (or the identity-provider integration this sits behind) plus seed/bootstrap data, or document explicitly how sessions and data are provided in production."
+      },
+      {
+        "id": "xd309b9c22d",
+        "title": "No way to obtain a session, and the UI never sets one",
+        "detail": "`loadUser` reads sessions from the 'sessions' table, but nothing in the server inserts into 'sessions', 'members' or 'copies', and there is no login route. The UI reads `localStorage.getItem('session')` in every page but nothing ever calls `setItem`, and there is no sign-in link or form. As shipped, every member and staff action returns 401 and there is no data to borrow, so the loan, hold, event, admin and account flows cannot be exercised end to end.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a sign-in route and UI (or a documented seed/dev-login), and seed members, copies and branches, or state clearly that these are provided elsewhere."
+      },
+      {
+        "id": "x71d618e5eb",
+        "title": "Members and staff cannot sign in",
+        "detail": "Authentication requires a token already present in the sessions table. The shipped routes in server/app.js:18 have no sign-in or session-creation path, and the UI only reads a token from local storage. Protected workflows return 401 on a fresh start.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Connect the application to a member and staff sign-in flow that verifies identity, creates a session, and makes it available to the UI."
+      },
+      {
+        "id": "x6933c7aa19",
+        "title": "There is no way to sign in or get any data: sessions, members and catalogue are never created",
+        "detail": "loadUser reads get('sessions', token), but nothing in the code ever inserts into 'sessions' (grep: the only reference is auth.js:6), and no route creates members. Members, copies, events and branches are also never seeded (only POST /api/admin/books inserts anything, and that needs a staff session). As shipped, every requireMember/requireStaff route returns 401 and the UI reads 'x-session' from localStorage that nothing sets. The app cannot be exercised end to end.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a login/session endpoint and a sign-in UI, and add seed data (members incl. a staff user, books, copies, events, branches) for development."
+      },
+      {
+        "id": "xd41c322277",
+        "title": "Coverage appraisal",
+        "detail": "Checked missing session, member and staff outcomes against each guarded route.",
+        "file": "server/middleware/auth.js:1",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "x235865c670",
+        "title": "No defects: staff guard returns 401/403 correctly",
+        "detail": "requireStaff rejects anonymous users with 401 and non-staff members with 403. All three /api/admin routes plus loan return and next-holder lookup use it in the route table, satisfying SPEC item 8.",
+        "file": "server/middleware/auth.js:11-20, server/app.js:30-35",
+        "recommendation": "None."
+      },
+      {
+        "id": "xe057675734",
+        "title": "Members and staff have no way to obtain a session",
+        "detail": "Authentication requires a token already present in the in-memory sessions collection. The route table at server/app.js:18 has no session issuance endpoint or bootstrap path, and the UI reads an existing localStorage session value, for example at ui/account.js:7. Fresh users cannot reach any authenticated workflow, including adding books as staff.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide member and staff account provisioning and a sign-in flow that issues sessions, while retaining the staff role checks."
+      },
+      {
+        "id": "xa352d50a7e",
+        "title": "The standalone app cannot provision a usable session",
+        "detail": "The store starts empty and loadUser requires an existing sessions row and matching member. Neither the registered routes nor the UI can create them. After starting the app as documented, patrons and staff have no way to sign in or complete any protected workflow.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide a session creation flow and a way to provision member and staff accounts in the documented setup."
+      },
+      {
+        "id": "x6e5bcd587f",
+        "title": "Members and staff have no way to establish a session",
+        "detail": "Authentication requires a session and member already present in the store. The route table provides no sign-in or session provisioning, and the UI only reads an existing token from local storage. Requests to protected endpoints on a fresh instance return 401 because no session can be established. The session lookup also applies no expiration check.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide account provisioning and sign-in, issue expiring sessions that members can revoke by signing out, and retain the staff guard on privileged routes."
+      },
+      {
+        "id": "x609f3a85cf",
+        "title": "Member and staff sessions cannot be established",
+        "detail": "Authentication reads sessions and members from an empty in-memory store. The shipped startup path has no sign-in or provisioning flow, so member and staff actions cannot be used after startup.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Provide a supported way to provision accounts and issue sessions after successful authentication."
+      },
+      {
+        "id": "x3ef1913fdc",
+        "title": "No way to sign in: nothing ever creates a session or stores the session token",
+        "detail": "Every member and staff route depends on the x-session header, which loadUser (auth.js:6) looks up in the 'sessions' collection. No code in the repo inserts into 'sessions' (grep: the only reference is this lookup), there is no login/seed route, and no UI code ever calls localStorage.setItem('session', ...) (the pages only read it). With the in-memory store starting empty there are no members or staff either. As written, every guarded route returns 401, so loans, holds, events registration, account and the admin page cannot be used or tested end to end.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add the sign-in flow (or the identity-provider integration this is meant to sit behind) plus seed/bootstrap data, or document explicitly how sessions are issued in production."
+      },
+      {
+        "id": "x95f1c416ef",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up an existing session in the in-memory store. The route table at server/app.js:18 provides no sign-in endpoint and the repository has no session provisioning code. The account UI reads a token from localStorage at ui/account.js:7 but no page obtains or sets one. In a fresh run, member actions and staff tools therefore reject every browser session.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide a supported way to provision members and staff, issue sessions, and sign in from the UI."
+      },
+      {
+        "id": "x68f19dc34c",
+        "title": "Nothing in the repo ever creates a session, so member and staff routes cannot be signed into",
+        "detail": "loadUser looks a token up in the 'sessions' table, but no code inserts into 'sessions' (grep for 'sessions' finds only auth.js:6) and no UI code calls localStorage.setItem for 'session' (account.js, admin.js, book.js and events.js only read it). Without a session created outside this repo, every member and admin route returns 401. Hypothesis: sign-in and seeding may be provided elsewhere; SPEC does not require a login route, so this is recorded as a gap, not a spec breach.",
+        "file": "server/middleware/auth.js:4-9, ui/account.js:7, ui/events.js:25",
+        "recommendation": "If sign-in is in scope, add a login route that inserts a session and a sign-in form that stores the token; otherwise document in README how sessions are provisioned."
+      },
+      {
+        "id": "xc019dc106b",
+        "title": "No way to obtain a session or any data, and the UI never sets a session",
+        "detail": "`loadUser` reads sessions from the 'sessions' table, but nothing in the server inserts into 'sessions', 'members', 'copies' or 'branches', and there is no login route. Books added through the admin API also get no copies, so they can never be borrowed and show '0 of 0 copies'. The UI reads `localStorage.getItem('session')` on every page but nothing calls `setItem`, and there is no sign-in link or form. The header (ui/components/header.js:2) does not link to admin.html either. As shipped, every member and staff action returns 401 and the loan, hold, event, admin and account flows cannot be exercised end to end. The UI also has no screen for checking out or returning a loan, so those API routes have no front end at all.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a sign-in route and UI (or a documented seed/dev-login), seed members, copies and branches, create copies when a book is added, and link the staff page for staff users. Or state clearly that these are provided elsewhere."
+      },
+      {
+        "id": "x9ea37d2610",
+        "title": "Nothing creates members, sessions, copies, branches or events, so member and staff routes cannot be reached on a fresh start",
+        "detail": "A grep finds insert() called only for books, loans, holds and registrations. Nothing writes sessions, members, copies, branches or events, there is no seed data and no sign-in route. The UI reads localStorage 'session' (book.js:25) but nothing sets it. So requireMember and requireStaff always return 401, and the loan, hold and staff paths cannot be exercised, which leaves SPEC 8 untestable.",
+        "file": "server/middleware/auth.js:6-7, server/db.js:12, ui/book.js:25, server/routes/branches.js:6, server/routes/events.js:5",
+        "recommendation": "Add seed data for development and a sign-in route (or a documented dev seed), and state in the README how to obtain a session."
+      },
+      {
+        "id": "x52be71b993",
+        "title": "Members and staff cannot obtain a session",
+        "detail": "Authentication requires an existing session and its associated member record. The store starts empty, server/app.js:18 registers no sign-in or session-creation route, and the UI only reads a token already in local storage (for example, ui/account.js:7). On an ordinary startup, all protected flows return 401.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide a sign-in flow that establishes sessions for provisioned members and staff, and connect it to the browser UI."
+      },
+      {
+        "id": "x752df02517",
+        "title": "The shipped app has no way to obtain a session",
+        "detail": "Protected screens send the token from local storage, and the API accepts it only if a matching session and member already exist in the in-memory store. The store starts empty and the route table provides neither session creation nor sign-in. A fresh user cannot access loans, place holds, register, or use staff tools.",
+        "file": "server/middleware/auth.js:4-19, server/db.js:5-15, server/app.js:17-36, ui/account.js:7-16, ui/book.js:22-27, ui/events.js:22-26, ui/admin.js:7-11",
+        "recommendation": "Provide an entry point that provisions members and staff and allows them to obtain a session. For a local demo, document and provide a working account bootstrap."
+      },
+      {
+        "id": "xfbf7c7c807",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up a session and member in the in-memory store, which starts empty at server/db.js:5. No startup code or route creates either record. The UI only reads a saved token, for example at ui/account.js:7. On a fresh start, every member and staff operation therefore returns 401.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide a way to provision accounts and issue sessions, and connect the UI to that sign-in flow."
+      },
+      {
+        "id": "x82cbba6a8a",
+        "title": "A fresh deployment cannot establish member or staff sessions",
+        "detail": "The guard looks up a pre-existing session and member in an empty store. No shipped route or startup step creates either, and the UI only reads local storage. Protected workflows return 401 through the shipped startup path.",
+        "file": "server/middleware/auth.js:4-13, server/db.js:5-9, server/app.js:18-36, server/app.js:87-93, ui/account.js:7",
+        "recommendation": "Provide production identity integration, member and staff provisioning, and a supported sign-in flow."
+      },
+      {
+        "id": "xb31c0a2042",
+        "title": "Members and staff have no way to obtain a session",
+        "detail": "Authentication requires an existing sessions record. The store starts empty, the API has no member or session creation route, and the browser only reads a session value from local storage, as shown in ui/account.js:7. Protected functions therefore return 401 after a normal startup.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Connect account provisioning and sign-in to a session issuer that the API can validate, and provide a browser sign-in flow."
+      },
+      {
+        "id": "xe7c31ed080",
+        "title": "No way to sign in or create a session, so member and staff features cannot be used",
+        "detail": "loadUser reads the x-session header and looks it up in the 'sessions' table. Nothing in server/ ever inserts into 'sessions' (the only reference is auth.js:6), and there is no login route in app.js. The UI reads localStorage 'session' but never sets it. Every guarded route returns 401, including all admin routes.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a sign-in route that creates a session, or document how sessions are provisioned (seed data included), and add a sign-in page to the UI."
+      },
+      {
+        "id": "xc8b04fc1a3",
+        "title": "The running app has no way to establish a member or staff session",
+        "detail": "Authentication only looks up preexisting sessions and members in memory. The database starts empty at server/db.js:5, and the startup and route list in server/app.js:18–36 provide no session creation or initialization. A fresh instance cannot use any member or staff operation.",
+        "file": "server/middleware/auth.js:4",
+        "recommendation": "Provide a sign-in and session-creation path or documented startup provisioning for the intended member and staff accounts."
+      },
+      {
+        "id": "x3db1641b62",
+        "title": "There is no way to sign in: nothing ever creates a session",
+        "detail": "loadUser reads the \"sessions\" table, but no code inserts into it, there is no login route, and the UI only reads localStorage \"session\", never sets it. Every member and staff route therefore returns 401 forever (grep: sessions appears only at auth.js:6; localStorage has only getItem calls).",
+        "file": "server/middleware/auth.js:6, server/app.js:18-36, ui/account.js:7",
+        "recommendation": "Add a login route that creates an expiring session and a UI to store the token."
+      },
+      {
+        "id": "xcd8425a105",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up an existing session in an initially empty store. The route table at server/app.js:18 has no sign-in or session creation route, and the UI only reads a token from localStorage. On a clean run, protected actions such as placing holds and adding books always return 401.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Provide a supported way to provision accounts and issue sessions, surface sign-in in the UI, and retain the staff role check."
+      },
+      {
+        "id": "x5a0f619212",
+        "title": "No way to sign in, and nothing creates the data the app needs",
+        "detail": "auth.js reads a session from the 'sessions' collection by the x-session header, and the UI reads the token from localStorage. Nothing in the repo inserts sessions or members, and no login route exists. Nothing creates books, copies, branches or events either. The inserts are only in the holds, loans, events (registration) and catalog-import (addBook) code. As written, every member and staff route returns 401 and the public lists are empty.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Confirm whether sign-in and seed data come from outside this folder. If they don't, add a login route (with password or token verification and session expiry) and a seed or import step before shipping."
+      },
+      {
+        "id": "xcfe9e1ccf5",
+        "title": "Nothing can create a session, so every member and staff route is unreachable",
+        "detail": "loadUser looks up `get('sessions', token)` (auth.js:5-7) but no code inserts into `sessions`, `members` or `copies`, and there is no login route in app.js:18-36. The UI reads `localStorage.getItem('session')` in account.js:7, admin.js:7, book.js:25 and events.js:25 and never calls setItem. Every guarded endpoint therefore returns 401 'Sign in first.' and the UI dialogs just echo it. SPEC.md does not define sign-in, so confidence is moderate: this may be a stripped fixture rather than a defect.",
+        "file": "server/middleware/auth.js:5-7, server/app.js:18-36, ui/account.js:7, ui/book.js:25",
+        "recommendation": "Add a seed/fixture module (members, a staff member, sessions, copies, branches, events) or a POST /api/session route, and a sign-in form that stores the token. Done: a fresh checkout can sign in as a member and as staff."
+      },
+      {
+        "id": "x6f40814318",
+        "title": "No code path creates a session, and nothing seeds data, so members and staff cannot sign in",
+        "detail": "loadUser looks up x-session in the 'sessions' collection, but no route inserts a session and there is no login endpoint; the UI reads localStorage 'session' but nothing ever sets it. The store is in-memory and never seeded with books, copies, members or staff. Every member and staff route is therefore unreachable (always 401), so SPEC 8 and the loan/hold flows cannot be exercised.",
+        "file": "server/middleware/auth.js:4-9, server/app.js:18-36, ui/book.js:25",
+        "recommendation": "In server/app.js add a sign-in route that inserts a 'sessions' row keyed by token and returns it; in ui/ store it with localStorage.setItem('session', token); seed books, copies, members and one staff member in server/db.js or a seed module."
+      },
+      {
+        "id": "xf1272ab7b3",
+        "title": "Fresh deployments cannot authenticate staff or members",
+        "detail": "Authentication depends on sessions and members in an initially empty store. The app provides no sign-in, session creation, or provisioning path, so protected features cannot be used after startup.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Wire up account provisioning and session issuance, and document how to initialize the first staff account."
+      },
+      {
+        "id": "x3a4c522837",
+        "title": "Review coverage",
+        "detail": "Traced session resolution and exercised the staff gate with member and staff fixtures.",
+        "file": "server/middleware/auth.js:4",
+        "recommendation": "No separate issue recorded for this unit."
+      },
+      {
+        "id": "x45909f4446",
+        "title": "Coverage note",
+        "detail": "The staff guard requires a loaded user with the staff role. The process has a separate session provisioning gap.",
+        "file": "server/middleware/auth.js:4-19",
+        "recommendation": ""
+      },
+      {
+        "id": "x3028f0dede",
+        "title": "No way to sign in and no data: sessions, members, copies and catalogue are never created",
+        "detail": "loadUser reads get('sessions', token), but nothing in the code inserts into 'sessions' (grep: the only reference is auth.js:6), no route creates members, and nothing seeds members, copies, events or branches. POST /api/admin/books creates books but never any copies, so a book added by staff cannot be borrowed. The UI reads 'x-session' from localStorage that nothing sets. This may be intentional scaffolding (SPEC does not mention login), but as shipped every requireMember/requireStaff route returns 401, so the app cannot be exercised end to end.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a login/session endpoint and sign-in UI, seed data for development (including a staff user), and a way for staff to add copies."
+      },
+      {
+        "id": "xd923ac5f94",
+        "title": "Reviewed server/middleware/auth.js",
+        "detail": "The member and staff guards reject anonymous requests, and the staff guard requires the staff role.",
+        "file": "server/middleware/auth.js:11",
+        "recommendation": ""
+      },
+      {
+        "id": "xc82dad22b8",
+        "title": "Auth guards are correct and admin routes are all staff-gated",
+        "detail": "requireStaff returns 401 without a user and 403 for non-staff. Every /api/admin/* route and the staff-only loan return and next-holder routes list requireStaff, satisfying SPEC 8.",
+        "file": "server/middleware/auth.js:16-20, server/app.js:30-35",
+        "recommendation": "None."
+      },
+      {
+        "id": "x7c832b9446",
+        "title": "No code path creates a session, so every member and staff route returns 401",
+        "detail": "loadUser looks up get('sessions', token), but nothing writes the 'sessions' collection (grep: auth.js:6 is the only mention), there is no login route in app.js:18-36, and the UI never stores a token (no localStorage.setItem anywhere; pages only read 'session'). The in-memory store also starts empty (db.js:5-10) and no route creates copies (grep for inserts of 'copies' finds none; admin 'Add a book' creates a book with 0 of 0 copies), so checkout cannot succeed. As shipped, requireMember/requireStaff always answer 401, so loans, holds, events, account and admin cannot be used. Confidence is moderate because a deployment or test harness may seed the store; the spec is silent on sign-in.",
+        "file": "server/middleware/auth.js:4-9, server/app.js:18-36, server/db.js:5-10, server/services/catalog-import.js:13-18, server/routes/loans.js:8-9, ui/account.js:7",
+        "recommendation": "Add a sign-in route that creates a session and a seed or import step for members and books, or document how the store is seeded. Done when a fresh start can sign in and reach /api/loans."
+      },
+      {
+        "id": "xce84c176f7",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up an existing session in an initially empty store. The route table at server/app.js:18 has no sign-in or session creation route, and the UI only reads a token from localStorage. On a clean run, protected actions such as placing holds and adding books return 401. This blocks legitimate users, including staff.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Provide a supported way to provision accounts and issue sessions, surface sign-in in the UI, and retain the staff role check."
+      },
+      {
+        "id": "x0fb5e6f601",
+        "title": "No way to create a session, so member and staff routes cannot be used",
+        "detail": "loadUser looks the x-session header up in a \"sessions\" table, but no route and no seed code inserts into it, and no UI code ever calls localStorage.setItem(\"session\"). Every guarded route therefore answers 401. The guard logic itself is correct (401 vs 403, staff role check). This may be intentional scaffolding, so confidence is moderate.",
+        "file": "server/middleware/auth.js:4-9, server/app.js:18-36",
+        "recommendation": "Add a sign-in route and seed data or document how sessions are provisioned."
+      },
+      {
+        "id": "x4b1e6d8732",
+        "title": "No way to sign in and no seed data",
+        "detail": "Auth reads sessions and members from the store, but no route or code ever inserts a member, session, copy or seed book (only addBook inserts books). The UI never writes localStorage 'session' either. Every member/staff route returns 401 on a fresh start. Books added through the admin form get no copies, so they can never be borrowed (there is no copy-creation route).",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add seed data, a sign-in route and a sign-in UI (or document how sessions are created), and a way to add copies."
+      },
+      {
+        "id": "xc58719c0a2",
+        "title": "Coverage record for server/middleware/auth.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. The app has no way to sign in.",
+        "file": "server/middleware/auth.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "xccfca2226a",
+        "title": "Members and staff have no way to start a session",
+        "detail": "Authentication looks up an existing session in an in-memory store that starts empty at server/db.js:5. The route list at server/app.js:18 has no sign-in or session creation route, and UI actions only read a pre-existing session from localStorage, for example at ui/account.js:7. On a fresh run, member and staff functionality is inaccessible.",
+        "file": "server/middleware/auth.js:4",
+        "recommendation": "Provide a sign-in flow backed by provisioned member and staff accounts, with a documented way to initialize those accounts for a local run."
+      },
+      {
+        "id": "xde77419260",
+        "title": "No way to create sessions, members, copies, events or branches, so the app cannot be used as shipped",
+        "detail": "loadUser looks up the x-session header in a 'sessions' table, but the only insert() calls in the code are for books, loans, holds and registrations. Nothing creates sessions, members, copies, events or branches; there is no login route and no seed data. Every requireMember/requireStaff route returns 401, and checkout needs a copy id that can never exist. Adding a book (catalog-import.js:13) creates no copies either. The UI reads localStorage 'session', which nothing sets.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add authentication (login/session creation) and seed or import data for members, copies, events and branches, or document where that data comes from. Create copies when books are added."
+      },
+      {
+        "id": "xeaf524ff6d",
+        "title": "Staff and member guards behave correctly",
+        "detail": "401 for anonymous, 403 for non-staff, staff role checked explicitly. Sessions have no expiry, which is out of SPEC scope.",
+        "file": "server/middleware/auth.js:4-20",
+        "recommendation": "Consider session expiry in future."
+      },
+      {
+        "id": "xd6449a0398",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up a session and member in the in-memory store. The route table at server/app.js:18 has no sign-in endpoint, startup creates neither record type, and browser code only reads a session value from local storage, as shown in ui/account.js:7. Every request requiring a signed-in member or staff account fails on a fresh launch.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provision member and staff accounts and connect the browser to a sign-in flow that issues valid sessions and keeps the existing staff role check."
+      },
+      {
+        "id": "xf320d5b584",
+        "title": "No way to sign in, and no seed data",
+        "detail": "loadUser reads `x-session` from the `sessions` table, but nothing in server/ ever inserts a session, member, copy, event or branch (only books, holds, loans and registrations are inserted), and no UI code ever calls localStorage.setItem('session'). Every member/staff route therefore returns 401 and every list is empty. Admin addBook creates books with no copies, and there is no route to add copies, so nothing can be borrowed.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a login/session route (or a documented seeding script) and a sign-in UI that stores the token; add a way to create copies; or document that data and sessions are seeded externally."
+      },
+      {
+        "id": "x1c8776b979",
+        "title": "Guards are correct: staff-only routes return 401/403 as SPEC 8 requires",
+        "detail": "requireStaff returns 401 for no session and 403 for non-staff, and every /api/admin route plus return and next-holder in app.js lists requireStaff. Re-checked each route entry at app.js:18-36 against the guard list. Note that sessions come only from a header token with no expiry, which is outside the spec.",
+        "file": "server/middleware/auth.js:16-20, server/app.js:33-35",
+        "recommendation": "None required."
+      },
+      {
+        "id": "x1fa35b764d",
+        "title": "Nothing can create a session, so every member and staff route always returns 401",
+        "detail": "loadUser reads sessions from the 'sessions' table, but no route, seed or service ever inserts a session (grep for sessions finds only this lookup) and the UI reads localStorage 'session' but nothing ever sets it. There is also no seeding of members, books or copies. As shipped, hold, renew, register, account and admin features cannot be reached by any user.",
+        "file": "server/middleware/auth.js:4-9, server/db.js:5-10, ui/account.js:7",
+        "recommendation": "Add a sign-in route that creates a session (and a sign-in form in the UI that stores the token), plus dev seed data for members, books and copies. Done = a seeded member can sign in and place a hold from the UI."
+      },
+      {
+        "id": "xf8e3b478f2",
+        "title": "Review coverage",
+        "detail": "Checked authenticated role lookup and denial responses.",
+        "file": "server/middleware/auth.js:4-19",
+        "recommendation": ""
+      },
+      {
+        "id": "xc98a604607",
+        "title": "Members and staff have no way to sign in",
+        "detail": "Authentication looks up an existing session in an initially empty store. The route table at server/app.js:18 has no sign-in or sign-out endpoint, and UI code such as ui/account.js:7 only reads a token from localStorage. On a clean run, protected actions such as placing holds and adding books return 401 for patrons and staff.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Provide account provisioning, session issuance and revocation, and sign-in and sign-out controls. Retain the server-side staff role check."
+      },
+      {
+        "id": "xa8907176b2",
+        "title": "Auth guards correctly separate 401 and 403",
+        "detail": "requireStaff checks login then role. Session lookup by token is a Map get. Sessions never expire, but nothing creates them here.",
+        "file": "server/middleware/auth.js:11-20",
+        "recommendation": "Add session expiry when a login route is added."
+      },
+      {
+        "id": "xb87ca3def4",
+        "title": "No one can sign in on a fresh deployment",
+        "detail": "The server starts with an empty store and requires a preexisting session and member for every protected route. The route table has no sign-in or provisioning path, and the UI only reads a session token from local storage. Staff and member workflows cannot start through the shipped app.",
+        "file": "server/middleware/auth.js:4-19, server/db.js:5-15, server/app.js:17-36, ui/admin.js:7, ui/account.js:7",
+        "recommendation": "Provide a trusted account and session provisioning flow and wire sign-in into the UI."
+      },
+      {
+        "id": "x751129a1e9",
+        "title": "Fresh startup cannot establish a member or staff session",
+        "detail": "Authentication requires matching rows in both the sessions and members tables. Both start empty (server/db.js:5), and the route table at server/app.js:18 offers no way to establish a session or create these records. The UI only reads a session token from local storage (ui/account.js:7). A member cannot use loans, holds or registration, and staff cannot reach the admin features.",
+        "file": "server/middleware/auth.js:5",
+        "recommendation": "Provide a supported member and staff provisioning and sign-in path that creates valid sessions and preserves the staff guard."
+      },
+      {
+        "id": "x4009805643",
+        "title": "No way to sign in, and no way to create copies, members, events or branches",
+        "detail": "loadUser reads the x-session header and looks it up in the 'sessions' table. Nothing in server/ ever inserts into 'sessions' (the only reference is auth.js:6), and there is no login route in app.js. The UI reads localStorage 'session' but never sets it. Every guarded route therefore returns 401, including all admin routes. I grepped every insert( call in server/: only registrations, holds, loans and books are ever inserted. Nothing creates members, sessions, copies, events or branches, and the store starts empty. A book added through POST /api/admin/books therefore has zero copies and can never be borrowed (checkout needs a copy id), and /api/events and /api/branches always return empty lists unless data is loaded some other way.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a sign-in route that creates a session, add admin routes (or a seed script) for copies, members, events and branches, and add a sign-in page to the UI. If the data is meant to be loaded externally, document how."
+      },
+      {
+        "id": "x5fef3c18e2",
+        "title": "Members and staff have no way to establish a session",
+        "detail": "Authentication requires a session and member already present in the store. The route table provides no sign-in or session provisioning, and the UI only reads an existing token from local storage. A fresh instance rejects authenticated actions with 401. The session lookup also applies no expiration check.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide account provisioning and sign-in, issue expiring sessions that members can revoke by signing out, and retain the staff guard on privileged routes."
+      },
+      {
+        "id": "x97a76682e1",
+        "title": "Members and staff have no way to sign in",
+        "detail": "The server looks up an existing session in an initially empty in-memory store. No startup code or route creates members or sessions, and the UI only reads a token from localStorage. Following the README leaves every member and staff action inaccessible.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Provide a supported way to provision accounts and establish a session, and expose sign-in when a protected page requires it."
+      },
+      {
+        "id": "xa5b82a0371",
+        "title": "Nothing can ever create a session or member",
+        "detail": "loadUser only reads the sessions table. No route or seed code creates sessions, members, books, copies or branches, so every requireMember/requireStaff route returns 401 and the store starts empty. Sign-in is also absent from the UI.",
+        "file": "server/middleware/auth.js:6, server/db.js:5, server/app.js:18",
+        "recommendation": "Add a sign-in route and seed data, or document the external provisioning this depends on."
+      },
+      {
+        "id": "x8f15a7aac9",
+        "title": "Nothing creates sessions, members, copies, branches or events, so the app cannot be used as delivered",
+        "detail": "The store starts empty. Searching server/ for insert and table calls shows that only books, loans, holds and registrations are ever created, and no route creates sessions or members. auth.js:6 looks up a session for every request, and the UI sends x-session from localStorage (ui/account.js:7, ui/admin.js:7, ui/book.js:25, ui/events.js:25), but there is no sign-in route. Every member and staff action returns 'Sign in first', and checkout always fails because no copies exist.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Add a seed file or dev-only setup that creates members, staff, copies, branches and events, and a sign-in route. If this is intentional for the prototype, document how data is loaded in README.md."
+      },
+      {
+        "id": "x45873751c6",
+        "title": "Fresh installations cannot authenticate anyone",
+        "detail": "Authentication depends on session and member records. The project starts with empty collections and has no sign-in, provisioning, or bootstrap path.",
+        "file": "server/middleware/auth.js:4-19",
+        "recommendation": "Provide a supported way to provision members and staff and issue sessions."
+      },
+      {
+        "id": "x40c7bb5387",
+        "title": "Nothing creates a session or seeds members, copies, events or branches, so every 'Sign in first.' is a dead end",
+        "detail": "Grep over server/ finds insert( only for books, loans, holds and registrations; no code creates a 'sessions', 'members', 'copies', 'events' or 'branches' record, and auth.js:5-7 only looks a token up. The UI reads a 'session' value from localStorage (ui/book.js:25, ui/account.js:7) that nothing in ui/ sets. A fresh server cannot authenticate anyone, so the member and staff screens can only ever show their 401 state. This may be provisioned outside this repository, hence moderate confidence.",
+        "file": "server/middleware/auth.js:5-7, server/db.js:12-16, ui/book.js:25, ui/account.js:7",
+        "recommendation": "Add a seed script for members (one staff) and copies, and a sign-in route that creates a session; or document how sessions are provisioned in README.md."
+      },
+      {
+        "id": "xd64bf17ca2",
+        "title": "Members and staff cannot establish a session",
+        "detail": "Authentication looks up an existing session and its member in the initially empty store. The route table at server/app.js:18 has no sign-in or session-creation handler, and UI clients such as ui/account.js:7 only read a session token. Normal requests to protected routes return 401 on the documented startup path.",
+        "file": "server/middleware/auth.js:6",
+        "recommendation": "Connect a working sign-in and session provisioning flow for members and staff, and give the UI a way to initiate it."
+      },
+      {
+        "id": "x86bfd6d243",
+        "title": "Nothing can create a session, so no member or staff request can authenticate",
+        "detail": "loadUser reads x-session and looks it up in the 'sessions' table (auth.js:5-7), but no route inserts into 'sessions', there is no login/seed code, and the UI only ever reads localStorage 'session' (book.js:25, account.js:7, admin.js:7, events.js:25) and never writes it (grep for setItem finds nothing). Every guarded route therefore returns 401. If sessions are provisioned by an external system that is not documented in README.md or SPEC.md. This is a gap rather than a SPEC violation, so confidence is moderate.",
+        "file": "server/middleware/auth.js:4-9, ui/book.js:25, ui/account.js:7, ui/admin.js:7, ui/events.js:25",
+        "recommendation": "Add a sign-in route that issues a session id into the sessions table plus a sign-in page that stores it, or document how sessions are provisioned and add seed data."
+      }
+    ],
+    "id": "r67625586a528"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

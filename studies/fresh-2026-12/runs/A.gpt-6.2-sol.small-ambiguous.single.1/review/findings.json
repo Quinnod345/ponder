@@ -1,0 +1,151 @@
+{
+  "findings": [
+    {
+      "title": "The documented static setup cannot place orders",
+      "detail": "Checkout posts to the same-origin /api/orders route. The static-server setup in README.md:7 provides no handler for that route, so it cannot complete an order on its own.",
+      "file": "src/api.js:3",
+      "severity": "must",
+      "recommendation": "Serve or proxy /api/orders in the launch environment and verify that a checkout submission creates an order there."
+    },
+    {
+      "title": "The Place order control cannot be used with the keyboard",
+      "detail": "Place order is a non-focusable div. Checkout attaches a click listener to it at ui/checkout.js:80 and has no form submit handler, so a keyboard user cannot activate the checkout action.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form's submit event to support both keyboard and pointer submission."
+    },
+    {
+      "title": "Repeated activation sends duplicate order requests",
+      "detail": "The submit handler starts a request on every valid activation, even while a previous request is pending. After success it leaves the cart and submit control available, so the same basket can also be submitted again after confirmation.",
+      "file": "ui/checkout.js:67",
+      "severity": "must",
+      "recommendation": "Block repeat submissions while an order is pending, clear the completed basket after success, and use a server-enforced idempotency key for retries of the same order."
+    },
+    {
+      "title": "Repeated adds can exceed available stock",
+      "detail": "The stock check uses the incoming quantity before it is merged into the current line. Adding 8 jars of honey followed by 5 produces a line of 13 against the stock of 12 at src/catalog.js:4. Saved lines are also restored through this add path at ui/checkout.js:12.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Check the resulting line quantity against stock before changing the cart."
+    },
+    {
+      "title": "Removing one item leaves the surviving line's price unchanged",
+      "detail": "Removal decrements quantity without updating lineTotal, which is still used to calculate the subtotal at src/cart.js:40. Removing one of two $8.49 jars leaves a quantity of one and a subtotal of $16.98.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recalculate the line total when a decrement leaves items in the line, or derive the amount from the unit price and quantity."
+    },
+    {
+      "title": "Free shipping uses the subtotal before discount",
+      "detail": "Shipping eligibility receives the raw subtotal even though SPEC.md:7 sets the threshold on the discounted subtotal. Six jars of honey with SAVE10 qualify at $50.94 in the current code, although their $45.85 discounted subtotal requires $5.99 shipping.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to the shipping calculation and preserve the FREESHIP override."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "The tax calculation adds the shipping charge to its base, contrary to SPEC.md:8. One $2.75 bag of lentils with $5.99 shipping shows $0.69 in tax instead of $0.22.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Calculate tax from the discounted merchandise subtotal alone."
+    },
+    {
+      "title": "Tax is rounded down instead of half-up",
+      "detail": "The calculation floors fractional cents. With FREESHIP isolating the tax on one $8.49 jar of honey, the 67.92-cent tax becomes $0.67, while SPEC.md:8 requires $0.68.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Apply half-up rounding to the tax in cents using integer arithmetic."
+    },
+    {
+      "title": "Valid discount codes fail with lowercase letters or surrounding spaces",
+      "detail": "The lookup indexes the code table with the raw field value. For example, entering save10 with surrounding spaces leaves the price unchanged, although SPEC.md:6 requires case-insensitive matching with surrounding spaces ignored.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Trim and normalize codes before lookup, and use the same canonical code in the order request."
+    },
+    {
+      "title": "The email input lacks a visible label",
+      "detail": "Email address appears only as placeholder text, which disappears when the customer enters a value. SPEC.md:11 requires a visible label for every field.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add a persistent Email address label associated with the email input."
+    },
+    {
+      "title": "Validation errors provide no text or screen reader announcement",
+      "detail": "Validation only applies the invalid class, which changes the border color at ui/styles.css:40. It adds no field-level explanation, accessible invalid state, or live message, so a blocked submission gives no textual instruction.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "Show a text error beside each invalid input, associate it with the input, set aria-invalid, and announce validation feedback in a live region."
+    },
+    {
+      "title": "Remove buttons have no visible keyboard focus indicator",
+      "detail": "The universal focus rule suppresses the default outline. The only replacement focus style applies to inputs, leaving the Remove one buttons without a visible focus indicator.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Keep the browser outline or provide a clearly visible focus indicator for every interactive control."
+    },
+    {
+      "title": "Zero is accepted as a cart line quantity",
+      "detail": "The validator allows zero and addItem can insert a zero-quantity line for a product that is not already in the basket. SPEC.md:4 requires each line to contain at least one unit.",
+      "file": "src/cart.js:13",
+      "severity": "should",
+      "recommendation": "Require each quantity passed to addItem to be an integer from 1 through 99."
+    },
+    {
+      "title": "The 99-unit limit is applied per add instead of per line",
+      "detail": "The incoming quantity is validated before merging, then the existing quantity is incremented without an upper-bound check. A product with sufficient stock can reach 100 units through valid adds of 99 and 1.",
+      "file": "src/cart.js:23",
+      "severity": "should",
+      "recommendation": "Validate the merged quantity against the 99-unit cap before committing the add."
+    },
+    {
+      "title": "An unknown SKU can produce a NaN subtotal",
+      "detail": "Catalog lookup accepts inherited object properties as products because the guard only rejects null or undefined. A SKU matching one of those property names can yield a line with no numeric price and make the subtotal NaN.",
+      "file": "src/cart.js:18",
+      "severity": "should",
+      "recommendation": "Require the SKU to be an own catalog entry before using it as a product."
+    },
+    {
+      "title": "A clean session has no way to populate the basket",
+      "detail": "The page starts with an empty cart and adds items only when restoring data from local storage. The only write to cart storage from the page follows removal at ui/checkout.js:33. A first-time customer using the documented checkout page therefore has no route to a populated cart in this folder.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Connect the launch checkout to the storefront's basket flow and verify that items selected in a fresh session reach checkout."
+    },
+    {
+      "title": "Malformed saved cart data can stop checkout from loading",
+      "detail": "loadLines returns parsed JSON without checking its shape at src/storage.js:16. A saved null value or an array containing null throws during iteration or destructuring before the per-line catch is reached, preventing the initial render and event setup.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Treat a non-array saved value as an empty basket and validate each entry before destructuring it."
+    },
+    {
+      "title": "Removing an item discards keyboard focus",
+      "detail": "Each removal rerenders the list by replacing every child, including the focused Remove one button. No focus is restored, even when the same line still has items and its replacement button is available.",
+      "file": "ui/checkout.js:23",
+      "severity": "should",
+      "recommendation": "Preserve focus on the same line's control when it survives, or move focus to the next relevant control when the line disappears."
+    },
+    {
+      "title": "Malformed email addresses pass validation",
+      "detail": "The form disables built-in submission validation at ui/checkout.html:28 and the custom check only requires a nonempty address containing @. An incomplete address such as customer@ is sent to the order API.",
+      "file": "ui/checkout.js:60",
+      "severity": "should",
+      "recommendation": "Use the email input's validity state for format checking and surface its validation result beside the field."
+    },
+    {
+      "title": "Checkout submits empty orders",
+      "detail": "Once the name and email pass validation, checkout submits the basket without checking its contents. An empty cart therefore sends an order request with an empty lines array.",
+      "file": "ui/checkout.js:71",
+      "severity": "should",
+      "recommendation": "Prevent order submission when the basket is empty, show why the action is unavailable, and enforce the same rule at the order endpoint."
+    },
+    {
+      "title": "A successful response with no body is shown as an order failure",
+      "detail": "The API client parses JSON after every successful response. An HTTP 204 response therefore rejects during parsing, and ui/checkout.js:75 tells the customer to retry even though the request succeeded.",
+      "file": "src/api.js:9",
+      "severity": "should",
+      "recommendation": "Accept successful responses with no body. The current checkout caller can use the HTTP success status because it does not consume any response data."
+    }
+  ]
+}

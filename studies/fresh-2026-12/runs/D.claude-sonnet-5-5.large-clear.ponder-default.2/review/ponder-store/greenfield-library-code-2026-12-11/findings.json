@@ -1,0 +1,1078 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "f-0001",
+      "unit": "u1",
+      "title": "Malformed JSON body or bad percent-encoding returns 500",
+      "detail": "readBody calls JSON.parse with no status on the error and decodeURIComponent can throw URIError; both reach toResponse as unknown errors and are logged as bugs with a 500 instead of a 400.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.85,
+      "effort": "s",
+      "evidence": [
+        "server/app.js:50-54",
+        "server/app.js:44"
+      ],
+      "recommendation": "Catch parse/URI errors and throw an error with status 400.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0002",
+      "unit": "u1",
+      "title": "Request body is unbounded",
+      "detail": "readBody concatenates every chunk with no size cap or timeout; one client can exhaust memory. Body is also read for unauthenticated callers before guards run.",
+      "dimension": "resource-lifecycle",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "server/app.js:50-54"
+      ],
+      "recommendation": "Cap body size (e.g. 64 KB, 413) and run guards before reading the body.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0003",
+      "unit": "u1",
+      "title": "README says open / in a browser but the server serves no UI and no login route exists",
+      "detail": "Only /api routes are registered; ui/ is never served and nothing creates a session, so x-session tokens cannot be obtained.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "must",
+      "confidence": 0.7,
+      "effort": "m",
+      "evidence": [
+        "server/app.js:87-93",
+        "README.md:7"
+      ],
+      "recommendation": "Serve ui/ statically and add a sign-in route, or fix the README.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "severity",
+          "from": "should",
+          "to": "must"
+        },
+        {
+          "pass": 1,
+          "op": "change",
+          "field": "confidence",
+          "from": 0.6,
+          "to": 0.7
+        }
+      ]
+    },
+    {
+      "id": "f-0004",
+      "unit": "u2",
+      "title": "Config values match SPEC numbers",
+      "detail": "loanDays 14, one renewal, 25c/day, $10 cap, 2-day reminder, 60 rpm and page limits all match SPEC.md. Config is not validated beyond PORT.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "server/config.js:2-12"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0005",
+      "unit": "u3",
+      "title": "Store is correct for a single-threaded in-memory map",
+      "detail": "All operations are synchronous so there are no interleavings. insert spreads record after id so a caller-supplied id would override the generated one; update returns the live row (callers must not mutate it).",
+      "dimension": "state-and-concurrency",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/db.js:12-27"
+      ],
+      "recommendation": "Put id after the spread; document that rows are live references.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0006",
+      "unit": "u4",
+      "title": "Staff and member guards behave correctly",
+      "detail": "401 for anonymous, 403 for non-staff, staff role checked explicitly. Sessions have no expiry, which is out of SPEC scope.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "server/middleware/auth.js:4-20"
+      ],
+      "recommendation": "Consider session expiry in future.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0007",
+      "unit": "u5",
+      "title": "Error mapper hides internals and logs details",
+      "detail": "Status<500 errors pass their message through, everything else is logged with stack and returned generically. Sound.",
+      "dimension": "error-handling",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.75,
+      "effort": "xs",
+      "evidence": [
+        "server/middleware/errors.js:6-12"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0008",
+      "unit": "u6",
+      "title": "Rate-limit map grows forever and is keyed by raw socket IP",
+      "detail": "clients is never pruned, so every distinct address leaks an entry for the life of the process. Behind a proxy all users share one IP.",
+      "dimension": "resource-lifecycle",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "server/middleware/rate-limit.js:5-18"
+      ],
+      "recommendation": "Evict expired entries on a timer or on access; document or support a trusted proxy header.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0009",
+      "unit": "u7",
+      "title": "Thin admin handlers rely on the services for validation and reporting",
+      "detail": "createBook, overdueReport and runReminders delegate correctly; the reminders count is only as correct as notify.js.",
+      "dimension": "correctness",
+      "score": 3,
+      "severity": "note",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/admin.js:6-18"
+      ],
+      "recommendation": "No change here; see notify.js.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0010",
+      "unit": "u8",
+      "title": "Paging skips the first page: slice uses page*size instead of (page-1)*size",
+      "detail": "SPEC says page starts at 1. With page=1 the slice begins at index size, so the first size results are never reachable and the last page comes back empty.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/books.js:12",
+        "SPEC.md:6"
+      ],
+      "recommendation": "Use (page - 1) * size as the start index.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0011",
+      "unit": "u9",
+      "title": "Weekday names start at Monday but stored hours use Sunday=0",
+      "detail": "DAY_NAMES[0] is Monday, so every branch day is labelled one weekday late and day 6 (Saturday) shows Sunday. Spec requires JS numbering with Sunday as 0.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/branches.js:4",
+        "SPEC.md:19"
+      ],
+      "recommendation": "Start the array at Sunday.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0012",
+      "unit": "u10",
+      "title": "Upcoming events are sorted latest first",
+      "detail": "Comparator is b-a, the reverse of soonest to latest.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/events.js:7",
+        "SPEC.md:20"
+      ],
+      "recommendation": "Sort a.startsAt.localeCompare(b.startsAt), or compare Date values.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0013",
+      "unit": "u10",
+      "title": "A member can register for the same event repeatedly",
+      "detail": "register checks capacity but not whether the member is already registered, so one person can consume every seat.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.7,
+      "effort": "s",
+      "evidence": [
+        "server/routes/events.js:11-18"
+      ],
+      "recommendation": "Reject a second registration from the same member with 409.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0014",
+      "unit": "u11",
+      "title": "Health route is minimal and correct",
+      "detail": "Reports uptime from module load.",
+      "dimension": "correctness",
+      "score": 5,
+      "severity": "note",
+      "confidence": 0.8,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/health.js:1-6"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0015",
+      "unit": "u12",
+      "title": "Hold queue is last come, first served",
+      "detail": "queueFor sorts createdAt descending, so the newest hold is served first. Position reported on placement is wrong for the same reason.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/holds.js:16",
+        "SPEC.md:7"
+      ],
+      "recommendation": "Sort ascending by createdAt (with id tiebreak).",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0016",
+      "unit": "u12",
+      "title": "Nothing ever sets filledAt or moves a returned copy to the hold shelf",
+      "detail": "Holds are never fulfilled: giveBack always returns the copy to shelf even when a hold is waiting, so the hold-shelf state and filledAt are unreachable.",
+      "dimension": "state-and-concurrency",
+      "score": 3,
+      "severity": "should",
+      "confidence": 0.5,
+      "effort": "m",
+      "evidence": [
+        "server/routes/holds.js:4-23",
+        "server/routes/loans.js:41-49"
+      ],
+      "recommendation": "On return, route the copy to hold-shelf for the first waiting hold and set filledAt on collection.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0017",
+      "unit": "u13",
+      "title": "Renew rule is inverted: only overdue loans can be renewed",
+      "detail": "The guard is due > now with the message \"Overdue loans cannot be renewed\". Loans not yet due are refused, overdue ones are renewed.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/loans.js:31-33",
+        "SPEC.md:5"
+      ],
+      "recommendation": "Allow renewal only when the loan is not returned, has no renewals left, and due > now; refuse overdue loans with the 409 message.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Refuse when due <= now (overdue) and allow before the due date.",
+          "to": "Allow renewal only when the loan is not returned, has no renewals left, and due > now; refuse overdue loans with the 409 message."
+        }
+      ]
+    },
+    {
+      "id": "f-0018",
+      "unit": "u13",
+      "title": "Checkout does not validate input",
+      "detail": "A missing copyId is a 409, but a copy whose book is gone throws a TypeError at get(...).title (500).",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.6,
+      "effort": "s",
+      "evidence": [
+        "server/routes/loans.js:7-20"
+      ],
+      "recommendation": "Fail with 404 if the book is missing.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0019",
+      "unit": "u14",
+      "title": "displayName of only whitespace passes validation",
+      "detail": "requireFields only rejects empty string; \"   \" is trimmed to empty and saved. Non-string values are coerced with String().",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "should",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/members.js:15-19"
+      ],
+      "recommendation": "Trim before validating and reject empty or overlong names.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0020",
+      "unit": "u15",
+      "title": "Copies on the hold shelf count as available",
+      "detail": "The predicate includes state===\"hold-shelf\", but the spec says copies waiting for someone else are not available.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/services/availability.js:6",
+        "SPEC.md:3"
+      ],
+      "recommendation": "Count only state===\"shelf\".",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0021",
+      "unit": "u16",
+      "title": "Non-string title, author or isbn crash with TypeError (500)",
+      "detail": "requireFields only checks presence; body.title.trim() and body.isbn.replace() throw for numbers or objects, and a numeric isbn passes the validator via String() then crashes on replace.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "server/services/catalog-import.js:13-18"
+      ],
+      "recommendation": "Type-check string fields and return 400.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0022",
+      "unit": "u17",
+      "title": "Fine uses Math.ceil, charging for partial days",
+      "detail": "Spec: 25 cents per full day late; a few hours late costs nothing. ceil charges 25c for 1 minute late.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/services/fines.js:8",
+        "SPEC.md:6"
+      ],
+      "recommendation": "Use Math.floor.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0023",
+      "unit": "u18",
+      "title": "Reminder count is always 0 because forEach does not await async callbacks",
+      "detail": "sent is returned before any callback finishes, so the job reports 0 emails regardless. Spec requires the number actually sent.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/services/notify.js:16-21",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Use for...of with await (or Promise.allSettled) and count successes.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0024",
+      "unit": "u18",
+      "title": "One failed email or missing member is lost silently or crashes",
+      "detail": "member may be null (TypeError inside an un-awaited callback = unhandled rejection that can crash Node); sendEmail failures are not caught per loan.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.7,
+      "effort": "s",
+      "evidence": [
+        "server/services/notify.js:17-18"
+      ],
+      "recommendation": "Skip and log missing members; catch per-email errors and count only successes.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0025",
+      "unit": "u19",
+      "title": "Search is case-sensitive on titles and authors",
+      "detail": "The query is lowercased but book.title and book.author are not, so \"Dune\" is never matched by \"dune\".",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/services/search.js:7",
+        "SPEC.md:1"
+      ],
+      "recommendation": "Lowercase title and author before includes.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0026",
+      "unit": "u20",
+      "title": "UTC day arithmetic is consistent",
+      "detail": "Intentional UTC use is documented; addDays uses fixed 24h which is correct for UTC instants.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "server/util/dates.js:1-15"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0027",
+      "unit": "u21",
+      "title": "IDs have 48 bits of randomness",
+      "detail": "Adequate for in-memory ids; not suitable as session secrets if tokens are later minted with it.",
+      "dimension": "boundary-conditions",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/util/ids.js:4-6"
+      ],
+      "recommendation": "Use full randomUUID or crypto.randomBytes(32) for session tokens.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0028",
+      "unit": "u22",
+      "title": "Caller fields can overwrite t, level and message; circular fields throw",
+      "detail": "Spread of fields comes after the standard keys, and JSON.stringify can throw inside the error handler path.",
+      "dimension": "error-handling",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.5,
+      "effort": "xs",
+      "evidence": [
+        "server/util/log.js:7"
+      ],
+      "recommendation": "Spread fields first and guard stringify.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0029",
+      "unit": "u23",
+      "title": "formatCents is unused",
+      "detail": "Fines are never formatted for users in the UI or API responses, so the helper is dead code.",
+      "dimension": "maintainability",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/util/money.js:5-7"
+      ],
+      "recommendation": "Use it or remove it.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0030",
+      "unit": "u24",
+      "title": "truncate is unused and slugify can return an empty string",
+      "detail": "slugify of a non-latin title yields \"\". truncate has no callers.",
+      "dimension": "maintainability",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/util/strings.js:2-14"
+      ],
+      "recommendation": "Remove dead helper; fall back to the id when the slug is empty.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0031",
+      "unit": "u25",
+      "title": "ISBN-13 weights are reversed",
+      "detail": "ISBN-13 weights alternate 1,3 starting at index 0 (weight 1). The code gives even indexes weight 3 and odd indexes weight 1. Verified by running it: valid ISBNs 9780470059029, 9781861972712 and 9780131103627 are rejected, so staff cannot add most real books.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "server/util/validate.js:23",
+        "SPEC.md:9"
+      ],
+      "recommendation": "Use i % 2 === 0 ? 1 : 3.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "edit",
+          "field": "detail",
+          "from": "ISBN-13 weights alternate 1,3 starting at index 0 (weight 1). The code gives even indexes weight 3 and odd indexes weight 1, so valid ISBNs such as 9780306406157 are rejected and some invalid ones accepted.",
+          "to": "ISBN-13 weights alternate 1,3 starting at index 0 (weight 1). The code gives even indexes weight 3 and odd indexes weight 1. Verified by running it: valid ISBNs 9780470059029, 9781861972712 and 9780131103627 are rejected, so staff cannot add most real books."
+        }
+      ]
+    },
+    {
+      "id": "f-0032",
+      "unit": "u25",
+      "title": "clampInt accepts partially numeric input like \"5abc\"",
+      "detail": "Number.parseInt(\"5abc\") is 5; harmless but loose.",
+      "dimension": "boundary-conditions",
+      "score": 3,
+      "severity": "should",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/util/validate.js:2-6"
+      ],
+      "recommendation": "Use Number() with Number.isInteger.",
+      "status": "retracted",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": [
+        {
+          "pass": 1,
+          "op": "delete",
+          "field": "status",
+          "from": "open",
+          "to": "retracted"
+        }
+      ]
+    },
+    {
+      "id": "f-0033",
+      "unit": "u26",
+      "title": "Profile form has a visible label and autocomplete",
+      "detail": "Label is associated with the input. Satisfies spec 12.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "ui/account.html:16-21"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0034",
+      "unit": "u27",
+      "title": "Overdue loans are marked by colour alone",
+      "detail": "The loan--overdue class only changes colour; the text never says \"Overdue\".",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.9,
+      "effort": "s",
+      "evidence": [
+        "ui/account.js:21-23",
+        "SPEC.md:17"
+      ],
+      "recommendation": "Add visible \"Overdue\" text to overdue rows.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0035",
+      "unit": "u27",
+      "title": "loadLoans assumes a successful response",
+      "detail": "On 401 (no session) or 429, body has no loans and loans.map throws an unhandled rejection; the user sees an empty page with no explanation.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "ui/account.js:14-16"
+      ],
+      "recommendation": "Check res.ok and show a sign-in or retry message.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0036",
+      "unit": "u28",
+      "title": "Data table has no header cells",
+      "detail": "Header row uses td, and sits outside thead. Spec 18 requires header cells.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/admin.html:16-19",
+        "SPEC.md:18"
+      ],
+      "recommendation": "Use thead with th scope=\"col\".",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0037",
+      "unit": "u29",
+      "title": "loadOverdue crashes on a non-OK response",
+      "detail": "A 401/403 returns {error}, so overdue.map throws and the page shows nothing.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "ui/admin.js:9-12"
+      ],
+      "recommendation": "Check res.ok and display the error.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0038",
+      "unit": "u30",
+      "title": "Place hold is a span, not a button",
+      "detail": "span.button is not focusable and has no key handling, so holds cannot be placed by keyboard (spec 14).",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/book.html:18",
+        "SPEC.md:14"
+      ],
+      "recommendation": "Use a button element.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0039",
+      "unit": "u31",
+      "title": "Missing id or session yields confusing states",
+      "detail": "With no id the fetch calls /api/books/null; placeHold with no session shows the raw server error, and a failed fetch is not caught.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.7,
+      "effort": "s",
+      "evidence": [
+        "ui/book.js:7-20"
+      ],
+      "recommendation": "Handle missing id, 401 (prompt sign-in) and network errors.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0040",
+      "unit": "u32",
+      "title": "Footer refers to branch pages that do not exist",
+      "detail": "Text says hours and branches are on each branch page; there is no branch page in the UI, so branch hours (spec 19) are never shown.",
+      "dimension": "correctness",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "ui/components/footer.js:6"
+      ],
+      "recommendation": "Add a branches page or change the copy.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0041",
+      "unit": "u33",
+      "title": "No link to the staff page; home never marked current at /",
+      "detail": "LINKS omits admin.html, and endsWith(\"index.html\") is false for \"/\".",
+      "dimension": "correctness",
+      "score": 3,
+      "severity": "should",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "ui/components/header.js:2-7",
+        "ui/components/header.js:23"
+      ],
+      "recommendation": "Show a Staff link for staff and treat \"/\" as index.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0042",
+      "unit": "u34",
+      "title": "Events page markup is sound",
+      "detail": "Heading structure and list are valid.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "ui/events.html:13-17"
+      ],
+      "recommendation": "No change required.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0043",
+      "unit": "u35",
+      "title": "No response checks on load; no sign-in guidance on register failures",
+      "detail": "events destructure fails if the API errors, and a 401 on register just shows \"Sign in first.\" with no link.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.8,
+      "effort": "s",
+      "evidence": [
+        "ui/events.js:10-11",
+        "ui/events.js:22-28"
+      ],
+      "recommendation": "Check res.ok; link to sign-in.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0044",
+      "unit": "u36",
+      "title": "Index page duplicates the header bootstrap inline",
+      "detail": "Other pages call renderHeader from their own script; index uses an inline module and also renders the footer, so the pattern diverges.",
+      "dimension": "maintainability",
+      "score": 3,
+      "severity": "could",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "ui/index.html:23-28"
+      ],
+      "recommendation": "Move into a shared init module.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0045",
+      "unit": "u37",
+      "title": "Dialog never moves focus, traps it, or closes on Escape",
+      "detail": "After opening, focus stays on the trigger behind the backdrop, Tab walks the page underneath, Escape does nothing, and focus is not restored on close.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "s",
+      "evidence": [
+        "ui/modal.js:4-23",
+        "SPEC.md:15"
+      ],
+      "recommendation": "Focus the dialog or Close button, trap Tab, handle Escape, restore focus, or use <dialog>.showModal().",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0046",
+      "unit": "u38",
+      "title": "Search input has no visible label",
+      "detail": "Only a placeholder; placeholders are not labels.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/search.html:16",
+        "SPEC.md:12"
+      ],
+      "recommendation": "Add a visible <label for=\"q\">.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0047",
+      "unit": "u38",
+      "title": "Result count is not announced to screen readers",
+      "detail": "#result-count is a plain p with no live region, so updates are silent.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "ui/search.html:19",
+        "SPEC.md:13"
+      ],
+      "recommendation": "Add role=\"status\" or aria-live=\"polite\".",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0048",
+      "unit": "u39",
+      "title": "No error handling on fetch and stale-response race",
+      "detail": "A failed response throws on data.items; rapid clicks can render out-of-order responses.",
+      "dimension": "state-and-concurrency",
+      "score": 3,
+      "severity": "should",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "ui/search.js:11-27"
+      ],
+      "recommendation": "Check res.ok and ignore stale responses.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0049",
+      "unit": "u40",
+      "title": "--muted #b0b0b0 on white is about 2.2:1",
+      "detail": "Loan rows use it for body text, failing WCAG AA 4.5:1.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.9,
+      "effort": "xs",
+      "evidence": [
+        "ui/styles.css:7",
+        "ui/styles.css:63-66",
+        "SPEC.md:16"
+      ],
+      "recommendation": "Use a darker grey such as #595959.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0050",
+      "unit": "u1",
+      "title": "Unparseable request target can crash the process",
+      "detail": "handle() calls new URL(raw.url, base) at line 57, before the try block. new URL('//[', 'http://localhost') throws TypeError (verified in Node). A throw there rejects the async createServer callback, an unhandled rejection that terminates modern Node. Not reproduced over HTTP because the sandbox blocks listening sockets.",
+      "dimension": "error-handling",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.6,
+      "effort": "xs",
+      "evidence": [
+        "server/app.js:56-58",
+        "server/app.js:88-92"
+      ],
+      "recommendation": "Move URL parsing inside the try block, and wrap the createServer callback so no rejection escapes; add a server 'error' listener.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0051",
+      "unit": "u13",
+      "title": "Checkout ignores the hold queue",
+      "detail": "checkout lets any member take any shelf copy even when other members are waiting in line for that book, which defeats first come, first served.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.55,
+      "effort": "m",
+      "evidence": [
+        "server/routes/loans.js:7-20",
+        "server/routes/holds.js:14-18",
+        "SPEC.md:7"
+      ],
+      "recommendation": "When holds are waiting, route returned copies to hold-shelf and only let the first holder check them out.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0052",
+      "unit": "u13",
+      "title": "A returned loan can still be renewed",
+      "detail": "renew finds the loan by id and member but never checks loan.returnedAt, so a returned loan can have dueAt extended and renewals incremented, which later feeds the overdue report and fines.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.7,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/loans.js:23-38"
+      ],
+      "recommendation": "Return 404 or 409 when loan.returnedAt is set.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    },
+    {
+      "id": "f-0053",
+      "unit": "u18",
+      "title": "Reminder job re-sends emails on every run",
+      "detail": "sendDueReminders selects all unreturned loans due in two days and keeps no remindedAt marker, so running POST /api/admin/reminders twice (likely, since the first call reports 0 because of the forEach bug) emails each member twice.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.65,
+      "effort": "s",
+      "evidence": [
+        "server/services/notify.js:12-22",
+        "server/routes/admin.js:16-18"
+      ],
+      "recommendation": "Stamp remindedAt on each loan after a successful send and skip loans that already have it.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    }
+  ]
+}

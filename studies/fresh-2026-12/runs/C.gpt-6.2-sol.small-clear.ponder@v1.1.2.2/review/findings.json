@@ -1,0 +1,634 @@
+{
+  "findings": [
+    {
+      "title": "Adding zero creates a cart line below the minimum quantity",
+      "detail": "Adding zero units of a known product to a new cart inserts a line with quantity 0 and line total 0. The same input is accepted during saved-cart restoration.",
+      "file": "src/cart.js:12-26, ui/checkout.js:9-15, SPEC.md:4",
+      "severity": "must",
+      "recommendation": "Require a positive integer for each addition before creating or changing a line.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Repeated additions can increase the line quantity above 99",
+      "detail": "The incoming quantity is validated separately on every call. With 200 units in stock, adding 60 and then 40 leaves a line of 100.",
+      "file": "src/cart.js:12-24, SPEC.md:4",
+      "severity": "must",
+      "recommendation": "Validate the resulting line quantity against 99 before changing the cart.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Stock checks ignore units already in the basket",
+      "detail": "Ground coffee has 8 units in stock. Adding 5 and then 4 passes both checks and leaves 9 in the basket. The same can happen when restoring two saved rows for one SKU.",
+      "file": "src/cart.js:16-26, src/inventory.js:4-7, src/catalog.js:6, ui/checkout.js:9-15, SPEC.md:9",
+      "severity": "must",
+      "recommendation": "Check the resulting line quantity against stock before changing the line.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "file.src.inventory.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Remove one leaves the old price on a surviving cart line",
+      "detail": "Removing one from two jars of honey displays one jar at $16.98. The subtotal stays at $16.98 because the decrement leaves lineTotal unchanged. Reloading restores the saved quantity of one and rebuilds the correct $8.49 subtotal.",
+      "file": "src/cart.js:23-26, src/cart.js:31-40, src/storage.js:4-7, ui/checkout.js:9-15, ui/checkout.js:25-44, SPEC.md:10",
+      "severity": "must",
+      "recommendation": "Recompute the line total after a decrement or derive it from the current quantity.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "An inherited catalog property can become a cart line with a NaN price",
+      "detail": "The plain-object catalog inherits properties such as toString. An add for that key passes the null check and the stock comparison, then multiplies by an undefined price. A saved line with that SKU restores and displays a NaN price and totals.",
+      "file": "src/catalog.js:3-9, src/cart.js:16-26, src/inventory.js:4-7, src/format.js:4-7, ui/checkout.js:9-16, ui/checkout.js:24-27, SPEC.md:5",
+      "severity": "should",
+      "recommendation": "Accept only own catalog SKU properties before looking up stock and price.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "file.src.catalog.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Discount codes require exact case and whitespace",
+      "detail": "The input value is used directly as the lookup key. Entering a lowercase code with surrounding spaces silently loses the SAVE10 discount or the FREESHIP waiver.",
+      "file": "src/discount.js:2-10, src/discount.js:12-21, ui/checkout.js:40, SPEC.md:6",
+      "severity": "must",
+      "recommendation": "Trim and normalize the code at the shared lookup so percentage and shipping discounts recognize the same accepted input.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "file.src.discount.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Free shipping uses the subtotal before the discount",
+      "detail": "Two olive oils and three jars of honey subtotal $54.47. SAVE10 lowers that to $49.02, but shipping is $0.00 because orderTotals passes the original subtotal to shippingFor. The required shipping charge is $5.99.",
+      "file": "src/totals.js:5-18, src/catalog.js:4-7, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to the shipping calculation and retain the FREESHIP override.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Tax includes the shipping fee",
+      "detail": "One $14.50 olive oil incurs $5.99 shipping. The checkout shows $1.63 tax because it includes that fee in the tax base. Eight percent of the item subtotal is $1.16.",
+      "file": "src/totals.js:16-20, src/catalog.js:7, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Calculate tax on the discounted subtotal alone.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Tax is rounded down instead of half-up",
+      "detail": "One $11.99 coffee with FREESHIP produces 95.92 cents in tax. The use of Math.floor reports 95 cents, even though the required result is 96 cents.",
+      "file": "src/totals.js:17-20, src/catalog.js:6, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Round the tax to the nearest cent using half-up rounding.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Valid JSON with the wrong shape crashes checkout initialization",
+      "detail": "A saved {} or null cannot be iterated. A saved array containing null fails during destructuring before the inner try block. All three cases abort the module before rendering, attaching the order handler or filling the summary totals.",
+      "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+      "severity": "must",
+      "recommendation": "Check that parsed storage is an array and validate each entry before destructuring so the checkout can load with the remaining usable data.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "screen.checkout.restore-error",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Email has no visible field label",
+      "detail": "The only visible identifier for the email field is placeholder text, which disappears once a shopper types. SPEC.md requires a visible label for every field.",
+      "file": "ui/checkout.html:28-36, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add a visible Email address label associated with the email input.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Place order cannot be activated with the keyboard",
+      "detail": "The order action is a div with a click listener. It has no native keyboard behavior or tab stop, and the form has no submit control or submit listener to provide a keyboard path.",
+      "file": "ui/checkout.html:28-40, ui/checkout.js:79-81, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle form submission so shoppers can submit from the keyboard.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Remove one buttons have no visible keyboard focus indicator",
+      "detail": "A universal focus rule removes the outline and only inputs receive another focus style. Keyboard users cannot see which Remove one button has focus before they activate it.",
+      "file": "ui/styles.css:44-50, ui/checkout.js:26-30, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Restore native button focus outlines or give buttons a visible focus-visible style.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "file.ui.styles.css",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Removing an item discards the focused button",
+      "detail": "The Remove one handler rerenders the entire list and replaceChildren detaches the active button, including when the same item still has units remaining. No code returns focus to the replacement or another useful control, so repeated keyboard removal loses its place.",
+      "file": "ui/checkout.js:21-39, SPEC.md:11",
+      "severity": "should",
+      "recommendation": "Preserve the existing button when the line remains and move focus to a nearby row or summary target when the last unit is removed.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "screen.checkout.populated",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.94
+      }
+    },
+    {
+      "title": "Form validation uses a border color without field error text or announcements",
+      "detail": "The invalid branch only adds a CSS class. It neither explains the error next to the field nor updates the existing status region or any accessible error state. The later input focus rule can also override the invalid border on a focused field.",
+      "file": "ui/checkout.js:47-65, ui/checkout.html:28-39, ui/styles.css:40-50, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Render a specific message beside each invalid field, associate it programmatically, and announce the errors on submission.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "screen.checkout.validation-error",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Incomplete email addresses pass checkout validation",
+      "detail": "The form bypasses native validation and the custom check only looks for an at-sign. Entering a@ passes and reaches sendOrder, despite the email input being invalid.",
+      "file": "ui/checkout.html:28-33, ui/checkout.js:55-71",
+      "severity": "should",
+      "recommendation": "Use the email input’s validity state to detect malformed addresses and keep the error associated with the email field.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "file.ui.checkout.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Unrecognized discount codes are silently ignored",
+      "detail": "Entering an unknown value leaves the full-price totals displayed and produces no feedback next to the field or in the status region. The submitted payload still includes the unrecognized value.",
+      "file": "src/discount.js:7-16, ui/checkout.html:35-39, ui/checkout.js:40-44, ui/checkout.js:67-71, ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Show a message when a nonempty code is unrecognized so the shopper can correct it before ordering.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "screen.checkout.discount-unrecognized",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "An empty basket still offers to place an order",
+      "detail": "The empty list provides no explanation or next step. The form displays zero totals and lets a shopper with valid contact details send an order with zero lines.",
+      "file": "ui/checkout.html:17-25, ui/checkout.html:28-39, ui/checkout.js:21-45, ui/checkout.js:55-72, src/totals.js:14-15",
+      "severity": "should",
+      "recommendation": "Explain that the basket is empty and require at least one item before submitting an order.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "screen.checkout.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Repeated activation can send duplicate order requests",
+      "detail": "While the first request is pending, the action stays enabled and the status stays unchanged. Two rapid clicks send identical POST requests. The same basket also stays available for immediate resubmission after success.",
+      "file": "ui/checkout.js:55-76, ui/checkout.js:79-81, src/api.js:2-9, ui/checkout.html:38-39",
+      "severity": "must",
+      "recommendation": "Show and announce progress, guard the pending request against re-entry, and reset the ordered basket on success.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "screen.checkout.pending",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Checkout reports failure if the order endpoint returns HTTP 204",
+      "detail": "In a replay with a successful HTTP 204 response, res.ok passed and res.json() rejected on the empty body. Checkout ignores the parsed value but shows a failure and invites the shopper to retry a request that may already have been accepted.",
+      "file": "src/api.js:2-9, ui/checkout.js:66-76",
+      "severity": "should",
+      "recommendation": "Treat a bodyless success response as completed, and parse a response body only when the caller needs it.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "file.src.api.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Unavailable saved products disappear without explanation",
+      "detail": "When a saved quantity exceeds current stock, restoration catches the rejection and discards the row. The resulting order summary gives the shopper no indication that it is missing a previously saved product.",
+      "file": "src/inventory.js:4-7, ui/checkout.js:9-16, ui/checkout.js:21-45",
+      "severity": "should",
+      "recommendation": "Tell the shopper which saved products could not be restored and why before they submit the reduced basket.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "screen.checkout.restored-partially",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Applying a valid discount does not announce the price change",
+      "detail": "Typing a recognized code updates the four ordinary summary cells while focus stays on the code field. None of those cells is a live region and the checkout status is only changed during order submission, so the shopper must navigate back to the summary to verify the discount.",
+      "file": "ui/checkout.html:17-25, ui/checkout.html:35-39, ui/checkout.js:40-44, ui/checkout.js:73-79",
+      "severity": "should",
+      "recommendation": "Announce the applied discount and updated total once the code has been recognized.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "screen.checkout.discount-applied",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.96
+      }
+    },
+    {
+      "title": "Checkout entry point and folder layout",
+      "detail": "The README identifies the browser entry point, logic folder and requirements source.",
+      "file": "README.md:4-10",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "file.readme.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Checkout requirements reference",
+      "detail": "The specification defines the numeric invariants, removal behavior and keyboard and form requirements used in the review.",
+      "file": "SPEC.md:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "file.spec.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/SKILL.md:1-137",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "file.ponder-skill.skill.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/_custom-template.md:1-482",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "file.ponder-skill.lenses.custom-template.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/architecture.md:1-596",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "file.ponder-skill.lenses.architecture.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/code.md:1-38",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "file.ponder-skill.lenses.code.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/copy.md:1-472",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "file.ponder-skill.lenses.copy.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/docs.md:1-536",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "file.ponder-skill.lenses.docs.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/product.md:1-564",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "file.ponder-skill.lenses.product.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/security.md:1-73",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "file.ponder-skill.lenses.security.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/tests.md:1-452",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "file.ponder-skill.lenses.tests.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/lenses/ui.md:1-851",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "file.ponder-skill.lenses.ui.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/references/harness-notes.md:1-259",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0035",
+        "unit": "file.ponder-skill.references.harness-notes.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/references/perspectives.md:1-412",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "file.ponder-skill.references.perspectives.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/references/protocol.md:1-788",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "file.ponder-skill.references.protocol.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Ponder review reference",
+      "detail": "This file is part of the bundled local review tooling documentation.",
+      "file": "ponder-skill/references/worked-example.md:1-107",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "file.ponder-skill.references.worked-example.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Integer-cent formatting preserves two cent digits",
+      "detail": "For integer cents the formatter emits a dollar string with a sign when needed and two cent digits.",
+      "file": "src/format.js:4-8",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "file.src.format.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Storage access and parse exceptions fall back",
+      "detail": "The storage helper catches unavailable storage and malformed JSON. Valid JSON of an unexpected shape is covered by the initialization finding.",
+      "file": "src/storage.js:4-19",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0040",
+        "unit": "file.src.storage.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Basket graphic is decorative",
+      "detail": "The header supplies the basket text and the image has an empty alt attribute.",
+      "file": "ui/checkout.html:11-14",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0041",
+        "unit": "file.ui.icons.basket.svg",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Initial checkout uses one static entry page",
+      "detail": "The title and form markup are available before the module fills the summary. The basket restore runs synchronously once the module loads.",
+      "file": "ui/checkout.html:16-42",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0042",
+        "unit": "screen.checkout.initial",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Request errors preserve entered values",
+      "detail": "The failure handler writes to the status region and keeps the form and basket available for correction or retry.",
+      "file": "ui/checkout.js:65-76",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0043",
+        "unit": "screen.checkout.request-error",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Request denials share the request failure path",
+      "detail": "No in-app permission gate exists. A non-success response from the order endpoint, including a 403 if returned by the endpoint, uses the same status region as other request errors.",
+      "file": "src/api.js:8-9",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0044",
+        "unit": "screen.checkout.request-denied",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Successful response has a confirmation message",
+      "detail": "With a successful JSON response the checkout writes a confirmation to an existing status region.",
+      "file": "ui/checkout.js:66-76",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0045",
+        "unit": "screen.checkout.success",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "ui/book.js",
+    "findings": [
+      {
+        "id": "xa51b845841",
+        "title": "Patrons and staff have no browser workflow for checkout or return",
+        "detail": "Checkout requires a physical copy ID and return requires a loan ID. Book detail exposes only copy counts and a hold action, and the staff page offers no return control. The browser app has no caller for either circulation endpoint.",
+        "file": "ui/book.js:15-32, ui/admin.html:14-30, server/app.js:27-30, server/routes/loans.js:7-9, server/routes/loans.js:41-43",
+        "recommendation": "Provide staff or patron checkout as appropriate, with a copy identifier, and give staff a return workflow tied to the loan ID."
+      },
+      {
+        "id": "xf24e776dbd",
+        "title": "Coverage for book / unavailable",
+        "detail": "Reviewed the unavailable state. Traced availability and hold action visibility through the detail response and hold submission. Defects are recorded at their owning source or screen.",
+        "file": "ui/book.js:7",
+        "recommendation": ""
+      },
+      {
+        "id": "x8c54fd3c4b",
+        "title": "Every book load failure says 'Book not found' and leaves Place hold usable",
+        "detail": "book.js treats any non-OK response (404, 429, 500) as 'Book not found', leaves author and availability empty, and does not hide or disable the Place hold control, which will then POST bookId for a missing book. A missing id query param fetches /api/books/null.",
+        "file": "ui/book.js:7-14, ui/book.html:18",
+        "recommendation": "Distinguish 404 from other failures, show a retry message, and disable the hold action when no book loaded."
+      },
+      {
+        "id": "x449a2912eb",
+        "title": "Failed action requests can end without any user feedback",
+        "detail": "The hold, renew, profile, registration, add-book, and reminder handlers await fetch without catching a rejection. When connectivity fails, the handlers never reach the message dialog.",
+        "file": "ui/book.js:22-29, ui/account.js:27-31, ui/account.js:39-43, ui/events.js:22-28, ui/admin.js:25-36",
+        "recommendation": "Show an action-specific error and keep the user able to retry."
+      },
+      {
+        "id": "x050aa8e59b",
+        "title": "Graded screen.book.not-found",
+        "detail": "A 404 renders a clear title but preserves the hold action. This shares the book failure finding. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/book.js:1-34",
+        "recommendation": ""
+      },
+      {
+        "id": "x18d2f848dd",
+        "title": "Book page treats every failed load as 'Book not found' and still offers Place hold",
+        "detail": "load() sets 'Book not found' for any non-ok response, including 429 and 500, and leaves the Place hold button live; with a missing id the page requests /api/books/null. A network failure (fetch rejects) is not caught at all, so the page stays blank.",
+        "file": "ui/book.js:9-14, ui/book.js:22-30, ui/book.html:18",
+        "recommendation": "Show a message by status (404 vs other), hide the hold control when the book did not load, and catch network errors."
+      },
+      {
+        "id": "xd3620ec295",
+        "title": "Unavailable book pages still present Place hold",
+        "detail": "When the book request fails, the page changes the title to Book not found but leaves the Place hold action active. It can still submit a hold for the missing ID. The same error title is used for every unsuccessful response, including a rate limit or server failure.",
+        "file": "ui/book.js:11",
+        "recommendation": "Keep Place hold unavailable until a book loads successfully and show the appropriate error for missing books and temporary failures."
+      },
+      {
+        "id": "x73118ebe27",
+        "title": "Review coverage",
+        "detail": "Checked the interval between clicking Place hold and receiving the response.",
+        "file": "ui/book.js:22",
+        "recommendation": "No separate issue recorded for this unit."
+      },
+      {
+        "id": "xaa30cedd85",
+        "title": "Not-found book still offers Place hold and placing a hold can fail silently",
+        "detail": "When /api/books/:id is not ok, load() sets the heading to 'Book not found' and returns, but the Place hold control stays rendered and active and posts the missing id. placeHold also calls res.json() without a guard and reads body.position, so a non-JSON reply throws. The h1 is empty until the first response arrives.",
+        "file": "ui/book.js:11-14, ui/book.js:22-29, ui/book.html:15-18",
+        "recommendation": "Hide or disable the hold control when the book fails to load and wrap placeHold in try/catch with a user-readable message."
+      },
+      {
+        "id": "x3c238378aa",
+        "title": "Success reports placement and queue position. The ordering and modal accessibility defects are recorded at their sources.",
+        "detail": "",
+        "file": "ui/book.js:3",
+        "recommendation": ""
+      },
+      {
+        "id": "x2499150187",
+        "title": "Review coverage",
+        "detail": "The action sends the stored token and reads denial text from the response.",
+        "file": "ui/book.js:25",
+        "recommendation": "No separate issue recorded for this unit."
+      },
+      {
+        "id": "x4b3b280510",
+        "title": "Coverage appraisal",
+        "detail": "Traced the hold-pending state through the page markup, request handlers and shared components where used. Any defect affecting several states is recorded at its primary unit.",
+        "file": "ui/book.js:9",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "x02d3bbba1e",
+        "title": "Review coverage",
+        "detail": "A successful hold response supplies the queue position for the dialog.",
+        "file": "ui/book.js:29",
+        "recommendation": "No separate issue recorded for this unit."
+      },
+      {
+        "id": "xb703dc8ef8",
+        "title": "Readers cannot distinguish different editions before placing a hold",
+        "detail": "Two catalogue records with the same title and author but different valid ISBNs produced identical search rows at ui/search.js:21. Their book pages also showed identical title, author and availability, although server/routes/books.js:21 returned each book’s ISBN. Place hold uses the individual book ID at ui/book.js:26, so the choice affects which edition the reader reserves.",
+        "file": "ui/book.js:17",
+        "recommendation": "Show the ISBN or an edition identifier on the book page beside the hold action. Include it in search results when title and author alone do not distinguish editions."
+      },
+      {
+        "id": "x32bd8a12eb",
+        "title": "'Place hold' shows on a missing book",
+        "detail": "When the book is not found (or the page is opened without ?id), the title says 'Book not found' but the Place hold control stays. Using it posts bookId null or a bad id, and the only feedback is an error dialog.",
+        "file": "ui/book.js:12",
+        "recommendation": "Hide or disable the hold control when load() fails."
+      },
+      {
+        "id": "x282ae3861f",
+        "title": "Coverage for book / hold-error",
+        "detail": "Reviewed the hold error state. Traced availability and hold action visibility through the detail response and hold submission. Defects are recorded at their owning source or screen.",
+        "file": "ui/book.js:7",
+        "recommendation": ""
+      },
+      {
+        "id": "x5a688b8ed9",
+        "title": "Any failed load says 'Book not found', and the Place hold button stays and still posts",
+        "detail": "load() treats every non-OK response (404, 429, 500) as 'Book not found' and returns, leaving the author/availability empty. The Place hold button remains and posts { bookId: id } for a book that did not load; with no ?id the fetch goes to /api/books/null. Offline fetch rejection is uncaught.",
+        "file": "ui/book.js:7-14, ui/book.js:22-32",
+        "recommendation": "Distinguish 404 ('We couldn't find that book' with a link to Search) from other failures (retry), and hide or disable Place hold when no book loaded."
+      },
+      {
+        "id": "xbdd25e674f",
+        "title": "Rejected details fetch leaves blank fields and an active hold control.",
+        "detail": "",
+        "file": "ui/book.js:3",
+        "recommendation": ""
+      },
+      {
+        "id": "xdead8cfe52",
+        "title": "Unavailable book pages still offer Place hold",
+        "detail": "The failure branch changes the title and returns, but the hold control stays visible and active. It is also active during loading, since the handler is attached before `load()` runs at line 33.",
+        "file": "ui/book.js:11",
+        "recommendation": "Enable the hold action only after the book has loaded successfully and keep it out of error states."
+      },
+      {
+        "id": "x72bbd1a596",
+        "title": "Every load failure reads 'Book not found'; network errors are unhandled; hold button stays visible",
+        "detail": "load() treats any !res.ok as 'Book not found' (book.js:11-14), including a 429 or 500, which tells the user the book doesn't exist when the server was merely busy. A fetch rejection (offline) is not caught (book.js:10, 33), so the page stays blank with an unhandled rejection. placeHold() has the same gap: a rejected fetch throws with no message to the user (book.js:23-28). The Place hold control remains available on a missing book.",
+        "file": "ui/book.js:9-20, ui/book.js:22-30, ui/book.html:14-19",
+        "recommendation": "Branch on status (404 -> 'Book not found', else 'Couldn't load this book. Try again' with a retry button), wrap fetches in try/catch, and hide or disable Place hold unless the book loaded. Done = a 500 and an offline load each show a distinct retryable message."
+      },
+      {
+        "id": "xcf112f5fd3",
+        "title": "The hold conflict response is passed through as the dialog message.",
+        "detail": "",
+        "file": "ui/book.js:3",
+        "recommendation": ""
+      },
+      {
+        "id": "x3bbecc61e0",
+        "title": "Book script is correct against the API; the keyboard problem is in book.html",
+        "detail": "The id is URL-encoded in the fetch, textContent is used for all values, and a failed load shows 'Book not found'. A missing ?id= would send bookId 'null' and show the server's 404 message. Placing a hold needs a signed-in session (see the auth.js finding).",
+        "file": "ui/book.js:7-30",
+        "recommendation": "No change needed here."
+      },
+      {
+        "id": "x0e0a3bf23a",
+        "title": "Place hold stays available on missing-book pages",
+        "detail": "The hold action is rendered and bound before the book request finishes. A missing ID or a 404 only changes the title, leaving an action that submits an invalid ID to the hold endpoint.",
+        "file": "ui/book.js:11",
+        "recommendation": "Enable Place hold only after successfully loading the book."
+      },
+      {
+        "id": "xfbe0e28cff",
+        "title": "The book page does not say its copy total excludes repairs",
+        "detail": "The denominator is labeled copies, while the API counts only copies outside repair at server/services/availability.js:10. A title whose only copy is under repair therefore displays 0 of 0 copies available, the same status as a title the library has no copies of.",
+        "file": "ui/book.js:19",
+        "recommendation": "Show the number of copies under repair or explicitly label the denominator as in-service copies."
+      },
+      {
+        "id": "x6e2b280784",
+        "title": "Signed-out hold attempt shows the raw 'Sign in first.' with no way forward",
+        "detail": "placeHold shows body.error in a dialog. Signed out, the user gets 'Sign in first.' and a Close button; there is no sign-in link, and (see home) no sign-in screen exists. fetch rejection is uncaught.",
+        "file": "ui/book.js:22-30",
+        "recommendation": "On 401 show 'Sign in to place a hold' with a Sign in action that returns to this book."
+      },
+      {
+        "id": "x51730a0a76",
+        "title": "Coverage record for book / available",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Availability counts copies on the hold shelf. The Place hold action is unavailable from the keyboard.",
+        "file": "ui/book.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "xf0bffb7788",
+        "title": "Graded screen.book.loading",
+        "detail": "Title, author and availability start blank while the hold control is already present. The hold control gating is graded on the failed-load state. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/book.js:1-34",
+        "recommendation": ""
+      },
+      {
+        "id": "xcc0067dc55",
+        "title": "Place hold stays active for missing books and existing holds",
+        "detail": "The click handler is active before the book loads. On a 404 it stays active, and ui/book.js:11 also labels transient HTTP failures “Book not found”. After a successful hold, ui/book.js:29 shows the position only in a dialog. Closing it leaves the original Place hold control. A second activation then returns the duplicate-hold error at server/routes/holds.js:8.",
+        "file": "ui/book.js:32",
+        "recommendation": "Render the hold action from the loaded book and current member’s hold status. Show a retryable message for load failures, keep a missing book unavailable, and display the existing hold and position after success or on a later visit."
+      },
+      {
+        "id": "xc755c1712d",
+        "title": "Graded screen.book.network-error",
+        "detail": "No handler replaces the blank book content on a rejected fetch. This shares the request failure finding. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/book.js:1-34",
+        "recommendation": ""
+      },
+      {
+        "id": "x5ea86f5792",
+        "title": "Review coverage",
+        "detail": "Checked the hold request period and the expected transition to a result dialog.",
+        "file": "ui/book.js:22-29",
+        "recommendation": ""
+      },
+      {
+        "id": "xc30561a706",
+        "title": "Book details report temporary API failures as missing books",
+        "detail": "Any non-success status displays Book not found. A 429 from server/middleware/rate-limit.js:20 therefore tells patrons the book is missing even though the request was throttled.",
+        "file": "ui/book.js:12",
+        "recommendation": "Use Book not found for 404 responses and show a retryable error for other failures."
+      },
+      {
+        "id": "x540dbeb26f",
+        "title": "Graded dialog.book.hold-rejected",
+        "detail": "This hold rejected response is rendered by the shared message dialog. The opener passes feedback as text. Focus and Escape are graded once on the shared component. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/book.js:22-29, ui/modal.js:4-23",
+        "recommendation": ""
+      },
+      {
+        "id": "x620537382a",
+        "title": "Reviewed ui/book.js",
+        "detail": "Book details use textContent to render the values supplied by the API.",
+        "file": "ui/book.js:15",
+        "recommendation": ""
+      },
+      {
+        "id": "xebd4929cd8",
+        "title": "Graded file.ui.book.js",
+        "detail": "Book detail loads by URL ID and writes text without injecting markup. Error-state and control defects are graded separately.",
+        "file": "ui/book.js:9",
+        "recommendation": ""
+      },
+      {
+        "id": "xd7c935172e",
+        "title": "Failed write requests can leave users without feedback",
+        "detail": "The UI only shows a result after fetch returns and, on most actions, the body parses as JSON. A rejected fetch or unexpected response can exit the handler before any feedback appears. This affects the profile save at ui/account.js:42, renewal at ui/account.js:28, event registration at ui/events.js:23, and the staff form and reminders at ui/admin.js:28 and ui/admin.js:34.",
+        "file": "ui/book.js:23",
+        "recommendation": "Handle network and response-parsing failures for write actions. Show whether the outcome could be confirmed and preserve the user's input."
+      },
+      {
+        "id": "x81dbe93c27",
+        "title": "Coverage for book / waiting",
+        "detail": "Reviewed the waiting state. Traced availability and hold action visibility through the detail response and hold submission. Defects are recorded at their owning source or screen.",
+        "file": "ui/book.js:7",
+        "recommendation": ""
+      },
+      {
+        "id": "xe300127e76",
+        "title": "Coverage record for book / error",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Data-loading failures leave broken or misleading screens. Place hold is active before a book loads and on missing books.",
+        "file": "ui/book.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x57f3459730",
+        "title": "Coverage appraisal",
+        "detail": "Traced loading with and without a valid book ID and hold feedback.",
+        "file": "ui/book.js:1",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "x1e171cea22",
+        "title": "Unknown book still shows a live 'Place hold' button and blank details",
+        "detail": "When the book lookup fails, load() only sets the heading to 'Book not found' and returns; the author and availability lines stay empty and the Place hold button remains, so a hold request goes out for a missing id and the user sees only a generic server message. A signed-out user placing a hold gets 'Sign in first.' with no way to sign in.",
+        "file": "ui/book.js:11-14, ui/book.html:14-19, ui/book.js:29",
+        "recommendation": "Hide the article controls on failure and link back to search. Done when /book.html?id=unknown shows only the not-found message and a link."
+      },
+      {
+        "id": "x80893c4521",
+        "title": "A missing book still offers the Place hold action",
+        "detail": "The action is visible before a book loads. A 404 causes the loader to write Book not found and return, leaving the action wired at ui/book.js:32. Clicking it submits a hold for the missing book.",
+        "file": "ui/book.js:11",
+        "recommendation": "Enable or render the hold action only after a valid book loads successfully."
+      },
+      {
+        "id": "x2582d291da",
+        "title": "Coverage appraisal",
+        "detail": "Traced the loading state through the page markup, request handlers and shared components where used. Any defect affecting several states is recorded at its primary unit.",
+        "file": "ui/book.js:9",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "xfa2bb3802e",
+        "title": "Book details misreport temporary failures and leave the hold action available",
+        "detail": "The detail loader labels every unsuccessful response Book not found. A mocked 429 produced that title for a valid book ID. The click handler is installed independently of a successful lookup, so the same page still submits a hold. Opening the detail page with no ID also leaves the hold action in place.",
+        "file": "ui/book.js:11",
+        "recommendation": "Show a missing-book message for a missing ID or a 404 and a retry message for temporary errors. Enable hold placement only after successfully loading a book."
+      },
+      {
+        "id": "xcb1a482bdb",
+        "title": "Graded screen.book.hold-pending",
+        "detail": "The click waits for a server reply. Transport failure and confirmation focus are graded at their shared paths. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/book.js:1-34",
+        "recommendation": ""
+      },
+      {
+        "id": "xacf9c2d649",
+        "title": "Graded dialog.book.hold-placed",
+        "detail": "This hold placed response is rendered by the shared message dialog. The opener passes feedback as text. Focus and Escape are graded once on the shared component. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/book.js:22-29, ui/modal.js:4-23",
+        "recommendation": ""
+      },
+      {
+        "id": "x3f120c01b6",
+        "title": "The book page offers Place hold for a missing book",
+        "detail": "The control at ui/book.html:18 is present before the detail request finishes. The failure branch changes the title but leaves the control available, so users can attempt to place a hold against a missing catalogue record.",
+        "file": "ui/book.js:11",
+        "recommendation": "Enable or reveal the hold action only once the book record has loaded successfully."
+      },
+      {
+        "id": "x5bade3290e",
+        "title": "Place hold stays available after the hold succeeds",
+        "detail": "The success handler displays the queue position in a dialog and leaves the book page untouched. After a confirmed first-place hold, the control still said “Place hold”. Activating it again returned the duplicate-hold error from server/routes/holds.js:8. Closing the confirmation also removes the only on-page indication of the member’s position.",
+        "file": "ui/book.js:29",
+        "recommendation": "Render the existing hold and its queue position on the book page after success. Load that state for the current member on later visits and offer Place hold only when eligible."
+      },
+      {
+        "id": "x751800b56b",
+        "title": "Coverage record for book / hold-denied",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. The app has no way to sign in.",
+        "file": "ui/book.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x51a7021ec7",
+        "title": "Coverage record for book / unavailable",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Availability counts copies on the hold shelf. The Place hold action is unavailable from the keyboard.",
+        "file": "ui/book.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "xda6510c5a8",
+        "title": "Book page still offers Place hold when the book is not found",
+        "detail": "On a non-OK response load() only sets the title to Book not found; the Place hold control stays visible and posts bookId (possibly the string null when ?id is missing).",
+        "file": "ui/book.js:11",
+        "recommendation": "Hide the hold control and availability line when the book fails to load."
+      },
+      {
+        "id": "x667f685c79",
+        "title": "Book details are inserted as text",
+        "detail": "The title, author, and availability fields are populated as text and lookup uses an encoded ID.",
+        "file": "ui/book.js:7-19",
+        "recommendation": ""
+      },
+      {
+        "id": "x9865323f37",
+        "title": "Book page does not handle network failure or signed-out holds",
+        "detail": "load() assumes fetch resolves; placeHold on a 401 shows 'Sign in first.' only inside a dialog. A missing id parameter requests /api/books/null.",
+        "file": "ui/book.js:7-10, ui/book.js:22-29",
+        "recommendation": "Guard missing id and wrap fetch in try/catch."
+      },
+      {
+        "id": "xaacbe887ab",
+        "title": "The title, author and availability are explicit. The hold action and availability defects are recorded separately.",
+        "detail": "",
+        "file": "ui/book.js:3",
+        "recommendation": ""
+      },
+      {
+        "id": "x9a756d6873",
+        "title": "The book page presents temporary failures as missing books",
+        "detail": "Every non-success response, including throttling and server errors, displays Book not found. The hold control at ui/book.html:18 remains clickable when the lookup fails or has yet to complete.",
+        "file": "ui/book.js:11",
+        "recommendation": "Show a missing-book message for 404, provide a retryable state for temporary failures, and enable Place hold only after book details load successfully."
+      },
+      {
+        "id": "x51e7e31666",
+        "title": "Coverage appraisal",
+        "detail": "Traced the hold-error state through the page markup, request handlers and shared components where used. Any defect affecting several states is recorded at its primary unit.",
+        "file": "ui/book.js:9",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "x53ea7ec6ec",
+        "title": "Review coverage",
+        "detail": "Checked the lookup error branches and what remains in the detail layout.",
+        "file": "ui/book.js:9-19",
+        "recommendation": ""
+      },
+      {
+        "id": "xc204e93d29",
+        "title": "Coverage grade for ui/book.js",
+        "detail": "Checked the detail loader, availability rendering and the hold request path.",
+        "file": "ui/book.js:1-34",
+        "recommendation": ""
+      },
+      {
+        "id": "x4e6d746c35",
+        "title": "Book page keeps the Place hold button when the book is not found",
+        "detail": "When /api/books/:id returns an error, book.js:11-14 only sets the title to 'Book not found'. The Place hold button stays visible and posts bookId: id, giving a 404 dialog. The page also does not handle a missing id in the query string.",
+        "file": "ui/book.js:11",
+        "recommendation": "Hide or disable the hold button and show an explanatory message when the book cannot be loaded."
+      },
+      {
+        "id": "xf8b824f362",
+        "title": "Review coverage",
+        "detail": "Checked lookup states and hold action request and response handling.",
+        "file": "ui/book.js:7-33",
+        "recommendation": ""
+      },
+      {
+        "id": "x2b5d267e7e",
+        "title": "Every failure shows 'Book not found' and the Place hold control stays live",
+        "detail": "book.js:11-14 treats any non-OK response (429, 500, bad id) as 'Book not found' and returns, leaving the static Place hold control (book.html:18) in place, and with no ?id the page requests /api/books/null (book.js:7,10). Clicking Place hold on a missing book posts that id and opens a 'No such book.' dialog. Placing a hold while signed out shows only 'Sign in first.' (book.js:29) with nothing to sign in with.",
+        "file": "ui/book.js:7-14, ui/book.js:22-30, ui/book.html:18",
+        "recommendation": "Distinguish 404 from other errors, hide or disable Place hold until a book has loaded, and link the 401 message to a sign-in path."
+      },
+      {
+        "id": "x4bd88d0085",
+        "title": "'Book not found' page still offers a working 'Place hold' control",
+        "detail": "When the fetch fails (book.js:11-14) the code only changes the heading text and returns; the Place hold control stays visible and its handler still POSTs `{bookId: id}` (line 26), with `id` null for a link without ?id (line 7). A network rejection at line 10 is unhandled and leaves an empty article. Nothing refreshes the availability text after a hold is placed (lines 22-30).",
+        "file": "ui/book.js:7, ui/book.js:9-14, ui/book.js:22-30",
+        "recommendation": "On failure hide or disable the hold button and show a message with a link back to search; wrap the fetch in try/catch; reload availability after a successful hold."
+      },
+      {
+        "id": "xe9a479ab76",
+        "title": "The book page offers holds for missing books",
+        "detail": "The page installs the hold handler independently of loading the book. A missing ID or 404 still leaves Place hold available, and activating it sends a request for a book the page already failed to load.",
+        "file": "ui/book.js:32",
+        "recommendation": "Enable the hold action only after a book loads successfully and distinguish a missing book from a temporary load error."
+      },
+      {
+        "id": "x8a30740b2b",
+        "title": "Review coverage",
+        "detail": "Traced details, availability, hold submission, and feedback.",
+        "file": "ui/book.js:9",
+        "recommendation": "No separate issue recorded for this unit."
+      },
+      {
+        "id": "x43216a330c",
+        "title": "Coverage appraisal",
+        "detail": "Traced the hold-success state through the page markup, request handlers and shared components where used. Any defect affecting several states is recorded at its primary unit.",
+        "file": "ui/book.js:9",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "x6cd7380ef4",
+        "title": "Not-found book still shows an active Place hold control and blank details",
+        "detail": "On a non-OK response load() only sets the title to 'Book not found' and returns; the Place hold control remains and posts the missing id, and a missing ?id= requests /api/books/null.",
+        "file": "ui/book.js:7-14, ui/book.html:18",
+        "recommendation": "Hide the hold control and the availability line in the not-found branch."
+      }
+    ],
+    "id": "r00c305cd8ad5"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

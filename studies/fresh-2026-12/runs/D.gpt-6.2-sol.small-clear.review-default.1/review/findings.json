@@ -1,0 +1,116 @@
+{
+  "findings": [
+    {
+      "title": "Merged cart lines can exceed available stock and 99 units",
+      "detail": "The checks use the incoming quantity before looking up the existing line. Adding 40 units of rolled oats three times creates a 120-unit line even though stock is 40. Restoring repeated saved lines uses the same path.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Calculate the resulting line quantity, validate it against both the 99-unit limit and current stock, and only then update the line."
+    },
+    {
+      "title": "Removing one unit leaves the old price in the cart",
+      "detail": "When a line remains after removal, its quantity decreases but its cached line total stays the same. Removing one of six jars of honey leaves five jars priced at $50.94, and the subtotal and order total continue to use that amount.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recalculate the surviving line's total from the new quantity and unit price."
+    },
+    {
+      "title": "Free shipping uses the subtotal before discounts",
+      "detail": "Six jars of honey cost $50.94 before SAVE10 and $45.85 after it. Checkout shows free shipping even though the discounted subtotal is below the $50.00 threshold.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to the shipping calculation."
+    },
+    {
+      "title": "Tax includes shipping and rounds down",
+      "detail": "One $8.49 jar of honey with $5.99 shipping is charged $1.15 in tax instead of $0.68. Even with free shipping, the $3.99 oats line is charged $0.31 instead of $0.32 because the calculation truncates fractional cents.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Calculate 8% of the discounted subtotal using integer arithmetic and round half-up to the cent."
+    },
+    {
+      "title": "Discount codes reject lowercase and surrounding spaces",
+      "detail": "The lookup uses the field value verbatim, so entering ` save10 ` leaves the subtotal unchanged. FREESHIP has the same problem.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Trim and uppercase the code before lookup, and use the same normalized value for the order request."
+    },
+    {
+      "title": "Zero is accepted as an item quantity",
+      "detail": "Adding zero units of a known product creates a zero-quantity line. Removing one unit from that line then leaves a negative quantity in the cart.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Require an integer quantity from 1 through 99."
+    },
+    {
+      "title": "Keyboard users cannot place an order",
+      "detail": "The order action is a click-only div outside the tab order. The form has no submit handler for keyboard submission.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form's submit event."
+    },
+    {
+      "title": "Checkout validation errors are conveyed only by a border color",
+      "detail": "Invalid fields receive a CSS class without an accompanying error message, invalid state, or screen-reader announcement. Submission stops without explaining how to correct the fields.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "Show a specific message beside each invalid field, associate it with the field, set aria-invalid, and announce the errors on submission."
+    },
+    {
+      "title": "The email field has no persistent visible label",
+      "detail": "The email input relies on placeholder text that disappears as soon as the field has a value.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add a visible label associated with the email input."
+    },
+    {
+      "title": "Remove buttons lack a visible focus indicator",
+      "detail": "The global focus rule suppresses outlines on every element, but the replacement focus styling only applies to inputs.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Keep the native outline or add a visible focus indicator to all interactive controls."
+    },
+    {
+      "title": "Removing an item drops keyboard focus",
+      "detail": "The remove handler rerenders the list with replaceChildren, detaching the focused button even when its line survives. Keyboard users lose their position after every removal.",
+      "file": "ui/checkout.js:34",
+      "severity": "should",
+      "recommendation": "Preserve the focused button when its line survives. When the line is removed, move focus to the next available removal control or another nearby control."
+    },
+    {
+      "title": "Malformed saved cart data can prevent checkout from loading",
+      "detail": "loadLines returns any valid JSON value as-is. A stored null or object breaks iteration, and an array containing null breaks destructuring before the per-line try block runs. Checkout initialization then stops before attaching handlers.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Validate the saved payload as an array and skip malformed entries before destructuring or restoring them."
+    },
+    {
+      "title": "Repeated activation can submit the same cart multiple times",
+      "detail": "Each click starts an independent POST while prior requests are pending. A double-click can send two identical orders, and the action remains available after success.",
+      "file": "ui/checkout.js:67",
+      "severity": "should",
+      "recommendation": "Disable submission while the request is pending, re-enable it on failure, and transition the cart to a completed state on success. Use server-side idempotency if the order endpoint supports it."
+    },
+    {
+      "title": "Checkout accepts malformed email addresses",
+      "detail": "The custom check accepts any value containing an at sign, including `@`, and novalidate suppresses the browser's normal email validation on form submission.",
+      "file": "ui/checkout.js:60",
+      "severity": "should",
+      "recommendation": "Use the email input's validity state and show the corresponding inline error message."
+    },
+    {
+      "title": "A successful order can be reported as a failure if the response body is empty",
+      "detail": "The API client parses JSON after every successful response, although checkout never uses the parsed value. A successful response with an empty body, such as HTTP 204, throws and prompts the customer to retry.",
+      "file": "src/api.js:9",
+      "severity": "should",
+      "recommendation": "Treat an OK response as success when checkout does not need a response body, or parse only when the endpoint contract requires one."
+    },
+    {
+      "title": "The documented static setup has no order endpoint",
+      "detail": "Checkout posts to /api/orders on the same origin. This folder contains no implementation for that endpoint, so serving it as documented through a plain static server leaves order submission unable to succeed.",
+      "file": "src/api.js:3",
+      "severity": "should",
+      "recommendation": "Document the backend or proxy required for end-to-end checkout and verify the deployed route before release."
+    }
+  ]
+}

@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/routes/holds.js",
+    "findings": [
+      {
+        "id": "xc5278caa39",
+        "title": "Hold queue is last-come-first-served",
+        "detail": "queueFor sorts createdAt descending, so the newest hold is served first and reported positions are inverted. Violates SPEC 7.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "x764819ede0",
+        "title": "Newer holds jump ahead of earlier holds",
+        "detail": "The queue sorts creation timestamps in descending order. The newest hold receives position 1 at server/routes/holds.js:10 and is returned by the next-holder endpoint at server/routes/holds.js:21. SPEC.md:15 requires first come, first served.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort oldest first and preserve insertion order when timestamps are equal."
+      },
+      {
+        "id": "x20038570c0",
+        "title": "New holds jump to the front of the queue",
+        "detail": "The queue sorts creation timestamps in descending order. A second member placing a later hold gets position 1 and becomes the staff next-holder result, violating the first-come requirement in SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order holds by ascending creation time and retain insertion order when timestamps tie."
+      },
+      {
+        "id": "x38e1f218a0",
+        "title": "The hold queue serves the newest request first",
+        "detail": "Descending timestamps put the most recent hold at the front of the queue and display the wrong position.",
+        "file": "server/routes/holds.js:9-22",
+        "recommendation": "Serve waiting holds in insertion order or sort oldest first with an explicit tie-breaker."
+      },
+      {
+        "id": "x9ed7f8edf6",
+        "title": "The newest hold jumps to the front of the queue",
+        "detail": "Descending timestamps put later holds first. Both the API position and the staff next-holder endpoint use this order.",
+        "file": "server/routes/holds.js:9-10, server/routes/holds.js:13-22, SPEC.md:15",
+        "recommendation": "Sort by ascending creation time and preserve insertion order for equal timestamps."
+      },
+      {
+        "id": "x85dba76a39",
+        "title": "Hold queue is last-come-first-served",
+        "detail": "SPEC 7: holds are first come, first served. queueFor sorts with `b.createdAt.localeCompare(a.createdAt)` (holds.js:16), which puts the newest hold first. nextHolder (line 21) therefore names the most recent requester, and the `position` in placeHold's reply (line 10) tells the first person in line that they are last.",
+        "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, server/routes/holds.js:21",
+        "recommendation": "Sort ascending: `a.createdAt.localeCompare(b.createdAt)`. Done: the first hold placed is `position: 1` and is returned by /api/holds/next/:bookId."
+      },
+      {
+        "id": "x91e4c3f5bc",
+        "title": "Holds are offered newest first",
+        "detail": "The queue sorts creation timestamps descending, giving later patrons priority and reporting incorrect queue positions.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order holds by creation time ascending with a tie-breaker that preserves insertion order."
+      },
+      {
+        "id": "x73ff8d0e75",
+        "title": "Hold queue is last-in-first-out and reports the newest hold as position 1",
+        "detail": "queueFor sorts by createdAt descending (holds.js:16: b.createdAt.localeCompare(a.createdAt)), so the newest hold is served first. SPEC 7 requires first come, first served. The same function drives the position returned to the patron (holds.js:10) and the staff 'next holder' lookup (holds.js:20-22), so both are wrong: a patron who joins a queue of five is told they are number 1.",
+        "file": "server/routes/holds.js:10, server/routes/holds.js:14-18, server/routes/holds.js:20-23",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Done when two holds placed in order A then B give A position 1 and nextHolder returns A."
+      },
+      {
+        "id": "x86dd2d9fe7",
+        "title": "Newer holds jump ahead of older holds",
+        "detail": "The queue sorts creation timestamps in descending order. A hold placed a day later appeared first. The same queue determines the position returned at server/routes/holds.js:10 and the next holder returned at server/routes/holds.js:21, contrary to SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort holds by ascending creation time and retain insertion order for holds with equal timestamps."
+      },
+      {
+        "id": "x89fb77980e",
+        "title": "Hold queues prioritize the newest request",
+        "detail": "SPEC.md:15 requires first come, first served. The queue sorts timestamps in descending order, so a newer hold appears first in both the reported queue positions and the staff next-holder lookup.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort from earliest to latest and preserve placement order when timestamps tie."
+      },
+      {
+        "id": "x759320a5b8",
+        "title": "Hold queue is ordered newest-first, so holds are last-come first-served (SPEC 7)",
+        "detail": "queueFor sorts by b.createdAt.localeCompare(a.createdAt), which is descending. The staff 'next holder' endpoint returns the newest hold, and placeHold reports position via the same list so a fresh hold always shows 'number 1'. SPEC item 7 requires first come, first served.",
+        "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, SPEC.md:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt) (add the id as a tiebreaker for equal timestamps). Done = the oldest open hold is returned by nextHolder and a new hold's position equals queue length."
+      },
+      {
+        "id": "x361d0ee663",
+        "title": "Hold queue is served last-come, first-served",
+        "detail": "queueFor sorts holds by createdAt descending (b.createdAt.localeCompare(a.createdAt)), so the newest hold is first. SPEC 7 requires first come, first served. I created two holds a day apart: nextHolder returned the later one. This affects nextHolder (what staff see) and the `position` returned to members by placeHold.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "x29ac539e88",
+        "title": "Hold queue is served last-in, first-out",
+        "detail": "queueFor sorts by createdAt descending (b before a), so the newest hold is first. nextHolder returns that newest hold to staff, and placeHold reports a new hold's position as 1 when others are already waiting. SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "xde5a0963d3",
+        "title": "Hold queue is ordered newest first, so holds are not first come, first served",
+        "detail": "SPEC 7: holds are served first come, first served. queueFor sorts by b.createdAt.localeCompare(a.createdAt), i.e. descending, so the most recent hold is first. Reproduced: holds created at :01 and :02 come back as [:02, :01]. nextHolder (line 21) hands staff the newest member, and placeHold reports position from the same list (line 10), so a first-in member is told they are last.",
+        "file": "server/routes/holds.js:15-17, server/routes/holds.js:10, server/routes/holds.js:21",
+        "recommendation": "Sort ascending (a.createdAt.localeCompare(b.createdAt)), with the id as a tiebreaker for same-millisecond holds. Done when the oldest hold is first and a new hold's position equals queue length."
+      },
+      {
+        "id": "x55c47cb633",
+        "title": "Hold queue is served last-come, first-served (SPEC 7)",
+        "detail": "`queueFor` sorts by `createdAt` descending, so the newest hold is first. `nextHolder` returns the newest hold, and the position returned from `placeHold` is also wrong (a new hold is always reported as position 1). SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending (`a.createdAt.localeCompare(b.createdAt)`), with a stable tie-breaker such as insertion order or id, since two holds can share the same millisecond."
+      },
+      {
+        "id": "xba0b62080f",
+        "title": "Hold queue is newest first, not first come first served",
+        "detail": "queueFor sorts with b.createdAt.localeCompare(a.createdAt), which puts the most recent hold first. SPEC 7 requires first come, first served. Verified: holds created 1 Jan and 2 Jan put the 2 Jan hold at the head. Because of this, placeHold returns position 1 for any hold placed after the existing ones (line 10 uses indexOf + 1 on this order), the member sees 'You are number 1 in the queue' (ui/book.js:29), and nextHolder (lines 20-22) names the newest hold.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort oldest first: a.createdAt.localeCompare(b.createdAt), with a stable tie-break on insertion order."
+      },
+      {
+        "id": "x43249e3feb",
+        "title": "Hold queue is served last-in, first-out",
+        "detail": "queueFor sorts by `b.createdAt.localeCompare(a.createdAt)`, newest first. nextHolder takes the first entry, so the most recent hold is served first. The `position` returned to the member on a new hold is also wrong, and a new hold reports position 1. SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: `a.createdAt.localeCompare(b.createdAt)`. Use a monotonic sequence number as a tie-break for holds created in the same millisecond."
+      },
+      {
+        "id": "x8213de2fe9",
+        "title": "The next-hold endpoint does not identify the patron",
+        "detail": "The staff endpoint returns only the hold ID. The hold row contains the patron's member ID at server/routes/holds.js:9, but the route table at server/app.js:31 supplies no lookup of an existing hold by its ID. Staff can tell that a hold exists without being able to identify whose hold it is.",
+        "file": "server/routes/holds.js:22",
+        "recommendation": "Return the member identifier staff need to match the next hold to a patron, or provide a staff-only hold lookup."
+      },
+      {
+        "id": "x60388206cf",
+        "title": "The hold queue gives newer requests priority",
+        "detail": "SPEC.md:15 requires first-come, first-served holds. The descending timestamp sort puts the most recent hold first and is used for both the patron’s queue position and the staff next-holder endpoint.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order open holds by ascending placement time and preserve insertion order when timestamps match."
+      },
+      {
+        "id": "xc30d0e029d",
+        "title": "The newest waiting hold gets served first",
+        "detail": "Descending creation time reverses FIFO for holds with different timestamps.",
+        "file": "server/routes/holds.js:13-22",
+        "recommendation": "Order active holds by arrival with a deterministic tie-breaker."
+      },
+      {
+        "id": "xf877577208",
+        "title": "Newer holds take priority over earlier holds",
+        "detail": "The descending creation-time sort puts the latest hold first. Both the position returned to a reader and the staff next-holder endpoint use this queue, reversing SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort by ascending creation time and preserve insertion order for equal timestamps."
+      },
+      {
+        "id": "xc637687c9c",
+        "title": "Hold queue is served last-come, first-served (SPEC 7)",
+        "detail": "`queueFor` sorts by `createdAt` descending, so the newest hold is first. `nextHolder` returns the newest hold, and the position returned from `placeHold` is also wrong (a new hold is always reported as position 1). SPEC 7 requires first come, first served. Verified: two holds from different members on the same book were both reported as position 1, and `nextHolder` returned the newer hold, not the first.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending (`a.createdAt.localeCompare(b.createdAt)`), with a stable tie-breaker such as insertion order or id, since two holds can share the same millisecond."
+      },
+      {
+        "id": "x84dff41130",
+        "title": "Hold queue is last-come, first-served",
+        "detail": "queueFor sorts createdAt descending (b before a), so the newest hold is first. nextHolder and the position reported to the member both read this order. SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:16, server/routes/holds.js:21",
+        "recommendation": "Sort ascending with a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "xeb42df4dc6",
+        "title": "The hold queue puts newer requests ahead of older ones",
+        "detail": "The comparator sorts timestamps in descending order. Both the position returned at placement and the staff next-holder endpoint use this reversed queue.",
+        "file": "server/routes/holds.js:9-22, SPEC.md:14-15",
+        "recommendation": "Sort by the oldest createdAt first and preserve insertion order for ties."
+      },
+      {
+        "id": "x9224e04702",
+        "title": "Newest holds are served first",
+        "detail": "The hold queue sorts creation times descending. Later holds move to the front, including in the position returned to the user and the staff next-holder response. This breaks SPEC.md §7.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order the queue oldest first and preserve insertion order for equal timestamps."
+      },
+      {
+        "id": "x9cc6c9831d",
+        "title": "Hold queue is newest first, not first come first served",
+        "detail": "queueFor sorts with b.createdAt.localeCompare(a.createdAt), which puts the most recent hold first. SPEC 7 requires first come, first served. Verified: holds created 1 Jan and 2 Jan put the 2 Jan hold at the head. Because of this, placeHold always returns position 1 (line 10 uses indexOf + 1 on this order), the member sees 'You are number 1 in the queue' (ui/book.js:29), and nextHolder (lines 20-22) names the newest hold.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort oldest first: a.createdAt.localeCompare(b.createdAt), with a stable tie-break on insertion order."
+      },
+      {
+        "id": "x5dd721536d",
+        "title": "Hold queue is last-in first-out",
+        "detail": "queueFor sorts createdAt descending, so the newest hold is served first (nextHolder returns it) and a new hold is reported at position 1. SPEC 7 requires first come, first served. createdAt is an ISO millisecond string, so ties are also possible.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending; break ties by insertion order."
+      },
+      {
+        "id": "xdac3ed8365",
+        "title": "Hold queue is served newest-first (SPEC 7)",
+        "detail": "queueFor sorts by b.createdAt.localeCompare(a.createdAt), which is descending. The last person to place a hold is first in line. nextHolder (line 21) returns that person, and placeHold (line 10) reports a wrong queue position to the member (the first person to hold is told they are last).",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Consider a monotonic sequence number as a tiebreaker for holds created in the same millisecond."
+      },
+      {
+        "id": "x6a470bf2ec",
+        "title": "Holds are served last-in-first-out",
+        "detail": "SPEC 7: first come, first served. queueFor sorts with `b.createdAt.localeCompare(a.createdAt)`, i.e. newest first. nextHolder (staff) therefore returns the most recent hold, and placeHold reports `position` using the same wrong order (a new hold is always position 1).",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: `a.createdAt.localeCompare(b.createdAt)` (add a tie-breaker such as insertion order, since ISO timestamps can collide within a millisecond)."
+      },
+      {
+        "id": "x238f0f5f3a",
+        "title": "Hold queue is last-in-first-out",
+        "detail": "SPEC 7 says holds are served first come, first served. queueFor sorts by b.createdAt.localeCompare(a.createdAt) (holds.js:16), newest first, so nextHolder returns the most recent requester (holds.js:21) and placeHold reports a position computed from the same order (holds.js:10): the first person to hold sees themselves drop as others join.",
+        "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, server/routes/holds.js:21",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Consider an id tie-break for equal timestamps."
+      },
+      {
+        "id": "x4b0c171c34",
+        "title": "Hold queue is served last-in-first-out",
+        "detail": "queueFor sorts holds with b.createdAt.localeCompare(a.createdAt), which is newest first. nextHolder (holds.js:21) returns the head of that queue and placeHold computes the member's position from it, so the most recent requester is told they are number 1 and the longest-waiting member is last. Verified with two holds on different days. Violates SPEC 7.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). If two holds can share a timestamp, add a tie-breaker (e.g. insertion sequence)."
+      },
+      {
+        "id": "x01e7017d7e",
+        "title": "Hold queue sorts newest-first, so holds are served last come, first served",
+        "detail": "queueFor orders waiting holds with b.createdAt.localeCompare(a.createdAt), which is descending. nextHolder takes the first element, so the most recent hold is served first, and placeHold reports position as indexOf in the same reversed list, so a member who queues first is told a high position number. SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, server/routes/holds.js:21",
+        "recommendation": "Sort ascending at holds.js:16 (a.createdAt.localeCompare(b.createdAt)). Done when two members hold in order A then B and nextHolder returns A's hold id and B is told position 2."
+      },
+      {
+        "id": "x9125b0689d",
+        "title": "Hold queue is last-come first-served",
+        "detail": "SPEC 7: holds are first come, first served. queueFor sorts createdAt descending (b before a), so the newest hold is first. nextHolder returns that newest hold and placeHold reports position as its index in the same list, so the first member to ask is told they are last.",
+        "file": "server/routes/holds.js:14-17, server/routes/holds.js:10, server/routes/holds.js:21",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "x2a22f4745a",
+        "title": "Hold queue is last-in-first-out",
+        "detail": "queueFor sorts createdAt descending (b before a), so the newest hold is first. SPEC 7 requires first come, first served. This also makes the 'position' returned by placeHold (holds.js:10) wrong, and nextHolder (holds.js:21) names the wrong member.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "xd182e04906",
+        "title": "The hold queue serves newer requests first",
+        "detail": "The comparator sorts the latest timestamp first, so both the patron's queue position and the next-hold lookup favor newer holds.",
+        "file": "server/routes/holds.js:9-22, SPEC.md:14-15",
+        "recommendation": "Sort waiting holds by oldest creation time first and retain insertion order for equal timestamps."
+      },
+      {
+        "id": "xca2223be93",
+        "title": "The hold queue serves newer requests first",
+        "detail": "Queue order sorts creation timestamps descending. A later requester receives position 1 and the staff next-holder endpoint selects that request ahead of the older one, violating SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order holds by ascending creation time and preserve insertion order for equal timestamps."
+      },
+      {
+        "id": "x28fb2c6911",
+        "title": "Hold queue is served last-come, first-served",
+        "detail": "queueFor sorts holds by createdAt descending (b.createdAt.localeCompare(a.createdAt)), so the newest hold is first. SPEC 7 requires first come, first served. This affects nextHolder (what staff see) and the `position` returned to members by placeHold.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt)."
+      },
+      {
+        "id": "xd5e5ca32a6",
+        "title": "Hold queue is served last-come-first-served",
+        "detail": "SPEC 7: first come, first served. queueFor sorts createdAt descending (b before a), so the newest hold is first: nextHolder returns the newest member and placeHold reports position 1 for the latest hold on a long queue.",
+        "file": "server/routes/holds.js:13-18",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt); done = the earliest hold is position 1."
+      },
+      {
+        "id": "x9fdc190d34",
+        "title": "The hold queue gives newer holds priority",
+        "detail": "The comparator sorts creation times in descending order. Both the returned queue position and the next-holder endpoint use that order, giving a later request priority over an older one.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort holds from oldest to newest and preserve insertion order when timestamps tie."
+      },
+      {
+        "id": "xcc040a755e",
+        "title": "The hold queue gives newer requests priority",
+        "detail": "SPEC.md:15 requires first come, first served. The queue sorts creation timestamps newest first. Both the position returned when a hold is placed and the staff next-holder endpoint use this reversed queue.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort oldest first, preserving insertion order for equal timestamps."
+      },
+      {
+        "id": "xa7a99fb40d",
+        "title": "Hold queue is last come, first served",
+        "detail": "SPEC item 7 requires first come, first served. queueFor sorts by createdAt descending, so the newest hold is first. nextHolder returns that newest hold, and placeHold reports position 1 to the most recent requester and a higher number to people who asked earlier.",
+        "file": "server/routes/holds.js:14-17, server/routes/holds.js:10, server/routes/holds.js:20-22",
+        "recommendation": "Sort ascending by createdAt (and break ties by insertion order)."
+      },
+      {
+        "id": "xcb9bebff9b",
+        "title": "Hold queue is served newest-first (LIFO), contradicting first come, first served",
+        "detail": "queueFor sorts by b.createdAt.localeCompare(a.createdAt), which is descending, so the most recent hold is first. nextHolder returns that newest hold as the next holder, and placeHold reports position = index + 1 in the same list, so a patron who just joined is told they are number 1 and everyone ahead of them is pushed back. SPEC.md:15 requires holds to be served first come, first served.",
+        "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, server/routes/holds.js:20-23, SPEC.md:15",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Break ties on id or insertion order so holds placed in the same millisecond keep their order."
+      },
+      {
+        "id": "x0bc842b6e0",
+        "title": "Hold queue prioritizes newer requests",
+        "detail": "The timestamp comparator sorts descending, so the staff lookup selects the newest waiting hold whenever timestamps differ.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order oldest requests first and preserve arrival order for timestamp ties."
+      },
+      {
+        "id": "x4424dea20c",
+        "title": "The hold queue serves the newest request first",
+        "detail": "The comparator sorts creation times descending. The next-holder endpoint at server/routes/holds.js:21 takes the first item, and a newer hold can also be assigned position 1, contrary to SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort holds by creation time ascending and preserve arrival order for equal timestamps."
+      },
+      {
+        "id": "xa0a3b57c72",
+        "title": "Hold queue is served last-come-first-served",
+        "detail": "queueFor sorts with b.createdAt.localeCompare(a.createdAt), which is newest first. nextHolder (line 21) returns the newest hold, and placeHold (line 10) reports the position by that order. SPEC 7 requires first come, first served. Hold timestamps with equal milliseconds have no tiebreaker.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending (a.createdAt.localeCompare(b.createdAt)), with the id or an insertion counter as a tiebreaker."
+      },
+      {
+        "id": "x1ae91f2fcb",
+        "title": "The hold queue puts the newest request first",
+        "detail": "The comparator orders creation timestamps descending. The same queue determines the member's position and the staff endpoint's next holder, so a later request with a newer timestamp jumps ahead of an earlier one. SPEC.md:15 requires first come, first served.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order requests by ascending creation time and preserve insertion order for equal timestamps."
+      },
+      {
+        "id": "x130bf1fc28",
+        "title": "Hold queue is served newest first",
+        "detail": "queueFor sorts by `b.createdAt.localeCompare(a.createdAt)`, which is descending. The latest hold is first in the queue, so nextHolder and the position returned by placeHold are reversed. SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:14-17, server/routes/holds.js:10, server/routes/holds.js:21",
+        "recommendation": "Sort ascending: `a.createdAt.localeCompare(b.createdAt)`. Add a sequence tiebreaker for equal timestamps."
+      },
+      {
+        "id": "xc4bb7cb2a5",
+        "title": "Hold queue is last-come first-served",
+        "detail": "queueFor sorts createdAt descending, so the newest hold is first. SPEC 7 requires first come, first served. nextHolder tells staff to fill the wrong hold, and placeHold reports position from the same wrong order.",
+        "file": "server/routes/holds.js:16, server/routes/holds.js:10, SPEC.md:15",
+        "recommendation": "Sort ascending by createdAt, with id as tie-break for equal timestamps."
+      },
+      {
+        "id": "xf92c23d191",
+        "title": "Hold queue is served last-come-first-served",
+        "detail": "queueFor sorts createdAt descending, so the newest hold is first. nextHolder returns the newest and placeHold reports position 1 to the latest requester. SPEC 7 requires first come, first served.",
+        "file": "server/routes/holds.js:14-17, server/routes/holds.js:10, SPEC.md:15",
+        "recommendation": "Sort ascending by createdAt (break ties by insertion order)."
+      },
+      {
+        "id": "xd513fb6b80",
+        "title": "Hold queue served last-in-first-out",
+        "detail": "queueFor sorts createdAt descending, so the newest hold is first. nextHolder returns the newest holder and placeHold reports a wrong position (a new hold is always position 1). Violates SPEC 7.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Use a monotonic sequence number as a tiebreaker, since ISO timestamps in the same millisecond tie."
+      },
+      {
+        "id": "x90f397d059",
+        "title": "Holds are never filled and no copy ever moves to 'hold-shelf' (gap, not an explicit SPEC line)",
+        "detail": "grep shows `filledAt` is only read (holds.js:7, 15) and 'hold-shelf' is only read (availability.js:6); nothing in server/ writes either. A returned book goes straight back to 'shelf' (loans.js:47), so a hold never reserves a copy, the queue never shrinks, and nextHolder keeps returning the same hold. SPEC 3 and 7 presuppose that copies wait on the hold shelf and holds are served in order. Labelled as a gap/hypothesis: the intended fulfilment flow may be unwritten rather than broken.",
+        "file": "server/routes/holds.js:7, server/routes/holds.js:15, server/routes/loans.js:47, server/services/availability.js:6",
+        "recommendation": "On giveBack, if queueFor(loan's bookId) is non-empty, set the copy to 'hold-shelf' and stamp the first hold's filledAt; confirm the intended flow with the owner first."
+      },
+      {
+        "id": "x4a4182d5af",
+        "title": "Hold queue is served last-in-first-out",
+        "detail": "queueFor sorts with b.createdAt.localeCompare(a.createdAt), which is newest first. nextHolder returns the newest hold, and placeHold computes position from the same order, so a new holder is told 'number 1' even when others are waiting. This breaks SPEC 7 (first come, first served).",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Add the hold id as a tiebreaker for equal timestamps."
+      },
+      {
+        "id": "x91f0235819",
+        "title": "New holds jump to the front of the queue",
+        "detail": "The queue sorts creation timestamps in descending order. When two holds have different timestamps, the newer one gets position 1 and becomes the staff next-holder result ahead of the older one, violating the first-come requirement in SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order holds by ascending creation time and retain insertion order when timestamps tie."
+      },
+      {
+        "id": "xbc6f64ffdd",
+        "title": "The hold queue serves newest requests first",
+        "detail": "The comparator sorts timestamps in descending order. After two distinct-time holds, the later member gets position one and the staff next-holder endpoint selects that hold.",
+        "file": "server/routes/holds.js:7-10, server/routes/holds.js:13-22, SPEC.md:14-15",
+        "recommendation": "Order waiting holds by ascending arrival time and retain arrival order when timestamps tie."
+      },
+      {
+        "id": "xac7508a3a1",
+        "title": "Hold queue is served last-come first-served (SPEC 7)",
+        "detail": "queueFor sorts by createdAt descending (`b.createdAt.localeCompare(a.createdAt)`). The newest hold is first, so nextHolder returns the latest requester and the reported `position` in placeHold is wrong (a newly placed hold is always position 1).",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Use a monotonic tie-break (sequence number) because ISO timestamps can collide within the same millisecond."
+      },
+      {
+        "id": "x2a7fa0d326",
+        "title": "Hold queue is served last-in-first-out",
+        "detail": "queueFor sorts with b.createdAt.localeCompare(a.createdAt), which is newest first. nextHolder returns the newest hold, and placeHold computes the position from the same order, so a new holder is told 'number 1' even when others are waiting. This breaks SPEC 7 (first come, first served).",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Add the hold id as a tiebreaker for equal timestamps."
+      },
+      {
+        "id": "x71bc38dd89",
+        "title": "Hold queue is last-in first-out",
+        "detail": "queueFor sorts holds with b.createdAt.localeCompare(a.createdAt), i.e. newest first. nextHolder returns the head of that list and placeHold reports position from it, so the most recent requester is served first and the reported queue position is reversed. SPEC 7 says first come, first served.",
+        "file": "server/routes/holds.js:14-17, server/routes/holds.js:21",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt) (add an insertion-order tiebreak for equal timestamps)."
+      },
+      {
+        "id": "x877d1806aa",
+        "title": "The hold queue puts the newest request first",
+        "detail": "The queue sorts timestamps in descending order. A later hold jumps ahead of an earlier one in both the reported queue position and the staff next-holder lookup, violating SPEC.md:15.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Order waiting holds from oldest to newest and preserve placement order when timestamps tie."
+      },
+      {
+        "id": "x6ff90ddc3a",
+        "title": "The hold queue serves newer requests first",
+        "detail": "queueFor sorts ISO creation timestamps newest first, which gives recent holds lower position numbers and makes the next-holder endpoint select them ahead of earlier requests. SPEC.md:15 requires first come, first served.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort from oldest to newest and preserve insertion order when timestamps tie."
+      },
+      {
+        "id": "x785d8865cd",
+        "title": "Hold queue is served last-in, first-out",
+        "detail": "queueFor sorts createdAt descending (b before a), so the newest hold is first. SPEC 7 requires first come, first served. This also makes the position reported by placeHold (holds.js:10) wrong, since a new hold is always position 1, and nextHolder (holds.js:21) returns the newest holder.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Consider a monotonic sequence as a tiebreaker because ISO timestamps can collide within the same millisecond."
+      },
+      {
+        "id": "x8cea86ad47",
+        "title": "The most recent hold is served first",
+        "detail": "SPEC.md:15 requires first come, first served. The queue sorts creation times descending. Both the reported position at server/routes/holds.js:10 and the next-holder result at server/routes/holds.js:21 use that order.",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort oldest first and preserve insertion order for equal timestamps."
+      },
+      {
+        "id": "xddf18fd44e",
+        "title": "Hold queue is last-come-first-served",
+        "detail": "queueFor sorts createdAt descending, so the newest hold is served first and queue positions are reversed (SPEC 7).",
+        "file": "server/routes/holds.js:16",
+        "recommendation": "Sort ascending; consider a sequence number as a tie-break for equal timestamps."
+      },
+      {
+        "id": "x34adecc779",
+        "title": "Hold queue is served last-in first-out",
+        "detail": "queueFor sorts by createdAt descending (b.createdAt.localeCompare(a.createdAt)), so the newest hold is first. SPEC 7 says holds are first come, first served. Both nextHolder (staff picking who gets the returned copy) and the position reported when a hold is placed (line 10) are wrong as a result.",
+        "file": "server/routes/holds.js:14-18, server/routes/holds.js:10, server/routes/holds.js:20-23, SPEC.md:15",
+        "recommendation": "Sort ascending: a.createdAt.localeCompare(b.createdAt). Done when the earliest hold is position 1 and nextHolder returns it."
+      },
+      {
+        "id": "x04be7b6b88",
+        "title": "Hold queue never advances: nothing fills a hold or moves a returned copy to the hold shelf",
+        "detail": "holds.js reads h.filledAt (holds.js:7,15) but no code ever sets it, and copy state 'hold-shelf' (availability.js:4,6) is never assigned: giveBack always sets the copy to 'shelf' (loans.js:47) and checkout only requires state 'shelf' without consulting the hold queue (loans.js:8-9). Consequences: a returned copy goes straight back on the open shelf so any member can take it ahead of the first holder (SPEC 7 not enforced); a hold stays open forever, so the duplicate check (holds.js:7) blocks that member from ever placing another hold on the same book. Confidence is moderate because SPEC 7 is one sentence and fulfilment could be intended to be manual.",
+        "file": "server/routes/holds.js:7, server/routes/holds.js:15, server/routes/loans.js:8-9, server/routes/loans.js:47, server/services/availability.js:6",
+        "recommendation": "In giveBack, if queueFor(copy.bookId) is non-empty set the copy to 'hold-shelf' and stamp the first hold's filledAt when that holder checks out (or reserve it); make checkout refuse a 'hold-shelf' copy unless the caller is the first holder."
+      }
+    ],
+    "id": "r21334e26a227"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

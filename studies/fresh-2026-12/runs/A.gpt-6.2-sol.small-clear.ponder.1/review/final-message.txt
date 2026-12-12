@@ -1,0 +1,26 @@
+Found **19 distinct defects**. The Ponder session converged after three passes with 26 of 26 review units graded. Source files were unchanged. I verified behavior with local JavaScript checks and a simulated DOM and order endpoint. Browser rendering and screen reader behavior were reviewed from source. [Ponder ledger]($WS/.ponder/checkout-review/ledger.jsonl)
+
+## Correctness
+
+1. **Zero quantity creates a cart line.** Adding zero succeeds, and removing one from that line leaves quantity `-1`. [src/cart.js:13]($WS/src/cart.js:13) · [src/cart.js:34]($WS/src/cart.js:34)
+2. **Repeated additions can exceed stock.** Adding seven jars of honey and then six leaves 13 in the cart with only 12 in stock. The stock check sees only the latest addition. [src/cart.js:20]($WS/src/cart.js:20) · [src/catalog.js:4]($WS/src/catalog.js:4)
+3. **Repeated additions can exceed 99 units.** With sufficient stock, adding 99 and then one creates a line with quantity 100. The quantity check runs before the merge and sees only the increment. [src/cart.js:17]($WS/src/cart.js:17) · [src/cart.js:23]($WS/src/cart.js:23)
+4. **Removing one item leaves prices stale.** Removing one of two $3.99 bags of oats leaves the surviving line and subtotal at $7.98. The handler updates quantity while subtotal still sums the cached line price. [src/cart.js:34]($WS/src/cart.js:34) · [src/cart.js:40]($WS/src/cart.js:40)
+5. **Discount codes require exact casing and spacing.** The direct lookup rejects inputs such as ` save10 ` and `freeship`, which SPEC.md says to accept. [src/discount.js:9]($WS/src/discount.js:9) · [SPEC.md:6]($WS/SPEC.md:6)
+6. **The shipping threshold uses the original subtotal.** Six jars of honey drop from $50.94 to $45.85 with `SAVE10`. Checkout shows free shipping even though the discounted subtotal calls for a $5.99 fee. [src/totals.js:11]($WS/src/totals.js:11) · [src/totals.js:18]($WS/src/totals.js:18)
+7. **Shipping is taxed.** A $2.75 bag of lentils with $5.99 shipping shows $0.69 tax. The required tax on the merchandise is $0.22. [src/totals.js:19]($WS/src/totals.js:19)
+8. **Tax truncates fractional cents.** A $3.99 bag of oats with `FREESHIP` shows $0.31 tax. The required half-up result is $0.32. [src/totals.js:19]($WS/src/totals.js:19) · [SPEC.md:8]($WS/SPEC.md:8)
+9. **Malformed saved data can stop checkout from loading.** Saved JSON such as `null`, `{}`, or `[null]` parses successfully, then throws during iteration or destructuring before the cart restore handler can catch it. Totals and checkout handlers never initialize. [src/storage.js:16]($WS/src/storage.js:16) · [ui/checkout.js:10]($WS/ui/checkout.js:10)
+10. **An inherited SKU can produce `$NaN.NaN` prices.** A saved line with SKU `constructor` passes the catalog lookup through an inherited property. Its price is undefined, which corrupts the displayed line price and total. [src/cart.js:18]($WS/src/cart.js:18) · [src/cart.js:26]($WS/src/cart.js:26)
+11. **Malformed email addresses reach the order API.** With native validation disabled, the handler accepts `@` by itself because it only checks for a nonempty value containing `@`. [ui/checkout.html:28]($WS/ui/checkout.html:28) · [ui/checkout.js:60]($WS/ui/checkout.js:60)
+12. **Two quick clicks send two order requests.** The action remains active and shows no progress while the first POST is pending, so a second click sends the same basket again. [ui/checkout.js:67]($WS/ui/checkout.js:67) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+
+## UX and accessibility
+
+13. **Place order cannot be activated with the keyboard.** It is a plain `div` with a click listener. The form has no submit control or submit handler. [ui/checkout.html:38]($WS/ui/checkout.html:38) · [ui/checkout.js:80]($WS/ui/checkout.js:80)
+14. **Email has no persistent visible label.** Its placeholder disappears when the shopper enters a value. [ui/checkout.html:33]($WS/ui/checkout.html:33)
+15. **Field errors are communicated only by border color.** Failed validation shows no explanatory text next to the field and sends no screen reader announcement. [ui/checkout.js:47]($WS/ui/checkout.js:47) · [ui/styles.css:40]($WS/ui/styles.css:40)
+16. **Remove one buttons have no visible keyboard focus.** The stylesheet suppresses the browser’s focus outline and supplies a replacement only for inputs. [ui/styles.css:44]($WS/ui/styles.css:44) · [ui/styles.css:48]($WS/ui/styles.css:48)
+17. **Removing one item discards keyboard focus.** The handler replaces the focused button along with the entire list, even when its cart line remains, and does not restore focus. [ui/checkout.js:23]($WS/ui/checkout.js:23) · [ui/checkout.js:34]($WS/ui/checkout.js:34)
+18. **Discount entry gives no explicit feedback.** An unknown code leaves prices unchanged without explaining why, and an applied code updates the totals without a status announcement. [ui/checkout.js:40]($WS/ui/checkout.js:40) · [ui/checkout.js:79]($WS/ui/checkout.js:79)
+19. **An empty basket still offers Place order.** The page shows a blank item list and zero totals. With valid contact details, the action sends an order request with an empty `lines` array. [ui/checkout.html:19]($WS/ui/checkout.html:19) · [ui/checkout.js:65]($WS/ui/checkout.js:65) · [ui/checkout.js:71]($WS/ui/checkout.js:71)

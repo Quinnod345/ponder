@@ -1,0 +1,46 @@
+Yes, there are nine launch blockers, and every one breaks a rule in `SPEC.md`. I ran the cart, totals, discount and storage code directly against the modules, and those problems all reproduce. I couldn't run the page in a browser, so the UI problems are confirmed by reading the code and grepping, not by use.
+
+The ponder session `checkout-code` converged after 4 passes: all 14 files graded, 25 findings, and the ledger reconciles. I didn't edit any source files. Everything ponder wrote is in `.ponder/`. I ran `ponder report` but not `ponder apply`, so there is no `apply-plan.md`. `ponder apply --dry-run` printed the work plan for the 16 should-or-above findings.
+
+## Fix before launch
+
+| Finding | Evidence | What happens |
+|---|---|---|
+| "Remove one" leaves the price stale | `src/cart.js:34` (qty drops), `src/cart.js:40` and `ui/checkout.js:27` (read stale `lineTotal`) | 3 honey jars minus 1 shows qty 2 but subtotal stays 2547. |
+| Quantity limits skipped when an item is added again | `src/cart.js:20-23` | Two adds of 8 coffee (stock 8) give a line of 16. The saved-cart restore at `ui/checkout.js:10-16` has the same hole. |
+| Free shipping uses the undiscounted subtotal | `src/totals.js:18` | A $54.42 basket with `SAVE10` comes to $48.98 after the discount, but shipping comes out as $0 and should be $5.99. |
+| Tax includes shipping and is floored | `src/totals.js:19` | One $3.99 oats bag is taxed 79¢ where the spec gives 32¢. |
+| Discount codes are case-sensitive and not trimmed | `src/discount.js:9` | `save10` and `SAVE10 ` get no discount. |
+| Errors show only a red border | `ui/checkout.js:47-49`, `ui/styles.css:40-42` | There is no error text, no `aria-invalid`, and focus doesn't move. |
+| Email field has no label | `ui/checkout.html:33` | It has only a placeholder. |
+| "Place order" is a `<div>` | `ui/checkout.html:38`, `ui/checkout.js:80` | A keyboard-only customer can't place an order. |
+| All focus outlines removed | `ui/styles.css:44-46` | Keyboard focus is invisible. |
+
+## Should fix
+
+- **Zero quantity allowed:** `src/cart.js:13` accepts 0, so a "× 0" line can be created and is sent in the order.
+- **Corrupt saved cart kills the page:** `src/storage.js:16` can return `{}` or `null`, and `ui/checkout.js:10` then throws before the page renders. I confirmed the TypeError for `{}`, `null` and `[null]`.
+- **Duplicate orders:** `ui/checkout.js:55-77` has no in-flight guard, so a double click sends two orders.
+- **Empty basket can be submitted:** `ui/checkout.js:55-77` shows "Thanks!" for an order with no items.
+- **Basket not cleared after success:** `ui/checkout.js:73` leaves the items saved, so a reload restores them and the order can be placed again.
+- **README is misleading:** `README.md:7` says to use a static server, but `src/api.js:3` posts to `/api/orders`, which a static server doesn't serve.
+- **No tests:** there are no test files and no test runner config, so nothing checks any SPEC rule. The finding lists the first six tests to write.
+
+## Lower priority
+
+- **Unused code:** `restock` (`src/inventory.js:10`) and `pluralize` (`src/format.js:10`) are never called.
+- **Weak email check:** `ui/checkout.js:60` only checks for `@`.
+- **Unknown discount code:** `ui/checkout.js:40` gives no feedback, so a mistyped code looks the same as an empty field.
+- **No request timeout:** `src/api.js:3-7`.
+- **Success response without a JSON body:** `src/api.js:9` would show a placed order as a failure. This is a guess at about 55% confidence because the server isn't in this folder.
+
+## Check with whoever owns the server
+
+The server isn't in this folder, so I couldn't check these:
+- Does `/api/orders` re-validate stock and prices? The stock in `src/catalog.js:4-8` is a hard-coded client value.
+- Does it dedupe orders? If it doesn't, the duplicate-order finding should be a launch blocker.
+- What does a successful response look like?
+
+## Method
+
+The sandbox blocked shell heredocs, so I wrote the ponder input files with the Write tool.

@@ -1,0 +1,53 @@
+I found 46 problems across 40 files, 28 of them `must` (broken SPEC behaviour). The ponder session converged after 3 passes with full coverage, and I made no edits to source files. I read every file and checked each finding against the code. I did not run the server. The ISBN check was done by hand, and the contrast ratio and one grep were worked out by hand too.
+
+The ledger is in `.ponder/library-app-server-and-ui-2026-12-11/` and `report.md` there is the readable version. The first pass only scanned `server/`, so I added the 15 UI files in the same pass and graded them before the first judge. `ponder verify` reports the ledger reconciles. I did not run `ponder apply` without `--dry-run`, because that would close the session as applied.
+
+## Server bugs that break SPEC.md
+
+| SPEC | Location | Problem |
+|---|---|---|
+| 2 | `server/routes/books.js:12` | The offset is `page*size`, so page 1 skips the first results. |
+| 1 | `server/services/search.js:7` | Only the query is lower-cased, so titles and authors with capitals never match. |
+| 3 | `server/services/availability.js:6` | Copies on the hold shelf are counted as available. |
+| 5 | `server/routes/loans.js:31` | The renewal check is inverted: loans not yet due are refused, and overdue loans are renewed. |
+| 6 | `server/services/fines.js:8` | `Math.ceil` charges for partial days, so 3 hours late costs 25 cents. |
+| 7 | `server/routes/holds.js:16` | The queue is sorted newest first. |
+| 20 | `server/routes/events.js:7` | Events are sorted latest first. |
+| 19 | `server/routes/branches.js:4` | The weekday names start at Monday, but Sunday is 0. |
+| 9 | `server/util/validate.js:23` | The ISBN weights are reversed. By hand, 9780131103627 is valid but rejected, and 9780131103629 is invalid but accepted. |
+| 11 | `server/services/notify.js:16-22` | `forEach(async …)` is never awaited, so `sent` is always 0. A missing member also causes an unhandled rejection. |
+
+Lower-severity server findings:
+- **`server/app.js:44`, `50-54`:** a bad JSON body or a bad percent-escape returns 500, not 400.
+- **`server/services/catalog-import.js:14-16`:** non-string fields return 500.
+- **`server/routes/loans.js:23-38`:** a returned loan can still be renewed.
+- **`server/routes/events.js:11-17`:** one member can register for the same event repeatedly and fill it.
+- **`server/routes/members.js:15-18`:** a whitespace-only display name is accepted.
+- **`server/middleware/rate-limit.js:5-17`:** the per-client table is never pruned.
+
+## UI defects
+
+| SPEC | Location | Problem |
+|---|---|---|
+| 12 | `ui/search.html:15-18` | The search box has only a placeholder, no label. |
+| 13 | `ui/search.html:19`, `ui/search.js:15` | The result count is not a live region, so screen readers don't hear it. |
+| 14 | `ui/book.html:18` | "Place hold" is a `<span>`, so keyboard users can't reach it. |
+| 15 | `ui/modal.js:4-23` | The dialog doesn't move focus, trap it, restore it or close on Escape. |
+| 16 | `ui/styles.css:7`, `63-66` | Non-overdue loan text is `#b0b0b0` on white, about 2.2:1 against the 4.5:1 AA minimum. |
+| 17 | `ui/account.js:21-23` | Overdue is marked by a colour class only, with no "Overdue" text. |
+| 18 | `ui/admin.html:16-19` | The table header row uses `<td>`, not `<th>`. |
+
+Lower-severity UI findings:
+- **Loans page:** `ui/account.js:14-16` throws on any non-OK response, so a signed-out visitor sees a blank list with no message. No UI file ever sets `localStorage` `session`, so there is no way to sign in.
+- **Staff page:** `ui/admin.js:9-23` throws for non-staff users.
+- **Search page:** `ui/search.js:13-27` throws on 429 or 500. The pager buttons also start enabled, so clicking Previous before a search sets the page to 0.
+- **Smaller UI issues:**
+  - `ui/book.js:7-14`: a missing book leaves the hold control visible.
+  - `ui/events.js:9-34`: the events list has no empty state or error handling.
+  - `ui/components/footer.js:6`: the footer refers to branch pages that don't exist.
+  - `ui/components/header.js:23`: Home isn't marked current at `/`.
+
+## Notes
+
+- **Lens:** ponder has no combined server-and-UI lens, so I used the `code` lens with one unit per file. UI accessibility findings are therefore graded under `correctness` rather than the UI lens's `accessibility` dimension.
+- **Unseeded store:** nothing in the repo creates members, sessions, copies, events or branches, so the signed-in flows can't be used as shipped. SPEC.md doesn't mention this, so I recorded it only in the loans-page finding and did not file it separately.

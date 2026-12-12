@@ -1,0 +1,94 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "src/storage.js",
+    "findings": [
+      {
+        "id": "xacc0b03e69",
+        "title": "A failed cart save can restore items the shopper removed",
+        "detail": "Remove one changes the in-memory cart, then saveCart swallows a failed write. The UI gives no indication that the change was unsaved. If reads still succeed, reloading brings back the earlier quantity.",
+        "file": "src/storage.js:4-19, ui/checkout.js:9-15, ui/checkout.js:31-35",
+        "recommendation": "Return a write result from saveCart and tell the shopper when their current changes could not be saved."
+      },
+      {
+        "id": "xfe62debdce",
+        "title": "A malformed saved cart crashes the checkout script",
+        "detail": "loadLines returns whatever JSON.parse produced (storage.js:16) without checking its shape. The restore loop destructures each entry in the for...of head (checkout.js:10), which is outside the try block at checkout.js:11-15, so the try cannot catch it. A saved value of [null] throws 'TypeError: Cannot destructure property sku' (reproduced). A non-array value such as {} also throws, because for...of needs an iterable. The module stops before render() and before the Place order listener is attached (checkout.js:80), so the page stays blank until localStorage is cleared.",
+        "file": "src/storage.js:16",
+        "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and keep only entries whose sku is a string and qty is an integer. Move the destructuring inside the try in checkout.js, or filter before the loop."
+      },
+      {
+        "id": "x9a041dd675",
+        "title": "Wrong-shaped saved cart data stops checkout from starting",
+        "detail": "When pantry.cart.v1 contains valid JSON such as {} or null, loadLines returns it and the restore loop tries to iterate it. With [null], loop destructuring throws before the per-line catch. In both cases rendering and submit wiring are skipped. The first visit with missing storage and invalid JSON both use the fallback correctly.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Validate the stored container and each row before destructuring, and keep initialization running when saved data cannot be restored."
+      },
+      {
+        "id": "x1283273063",
+        "title": "A failed cart save silently restores removed items on reload",
+        "detail": "With a saved quantity of two and setItem throwing QuotaExceededError, Remove one showed one item and gave no persistence warning. Reloading restored quantity two because the write failure had been swallowed. Verified with storage and DOM stubs.",
+        "file": "src/storage.js:4-10, src/storage.js:13-16, ui/checkout.js:9-15, ui/checkout.js:31-34",
+        "recommendation": "Return the save outcome and tell the shopper if the updated basket could not be saved for a later visit."
+      },
+      {
+        "id": "xf76967ac64",
+        "title": "Cart edits in one tab can undo removals in another tab",
+        "detail": "Checkout loads storage once at ui/checkout.js:10 and saveCart writes the full in-memory basket. With two tabs open, removing a jar of honey in the first tab and then removing oats in the second writes the second tab's stale honey quantity back into storage.",
+        "file": "src/storage.js:7",
+        "recommendation": "Reconcile changes against the latest saved basket across tabs before saving or submitting, and surface any conflicts to the shopper."
+      },
+      {
+        "id": "x37a260d4f1",
+        "title": "Valid JSON with the wrong saved-cart shape crashes checkout",
+        "detail": "A saved value of null or an object reaches the for-of loop, and an array containing null fails in its destructuring. Both failures occur before the per-line catch and before the checkout wires up its controls.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-18, ui/checkout.js:79-81",
+        "recommendation": "Validate the parsed top-level array and check each entry before destructuring so invalid entries can be skipped safely."
+      },
+      {
+        "id": "x60de09bd82",
+        "title": "Missing or inaccessible storage uses the empty-cart fallback",
+        "detail": "The storage catch returns an empty array when local storage access throws. A known-invalid saved line can be skipped while other entries are restored. Checkout has no authentication, plan gates or separate permission-denied view. Checked without visual browser rendering.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-19",
+        "recommendation": ""
+      },
+      {
+        "id": "xf847905dd9",
+        "title": "Malformed saved-cart shapes make checkout initialization throw",
+        "detail": "Valid JSON such as null, {} or [null] is accepted as saved lines. An invalid iterable or row causes the loop header to throw before its inner catch, before checkout attaches event handlers or renders totals.",
+        "file": "src/storage.js:13-18, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Validate the parsed array and row shape before iterating or destructuring saved lines."
+      },
+      {
+        "id": "xe91dd56416",
+        "title": "Corrupt or unexpected saved cart data crashes the page on load",
+        "detail": "loadLines returns whatever JSON.parse produces. If storage holds 'null', an object, or an array containing null, the top-level `for (const { sku, qty } of loadLines())` in checkout.js throws outside its try/catch: a TypeError on iterating null or an object, or on destructuring null. The module stops before render() and before the event listeners are attached, so the checkout page is blank and does not work.",
+        "file": "src/storage.js:16",
+        "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and keep only entries that are objects with a string sku and an integer qty."
+      },
+      {
+        "id": "x17b1dda164",
+        "title": "Corrupt or unexpected saved cart data crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse yields. If the stored value is 'null' (the string is truthy, so it is parsed), an object, a number or similar, checkout.js:10 does for...of on a non-iterable and throws a TypeError. An array containing null makes the destructuring in the for-of head throw. Both sit outside the try/catch at lines 11-15. The module aborts, so nothing renders and the user is stuck until they clear site data.",
+        "file": "src/storage.js:16",
+        "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and filter entries to objects with a string sku and an integer qty. Move the destructuring in checkout.js:10 inside the try."
+      },
+      {
+        "id": "xa87ba339c1",
+        "title": "Corrupt saved cart data crashes the page on load",
+        "detail": "loadLines returns whatever JSON.parse yields. If the stored value is valid JSON but not an array of objects, such as 'null' text, an object, or an array containing null, the for...of destructuring at checkout.js:10 throws outside any try/catch. The module fails and the page renders nothing.",
+        "file": "src/storage.js:16",
+        "recommendation": "Check Array.isArray(parsed) and filter entries to objects with a string sku and an integer qty. Return [] otherwise."
+      },
+      {
+        "id": "xb956660ba7",
+        "title": "Checkout hides basket storage failures",
+        "detail": "A read or parse failure returns an empty basket without feedback (src/storage.js:17). If a saved basket remains readable but a write fails, checkout displays the removal from memory (ui/checkout.js:33) and the older saved basket can restore the item on reload.",
+        "file": "src/storage.js:8",
+        "recommendation": "Distinguish a missing basket from a failed restore. Tell the customer when a change could not be saved and give them a way to retry or recover."
+      }
+    ],
+    "id": "r2b6a18d40f6a"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

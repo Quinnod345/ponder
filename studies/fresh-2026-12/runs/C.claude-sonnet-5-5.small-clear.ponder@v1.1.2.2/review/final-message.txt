@@ -1,0 +1,38 @@
+The ponder session `checkout-review` is finished: it stopped as converged after 3 passes, and `ponder verify` shows the ledger reconciles. The ledger holds 23 findings across all 12 files in `src/` and `ui/` (11 must, 5 should, 3 could, 4 notes, no retractions). The main cart and totals bugs I reproduced by running the code in node. The UI findings come from reading the code, because I never opened the page in a browser.
+
+I started the session with a custom rubric, `.ponder/tmp/checkout-rubric.md`, because the built-in lenses split code from UI. A first session missed `ui/`, so I aborted it and restarted with the full inventory. The aborted session is still on disk.
+
+Pass 2 corrected two details in my own findings (an impossible oats example and a false negative-subtotal claim). Pass 3 removed an unsupported float-rounding claim from the tax finding, after testing 2,000,000 cent values. No findings were retracted and no new ones were added after pass 1.
+
+**Correctness bugs against SPEC.md (all must)**
+- **f-0001, `src/cart.js:13`:** `isValidQuantity` allows quantity 0, so `addItem` accepts a zero-quantity line. `removeOne` on it makes the quantity -1 and the line is never removed. Breaks item 1.
+- **f-0002, `src/cart.js:20-23`:** `addItem` checks stock only on the amount being added, not the merged total. Adding 5 coffee twice (stock 8) gives 10. Breaks item 6, and the 99 cap in item 1 is skipped the same way.
+- **f-0003, `src/cart.js:34-35`:** `removeOne` lowers the quantity but not `lineTotal`. Two oats then one removed still totals $7.98. Breaks item 7.
+- **f-0004, `src/discount.js:7-10`:** codes are matched exactly. `save10` and ` SAVE10 ` get no discount. `ui/checkout.js:70` also posts the untrimmed code. Breaks item 3.
+- **f-0005, `src/totals.js:18`:** free shipping is tested on the undiscounted subtotal. A $51.87 basket with `SAVE10` ships free but should pay $5.99. Breaks item 4.
+- **f-0006, `src/totals.js:19`:** shipping is included in the taxable base. Breaks item 5.
+- **f-0007, `src/totals.js:19`:** tax is truncated with `Math.floor` instead of rounded, so $3.99 gives 31 cents instead of 32. Breaks item 5.
+
+**Crash (should)**
+- **f-0008, `src/storage.js:13-20` and `ui/checkout.js:10-12`:** a saved cart of `{}` or `[null]` throws at load. The page ends up with no summary and no listeners.
+
+**Accessibility bugs against SPEC.md item 8 (all must)**
+- **f-0009, `ui/checkout.html:33`:** the email field has only a placeholder, no visible label.
+- **f-0010, `ui/checkout.html:38`:** Place order is a `<div>`. Keyboard users cannot place an order, and Enter in a field does not submit.
+- **f-0011, `ui/styles.css:44-46`:** `*:focus {outline: none}` leaves the buttons with no focus indicator and the inputs with only a 1px border colour change.
+- **f-0012, `ui/checkout.js:47-49`:** validation errors are only a red border. There is no text, no `aria-invalid`, and nothing is announced.
+
+**UX defects (should)**
+- **f-0013:** an empty basket shows a blank summary, and an order can still be sent with no lines.
+- **f-0014:** there is no pending state, so repeated clicks send duplicate orders.
+- **f-0015:** the cart is not cleared after a successful order, and a reload brings it back.
+- **f-0016:** focus is lost after "Remove one", and the new totals are not announced.
+
+**Minor (could)**
+- **f-0017:** email validation only checks for an `@`.
+- **f-0018:** an unrecognised discount code gives no feedback, and the amount saved is never shown.
+- **f-0019 (`src/api.js:8-9`, confidence 0.45):** a successful order response with an unparseable body is reported as a failure. This is a guess, since there is no server in the repo to check against.
+
+The four notes (f-0020 to f-0023) cover `inventory.js`, `catalog.js`, `format.js` and `basket.svg`, where I found no defect of their own.
+
+The full ledger is in `.ponder/checkout-review/`, and `ponder report` also wrote a readable `report.md` there. I did not edit any source files.

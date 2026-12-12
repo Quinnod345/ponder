@@ -1,0 +1,75 @@
+I wrote `findings.json` with 33 findings: 18 must, 6 should, 9 could. I read every file in the folder and did not edit any source file.
+
+The most serious problems are on the server side, where the code breaks SPEC.md:
+
+- **Paging** skips the first page of results (`server/routes/books.js:12`).
+- **Search** is case-sensitive, so "dune" won't find "Dune" (`server/services/search.js:7`).
+- **Renewal** is inverted: loans not yet due are refused, and overdue loans are renewed (`server/routes/loans.js:31`).
+- **Fines** charge a full day for a few hours late (`server/services/fines.js:8`).
+- **Holds** are sorted newest first, and nothing reserves a returned copy for the queue (`server/routes/holds.js:16`, `server/routes/loans.js:47`).
+- **Branch days** are shifted by one (`server/routes/branches.js:4`).
+- **Event order** is latest first (`server/routes/events.js:7`).
+- **ISBN-13 check digit** uses the wrong weights, so valid books are rejected (`server/util/validate.js:23`).
+- **Reminder count** always returns 0 (`server/services/notify.js:16`).
+
+On the UI side, the search box has no label, the result count is not announced, "Place hold" is a span the keyboard can't reach, dialogs don't manage focus or Escape, muted loan text is 2.17:1, overdue loans are shown by colour alone, and the overdue table has no header cells.
+
+**How I checked:**
+- I called the project's own modules directly with `node -e` from the folder, which confirmed the server-side behaviour. Nothing was written except `findings.json`.
+- The contrast ratios and ISBN check digits were computed with a script.
+- I could not run the HTTP server. The sandbox blocks local port binding (EPERM), so the two malformed-input findings are verified by calling the functions, not over HTTP.
+- I could not create a scratch directory outside the folder, so the checks were run inline.
+- The UI findings come from reading the code. I did not open the pages in a browser.
+
+**Choices I made:**
+- Severity follows SPEC.md. "Must" means the code breaks an explicit spec line or crashes. "Should" covers crashes that are latent today and error handling. "Could" covers hardening and UX polish.
+- The hold-shelf availability finding is "must" even though nothing writes that state yet, because the count is wrong whenever it is used.
+- The "nothing creates sessions or members" finding is "could". I read it as a prototype gap, not a spec violation. Tell me if you want it raised.
+
+If you want the HTTP-level checks run, you can allow local binding with `sandbox.network.allowLocalBinding: true` in your settings. Then I can re-run those checks.
+
+---
+
+I re-read all 43 files and re-checked every finding. `findings.json` now has 42 findings: 17 must, 10 should, 15 could.
+
+**Changes:**
+- **Downgraded:** the hold-shelf availability finding is now "should". Nothing writes `hold-shelf` yet, so the bug is latent until the hold-shelf flow exists. The hold-queue finding now also notes that `filledAt` is never set, so holds never leave the queue.
+- **Narrowed:** the focus finding now covers only the renew button, which I confirmed is removed on re-render. I dropped the search pager focus claim because I can't confirm browser focus behaviour when a focused button becomes disabled.
+- **Corrected:** the rate-limiter map finding no longer speculates about a reverse proxy.
+- **Restored:** the email-logging finding, which I had dropped by mistake during the rewrite.
+- **Added:**
+  - The server never serves `ui/`, so the README's run steps lead to a JSON 404. Grep confirmed nothing in `server/` serves static files.
+  - `renew` accepts returned loans. I confirmed this by calling it: 200 with `renewals=1`.
+  - The footer promises branch pages that don't exist, and no UI calls `/api/branches`.
+  - Five lower-severity items: the server listens on all interfaces, request bodies have no size limit, UTF-8 characters split across chunks are corrupted, duplicate ISBNs are accepted, and fines are recorded but never shown.
+  - Two UI items: overlapping searches can show stale results, and the admin overdue report shows member ids and uses local-time dates where the account page uses UTC.
+
+**Checked and not raised:** the slugify accent-stripping regex is correct (U+0300–U+036F).
+
+**Limits, unchanged from the first pass:** I could not run the HTTP server because the sandbox blocks local port binding. The malformed-input findings are therefore verified by calling the functions directly. UI findings come from reading the code, not from a browser.
+
+---
+
+I re-read all 43 files and re-checked every existing finding against the code. All 42 still hold, so I dropped none. I changed one finding's wording and added four. `findings.json` now has 46 findings: 17 must, 12 should, 17 could.
+
+**Changes this pass:**
+- **Added, should:** `handle()` parses the request URL on line 57, outside its `try` block. `new URL` throws for a target like `//[`, and I confirmed that an unhandled rejection from that call exits Node. I could not confirm that Node's HTTP parser passes such a target through, because the sandbox blocks listening on both TCP and Unix sockets. The finding says so.
+- **Added, should:** links in running text are coloured only. Link colour against body text is 2.24:1, below the 3:1 needed without an underline. This is WCAG 1.4.1, which is not one of the numbered SPEC items.
+- **Added, could:** empty lists on the account, events and admin pages show no message. Search does show "0 books found", so the behaviour is inconsistent.
+- **Added, could:** the pager buttons are enabled before any search, and the pager shows no page number. Clicking Previous on page 1 sends `page=0`, which the server clamps to 1.
+- **Reworded:** the hold-position claim now says "for any hold placed after the existing ones". It is only true when holds are placed at different times.
+
+**Checked and not raised:** the slugify regex range is correct, and the spec's 20 numbered items are each covered by a finding.
+
+**Limits:** all verification is by calling project modules directly, plus the Unix-socket and TCP probes that were blocked. I did not run the server over HTTP or open the pages in a browser.
+
+---
+
+This pass found no new defects, so I made no changes to `findings.json`. It still has 46 findings: 17 must, 12 should, 17 could.
+
+- **Source unchanged:** every source file still has its original timestamp, so the earlier reads still apply. Only `findings.json` has changed since the start.
+- **Line references checked:** I printed the source line cited by each of the 46 findings, and every one points at the code it describes.
+- **Targeted searches:** I checked for `innerHTML`, `eval`, inline handlers, `tabindex` and `role`, and every sort, date and time call. Nothing new came up. The one `innerHTML` is a fixed string in `header.js`.
+- **Findings re-checked:** the earlier verifications and the wording I'd already tightened still hold. I dropped nothing.
+
+The limits from earlier passes still apply. The sandbox blocks listening on TCP and Unix sockets, so I could not send HTTP requests to the server. The malformed-input and crash findings are verified by calling the code directly. The UI findings come from reading the code, not from a browser.

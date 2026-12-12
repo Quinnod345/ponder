@@ -1,0 +1,94 @@
+I found 17 problems, and 10 of them are must-fix before launch. I wrote them to `findings.json` with file:line evidence. I read all 14 files and checked each problem against the code, but I didn't run anything. The file is valid JSON.
+
+**Must fix**
+- **Stock check:** `src/cart.js:20` checks only the quantity being added, not the line's new total. Adding 8 coffee twice against a stock of 8 gives a line of 16.
+- **Remove one:** `src/cart.js:34` lowers the quantity but never updates the line total. The prices and totals stay the same.
+- **Discount codes:** `src/discount.js:9` matches the raw input. `save10` and ` SAVE10 ` get no discount.
+- **Free shipping:** `src/totals.js:18` tests the subtotal before the discount. A $55.00 basket with `SAVE10` comes to $49.50 and should pay shipping, but ships free.
+- **Tax:** `src/totals.js:19` has two defects.
+  - It taxes shipping, which the spec says isn't taxed.
+  - It uses `Math.floor` where the spec says to round half-up.
+- **Accessibility, in four parts (all against SPEC 8):**
+  - The email field has no label (`ui/checkout.html:33`).
+  - Errors are only a border colour change, with no text and nothing announced (`ui/checkout.js:47`).
+  - `*:focus { outline: none }` removes the focus ring (`ui/styles.css:44`).
+  - "Place order" is a `<div>`, so it can't be reached or used from the keyboard (`ui/checkout.html:38`).
+
+**Should fix**
+- **Quantity 0:** `src/cart.js:13` accepts a quantity of 0, though the spec says 1 to 99.
+- **Empty basket:** An empty basket can be submitted as an order (`ui/checkout.js:65`).
+- **Double submit:** Nothing stops a double submit (`ui/checkout.js:55`).
+- **Cart after ordering:** The cart isn't cleared after a successful order (`ui/checkout.js:73`).
+
+**Could fix**
+- Corrupt saved cart data crashes the page on load (`src/storage.js:16`).
+- An unrecognised discount code gives no feedback.
+- Email validation only checks for an `@`.
+
+I didn't edit any source files.
+
+---
+
+I re-read all 14 files and updated `findings.json`. It's valid JSON and now has 19 findings, up from 17. I didn't run the code and I didn't edit any source files.
+
+**Corrected**
+- **Tax rounding:** I removed my claim that the float rate `0.08` could land just under an exact half-cent. It can't, because a whole-cent base never gives an exact half-cent tax. The real defect is `Math.floor` where the spec says round half-up. The entry now has a worked example: a $10.07 base gives 80.56 cents, which should be 81 but comes out as 80.
+- **Quantity 0:** I added a note that this folder has no add-to-cart UI, so whether it can happen depends on the calling code. I also removed a muddled sentence about negative totals.
+- **Stock check:** I noted that restoring a saved cart goes through the same `addItem`, so duplicate saved lines for one product also get past the stock limit.
+
+**Added**
+- **Focus lost after removal (should):** `render()` rebuilds the list, which destroys the "Remove one" button the user just pressed. Keyboard focus falls back to the page body (`ui/checkout.js:23`).
+- **False failure message (could):** If the server accepts an order but returns an empty or non-JSON body, `res.json()` throws. The customer then sees "We couldn't place your order" for an order that exists (`src/api.js:9`).
+
+**Kept as before**
+The other 15 findings held up on re-checking, including all 10 must-fix items. Their line numbers still match the files.
+
+I considered and dropped two possible findings:
+- A saved cart line is silently dropped when it's no longer valid. The code comment says that is intentional.
+- Totals changes aren't announced to screen readers. The spec only asks for errors to be announced.
+
+I can't check the server side from this folder. The order API at `/api/orders` isn't here, so I can't tell whether it recalculates totals and re-checks stock, which the client-side checks above can't guarantee.
+
+---
+
+`findings.json` now has 20 findings, up from 19, and is valid JSON. I changed no source files.
+
+I confirmed first that no source file had changed since the last pass: none is newer than `findings.json`, and the line counts match. I re-read the code with fresh questions, then ran the real modules to test two claims. The runs only imported the modules, so nothing was modified.
+
+**Added**
+- **Inherited-key lookup (could, `src/cart.js:18`):** `cart.catalog[sku]` rejects only `null` or `undefined`. A sku like `constructor` passes the unknown-product check, because it finds a member inherited from `Object.prototype`. I ran `addItem(cart, 'constructor', 1)`. It added a line whose total was `NaN`, and the order total rendered as `$NaN.NaN`.
+- **How it can happen:** Saved skus from localStorage go straight into `addItem` at `ui/checkout.js:10-12`, so a tampered or corrupted saved cart reaches it. The bad sku would also be posted to `/api/orders`. I rated it "could" because ordinary shoppers can't trigger it.
+
+**Confirmed by running the code**
+- **Stock:** `addItem` twice with 8 coffee (stock 8) leaves a line of 16 with a total of `19184`. I added this result to that finding's detail.
+
+**Re-checked and kept**
+- **Re-examined:** I went back over the other 18 findings, including the money maths, the accessibility items and the storage handling. Each still matches the code at the cited line, so I dropped nothing.
+- **Considered and rejected:**
+  - Discount codes like `constructor` do no harm, because they hit the `kind` checks and fall through.
+  - The discount rounds half-cents in the customer's favour, but the spec doesn't say which way.
+  - The `.place-order` colour contrast is fine.
+  - The identical "couldn't place your order" text may not be re-announced on a second failure. That's too minor to list.
+
+I still can't verify the server side. `/api/orders` isn't in this folder, so I can't tell whether it recalculates totals and re-checks stock. Most of the money and stock bugs above are client-side display and cart logic, and the server needs its own copy of those checks.
+
+---
+
+This pass found no new problems and dropped none. It did correct one inaccurate sentence of mine. `findings.json` still has 20 findings, all with distinct titles, and the JSON is valid. I changed no source files, and none had changed since last time.
+
+**Checked by running the real modules**
+- **Cart and totals:** Five findings reproduced exactly as described.
+  - `removeOne` leaves the line total, subtotal and order total unchanged.
+  - A quantity of 0 is accepted, and a removal takes it to -1.
+  - A $54.50 basket with `SAVE10` comes to $49.05 and still ships free.
+  - A $3.99 item is taxed at 79 cents, but 8% of 399 alone is 32.
+  - `$10.07` gives an 80.56-cent tax that floors to 80.
+- **Discount codes:** `save10`, `Save10`, ` SAVE10 ` and `freeship` all fail to match. `constructor`, `__proto__` and `toString` match as codes, but they don't change any totals.
+- **Reproduction notes:** I added the reproduction numbers to the stock, remove-one, discount-code, quantity-0, shipping and tax entries, so each can be re-run.
+
+**Corrected**
+- **Focus loss:** I had written that keyboard users must "tab from the top of the page" after each removal. That overstated it. Browsers keep a focus starting point near the removed element. The corrected finding says focus lands on the body and screen reader users lose their place. Keyboard users likely skip past the remaining "Remove one" buttons. I couldn't test this in a browser, and the entry now says so.
+
+**Not run:** The page-level findings can't run in Node because there's no DOM. That covers the accessibility, form, submit-flow and saved-cart-crash findings. They rest on reading the code against SPEC 8 and standard browser behaviour.
+
+The `/api/orders` server isn't in this folder, so I still can't check whether it recalculates totals and re-checks stock.

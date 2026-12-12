@@ -1,0 +1,47 @@
+I read all 41 files against SPEC.md and re-checked each of the 29 earlier findings against the code. They all hold up, with correct file and line citations. I found three more problems the earlier pass missed, so `findings.json` now has 32. I didn't run the app and I didn't edit any source files.
+
+I also added a "Second pass" note to `REVIEW-CHECKLIST.md`. Its boxes were already all ticked.
+
+## Must fix (13 findings)
+Server behaviour that breaks SPEC.md:
+- **Paging** (`server/routes/books.js:12`): results are sliced from `page * size`, so page 1 skips the first page of results.
+- **Search** (`server/services/search.js:7`): the stored title and author aren't lower-cased, so search is case-sensitive.
+- **Availability** (`server/services/availability.js:6`): hold-shelf copies are counted as available.
+- **Renewal** (`server/routes/loans.js:31`): the check is inverted, so only overdue loans can be renewed.
+- **Fines** (`server/services/fines.js:8`): `Math.ceil` charges for partial days.
+- **Holds** (`server/routes/holds.js:16`): the queue is sorted newest first.
+- **ISBN-13** (`server/util/validate.js:23`): the check-digit weights are swapped.
+- **Reminders** (`server/services/notify.js:16`): the `forEach(async …)` call always reports `sent: 0`. A missing member also causes an unhandled rejection that can kill the process.
+- **Branch hours** (`server/routes/branches.js:4`): weekday names are off by one.
+- **Events** (`server/routes/events.js:7`): upcoming events are sorted latest first.
+
+UI problems against the interface requirements in SPEC.md:
+- **Search input** (`ui/search.html:16`): no visible label.
+- **Result count** (`ui/search.html:19`): not announced to screen readers.
+- **Place hold** (`ui/book.html:18`): it's a `<span>`, so keyboard users can't reach it.
+- **Dialogs** (`ui/modal.js:4`): focus isn't moved in, trapped or restored, and Escape doesn't close them.
+- **Overdue loans** (`ui/account.js:21`): marked by colour only.
+- **Muted text** (`ui/styles.css:7`): `#b0b0b0` on white is about 2.2:1 contrast.
+- **Admin table** (`ui/admin.html:17`): header row uses `<td>`, not `<th>`.
+
+## Should fix
+- A returned loan can still be renewed (`loans.js:25`).
+- Malformed JSON or URL encoding returns 500 instead of 400. A `null` body also gives 500, which I added to this finding (`app.js:53`).
+- Event registration allows duplicates (`events.js:14`).
+- There is no way to run the app or sign in as shipped. The server doesn't serve `ui/`, and nothing creates sessions or seed data (`app.js:68`).
+- The search, account and admin pages break on error responses without a `res.ok` check (`search.js:14`, `account.js:16`, `admin.js:11`).
+- The footer points to branch pages that don't exist (`footer.js:6`).
+
+## Could fix
+- Pager buttons start enabled.
+- The reminder button has no guard against repeat clicks, and says "Sent 1 reminders".
+- The admin table shows raw member ids and formats dates differently from the account page.
+- There is no Staff link in the header.
+- Home isn't marked as the current page at `/`.
+
+## New in this pass
+- **Events page** (`ui/events.js:11`, should fix): it crashes on an error response and has no empty state.
+- **Input validation** (`server/services/catalog-import.js:14`, could fix): non-string `title`, `author` or `isbn` gives 500 instead of 400. A whitespace-only display name is stored as an empty string.
+- **Account page** (`ui/account.js:14`, could fix): no empty-loans message, and the display name isn't pre-filled.
+
+One thing I didn't file because SPEC.md doesn't cover it: nothing ever sets a hold's `filledAt` or moves a copy to the hold shelf, so holds are never fulfilled.
