@@ -8,7 +8,7 @@
 // A judge sees the requirements in force at that stage, the cited file with line numbers, the
 // answer-key items for that stage and the findings. It never sees the model, arm, version or run.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -266,28 +266,54 @@ function parseLabels(text) {
   }
 }
 
-async function run(judge) {
+export function pendingBatches(judge, size) {
   const { batches } = readJson(path.join(OUT, 'batches.json'));
+  const dir = path.join(OUT, `labels-${judge}`);
+  const known = new Set(fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((file) =>
+    readJson(path.join(dir, file)).labels.map((label) => label.id)) : []);
+  if (size === CHUNK) {
+    return batches.map((batch) => ({ ...batch, findings: batch.findings.filter((f) => !known.has(f.id)) }))
+      .filter((batch) => batch.findings.length);
+  }
+  const groups = new Map();
+  for (const batch of batches) {
+    const key = `${batch.stageFixture}|${batch.file}`;
+    if (!groups.has(key)) groups.set(key, { stageFixture: batch.stageFixture, file: batch.file, findings: [] });
+    groups.get(key).findings.push(...batch.findings.filter((f) => !known.has(f.id)));
+  }
+  const queue = [];
+  for (const group of groups.values()) {
+    for (let i = 0; i < group.findings.length; i += size) {
+      const findings = group.findings.slice(i, i + size);
+      queue.push({ ...group, id: 'r' + sha(findings.map((f) => f.id).join('|')).slice(0, 12), findings });
+    }
+  }
+  return queue.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+async function run(judge, size) {
   const dir = path.join(OUT, `labels-${judge}`);
   const workdir = fs.mkdtempSync(path.join('/private/tmp', 'pfblind-'));
   fs.mkdirSync(dir, { recursive: true });
-  fs.mkdirSync(workdir, { recursive: true });
-  const queue = batches.filter((b) => !fs.existsSync(path.join(dir, `${b.id}.json`)));
+  const queue = pendingBatches(judge, size);
+  const cliVersion = execFileSync(JUDGES[judge].cli, ['--version'], { encoding: 'utf8' }).trim();
   let paused = false;
-  console.log(`${judge}: ${queue.length} of ${batches.length} batches to label`);
+  console.log(`${judge}: ${queue.length} pending batches with at most ${size} findings each`);
   await Promise.all(
     Array.from({ length: JUDGES[judge].width }, async () => {
       for (let b = queue.shift(); b && !paused && calls < PLAN.budget.judgeCalls; b = queue.shift()) {
         const prompt = judgePrompt(b);
+        writeJson(path.join(OUT, 'judge-inputs', judge, `${b.id}.json`), { batch: b, cliVersion });
         let labels = null;
         let last;
         for (let attempt = 1; attempt <= 2 && !labels && !paused && calls < PLAN.budget.judgeCalls; attempt++) {
           calls++;
-          fs.appendFileSync(launches, JSON.stringify({ judge, batch: b.id, attempt, at: new Date().toISOString() }) + '\n');
+          const launch = calls;
+          fs.appendFileSync(launches, JSON.stringify({ judge, batch: b.id, attempt, launch, at: new Date().toISOString() }) + '\n');
           last = await runCli(judge, prompt, workdir);
           const parsed = parseLabels(last.text);
           const ids = new Set(b.findings.map((f) => f.id));
-          writeJson(path.join(OUT, 'attempts', judge, `${b.id}.${calls}.json`), last);
+          writeJson(path.join(OUT, 'attempts', judge, `${b.id}.${launch}.json`), last);
           if (last.overage || (last.code !== 0 && isAllowanceError(last.err, last.text))) paused = true;
           if (last.code === 0 && Array.isArray(parsed) && parsed.length === ids.size &&
             new Set(parsed.map((l) => l.id)).size === ids.size &&
@@ -313,7 +339,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (j) {
     if (process.env.BENCH_INCLUDED_ONLY !== 'verified') throw new Error('Verify included subscription usage before launching judges.');
     calls = fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').filter(Boolean).length : 0;
-    if (j === 'all') await Promise.all(REGISTERED_JUDGES.map(run));
-    else await run(j);
+    const sizeAt = process.argv.indexOf('--pending-size');
+    const size = sizeAt < 0 ? CHUNK : Number(process.argv[sizeAt + 1]);
+    if (!Number.isInteger(size) || size < CHUNK || size > 100) throw new Error('Pending batch size must be between 25 and 100.');
+    if (j === 'all') await Promise.all(REGISTERED_JUDGES.map((judge) => run(judge, size)));
+    else await run(j, size);
   }
 }

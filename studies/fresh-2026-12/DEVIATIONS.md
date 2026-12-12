@@ -57,6 +57,12 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
 - A Claude stage received a provider safeguard refusal after it began its
   review. The outcome table recognizes explicit provider refusal codes while
   retaining the runner's recorded status and any partial output.
+- Preparing all findings produced 348 initial batches per judge, which could
+  not fit two complete label sets inside the 600-call cap. Forty-six completed
+  batches were retained. Seven calls were interrupted, and their launches were
+  charged. The remaining findings were regrouped by the same fixture snapshot
+  and cited file, with up to 64 findings per call. The judge rubric, opaque IDs
+  and thresholds stayed the same. Each regrouped input and its call are saved.
 
 ## Before registration (pilot only, not deviations)
 
