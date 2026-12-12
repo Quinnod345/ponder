@@ -1,0 +1,107 @@
+I've written 28 findings to `findings.json`: 18 must, 6 should and 4 could. The file parses as valid JSON, and I read every file in the folder before writing it. I did not run the server or the UI; the checks below were on the pure functions.
+
+I confirmed these by running the code:
+- **ISBN check:** the weights are swapped. Valid ISBNs like 9780135957059 are rejected, and 3,174 of 20,000 generated values disagreed with a reference check.
+- **Fines:** 3 hours late costs 25 cents where the spec says 0, and 27 hours late costs 50 cents where the spec says 25.
+- **Reminder job:** with one matching loan it returned `{ sent: 0 }`.
+- **Loan-text contrast:** I worked out the loan-text ratio by hand, about 2.2:1.
+
+The other server findings come from reading the code:
+- **Paging:** it skips the first page.
+- **Search:** it is case-sensitive.
+- **Availability:** hold-shelf copies are counted as available.
+- **Renewal:** the check is inverted, so a loan not yet due is refused. It also doesn't reject loans that are already returned.
+- **Holds:** the queue is served last-in, first-out.
+- **Branch hours:** weekday names are shifted by one day.
+- **Events:** they are sorted latest first.
+
+Interface problems against the spec:
+- **Dialogs:** they don't take focus, trap it or close on Escape.
+- **Place hold:** it is a `<span>`, so the keyboard can't reach it.
+- **Search box:** it has no visible label.
+- **Result count:** changes aren't announced.
+- **Overdue loans:** they are marked by colour only.
+- **Loan text:** it fails contrast.
+- **Overdue table:** it has no header cells.
+
+Beyond the spec, I also flagged:
+- **UI serving:** the server never serves `ui/`, although the README says to open `http://localhost:8080/`.
+- **Sign-in:** nothing can create a session or seed data, and the UI never sets one, so the member and staff flows can't be exercised as shipped.
+- **Error responses:** the account, admin and search pages throw on 401, 403 and 429 responses.
+- **Input validation:** malformed JSON returns 500 instead of 400, and non-string book fields crash add-book.
+
+The two sign-in and UI-serving items assume the README describes the intended setup. If sessions and seed data are meant to come from somewhere outside this folder, downgrade them.
+
+---
+
+I've updated `findings.json`. It now has 39 findings (18 must, 7 should, 14 could), up from 28. The file parses, every `file:line` is within its file's length, and no title is duplicated.
+
+**New in this pass**
+- **Server crash on `//` (must):** `new URL(raw.url, ...)` in `app.js:57` runs outside the `try`, and `new URL('//')` throws. The async `createServer` callback has no catch, so one unauthenticated request kills the process and the in-memory store with it. I tested the URL throw and the process exit separately. I could not send a real request because the sandbox blocks local port binding, so the whole chain is not confirmed on a live server.
+- **Holds are never served (should):** `giveBack` always returns the copy to `'shelf'`. Nothing ever sets `filledAt` or `'hold-shelf'`, so fixing the sort order alone won't deliver SPEC 7.
+- **Smaller server issues (could):**
+  - The rate limit is a fixed window, so 120 requests can land in one real minute, and its client table never shrinks.
+  - A body of `null` returns 500, `readBody` has no size limit, and it can corrupt UTF-8 split across chunks.
+  - Event registration allows duplicates and past events.
+  - Reminders have no scheduler or dedupe, and the admin button can be double-clicked.
+- **Smaller UI issues (could):**
+  - The pager button loses focus when it becomes disabled, and disabled buttons look enabled.
+  - A blank search says "0 books found", and the loan, event and overdue lists have no empty states.
+  - The profile form isn't pre-filled.
+  - Renewing re-renders the list and drops focus.
+  - The current page isn't marked visually.
+
+**Corrected or reworded**
+- "Blank page" on the account page was overstated. The headings render and only the list stays empty with an uncaught TypeError. The same missing `res.ok` check also affects `events.js`, so I folded it into that finding.
+- The UTC due-date finding had its example backwards. The real contradiction is a loan marked overdue while its label shows a date that still looks like the future.
+- I removed a weak claim that the dialog "can't tell success from error".
+- The session finding now also notes that admin-added books get no copies and that `admin.html` isn't linked from the header.
+- The events-sorting finding now notes that comparing ISO strings only works when every value uses the same UTC offset.
+
+I dropped none of the earlier findings.
+
+---
+
+I've updated `findings.json`. It now has 41 findings (18 must, 8 should, 15 could), up from 39. It parses, there are no duplicate titles, and I printed every cited `file:line` to confirm each points at the code the finding describes.
+
+I re-read every file from disk. I dropped none of the earlier findings, since each still holds against the code.
+
+**Added**
+- **Paging reads the search box, not the submitted query (should):** `search()` reads `form.elements.q.value` on every call, including from Next and Previous. If a user edits the text after searching and then clicks Next, they get page 2 of a query they never submitted. Slow responses can also overwrite newer ones.
+- **Renew button always offered (could):** every loan row has a Renew button, even when the loan is overdue or already renewed. Those clicks can only end in an error dialog, and a double click sends two requests.
+
+**Strengthened or corrected**
+- **Reminders (reworded):** my earlier wording overstated the duplicate-email risk. A loan only matches on one UTC day, so duplicates need a second run the same day. The sharper problem is that a missed day means the reminder is never sent. I also noted the "Sent 1 reminders." plural.
+- **Rate limit (reworded):** the 120-requests-per-minute burst now says it can exceed the limit under a strict reading, rather than flatly breaking it.
+- **Dialog:** it is appended as the last child of `<body>`, so a keyboard user would have to tab through the whole page to reach Close.
+- **Result count:** paging leaves the text identical ("45 books found"), so a live region alone would stay silent when only the page changes. The recommendation now includes the page number.
+- **Hold shelf:** `checkout` only accepts state `'shelf'`, so a member whose copy is waiting on the hold shelf couldn't borrow it even if the code set that state.
+- **Add-book:** a whitespace-only title or author is accepted and stored as an empty string.
+
+I still couldn't send a real request to the server, because the sandbox blocks local port binding. The `//` crash is shown by reproducing the pieces: `new URL('//')` throws, and a rejecting async request callback exits Node with code 1. It is not shown against a running server.
+
+---
+
+I've updated `findings.json`. It still has 41 findings (18 must, 8 should, 15 could). The file parses and every entry has the required fields and a valid `file:line`. I found no new problems this pass and dropped nothing.
+
+The earlier server findings were based on reading the code, so this time I ran the route handlers in-process against a seeded store to check them. Each one reproduced, and the details now say so:
+
+| Finding | Result |
+|---|---|
+| Paging | With 25 matches and size 10, page 1 started at the 11th book and page 3 was empty. |
+| Search | "dune" and "Frank" each returned 0 results. |
+| Availability | Returned 2 copies; the spec says 1. |
+| Renewal | A loan due in 5 days was rejected as overdue, and a loan due 5 days ago was renewed. |
+| Holds | Two holds were both reported as position 1, and the next holder was the newer one. |
+| Branch days | Day 0 and day 6 came back as "Monday" and "Sunday". |
+| Event order | The later event was listed first. |
+| Duplicate registration | The same member got 201 twice. |
+| Null body, bad URL escape | A null body threw a TypeError in `checkout` and `placeHold`, and a bad `%` escape threw a URIError. |
+
+I also computed the contrast ratios exactly. The loan text is 2.17:1, which fails. The links and buttons (7.06:1) and the overdue red (6.54:1) pass.
+
+Two details changed:
+- **Renewing a returned loan:** this currently succeeds only when the due date has passed. Once the inverted check at `loans.js:31` is fixed it will succeed for every returned loan. The finding now says so.
+- **Gaps in the UI:** the session finding now notes there is no screen for checking out or returning loans. The profile finding notes that saving while signed out never says sign-in is needed.
+
+Still not confirmed against a live server: the `//` crash. The sandbox blocks port binding, so that finding rests on separate checks of each step.

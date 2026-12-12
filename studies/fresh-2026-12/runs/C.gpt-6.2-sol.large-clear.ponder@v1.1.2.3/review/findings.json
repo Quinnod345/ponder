@@ -1,0 +1,1012 @@
+{
+  "findings": [
+    {
+      "title": "The documented start command serves no UI",
+      "detail": "The router only serves API endpoints. The documented home URL and direct UI paths return JSON 404s, so the application cannot be opened as instructed.",
+      "file": "server/app.js:17-36, server/app.js:68-91, README.md:6-10, ui/index.html:1-15",
+      "severity": "must",
+      "recommendation": "Serve the UI directory and the home entry point with the documented command, or supply a working launch command that serves UI and API on the same origin.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "server.app.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The shipped app has no way to obtain a session",
+      "detail": "Protected screens send the token from local storage, and the API accepts it only if a matching session and member already exist in the in-memory store. The store starts empty and the route table provides neither session creation nor sign-in. A fresh user cannot access loans, place holds, register, or use staff tools.",
+      "file": "server/middleware/auth.js:4-19, server/db.js:5-15, server/app.js:17-36, ui/account.js:7-16, ui/book.js:22-27, ui/events.js:22-26, ui/admin.js:7-11",
+      "severity": "must",
+      "recommendation": "Provide an entry point that provisions members and staff and allows them to obtain a session. For a local demo, document and provide a working account bootstrap.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "server.middleware.auth.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Search misses mixed-case titles and authors",
+      "detail": "The query is lowercased, while the stored title and author are compared by case-sensitive includes calls. A stored “Dune” by “Frank Herbert” is missed by searches for “Dune” and “Herbert”.",
+      "file": "server/services/search.js:4-7, server/services/catalog-import.js:13-17, SPEC.md:4-6",
+      "severity": "must",
+      "recommendation": "Normalize both stored fields with the same case conversion as the query before testing for a match.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "server.services.search.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Page 1 skips the first page of matches",
+      "detail": "The slice starts at page times size, so page 1 starts at index 20 by default and a one-match search reports a total of one with zero items. All requested pages are shifted by one.",
+      "file": "server/routes/books.js:8-13, SPEC.md:5-6",
+      "severity": "must",
+      "recommendation": "Calculate the offset as (page - 1) times size.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "server.routes.books.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Hold-shelf copies inflate public availability",
+      "detail": "The availability predicate counts hold-shelf copies. With one hold-shelf copy and no public shelf copies, the book API reports one available and the UI displays it as available.",
+      "file": "server/services/availability.js:4-7, server/routes/books.js:16-22, ui/book.js:15-19, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Count only copies whose state is shelf in public availability.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "server.services.availability.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Renewal denies early requests and accepts overdue requests",
+      "detail": "The due-date guard rejects when due is later than now and allows an unused renewal when the due date is equal to or earlier than now. The early and late fixtures returned 409 and 200 respectively.",
+      "file": "server/routes/loans.js:23-38, SPEC.md:9-11",
+      "severity": "must",
+      "recommendation": "Reject a renewal when the current instant is at or after its due instant.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "server.routes.loans.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "A returned loan can still be renewed",
+      "detail": "The API looks up the loan by owner and renewal count without checking returnedAt. A request against a returned, overdue loan with an unused renewal returned 200 and modified the closed record. A returned loan would still be eligible before its due date if the date comparison alone were corrected.",
+      "file": "server/routes/loans.js:23-38, server/routes/loans.js:41-47, server/routes/loans.js:51-53, SPEC.md:9-11",
+      "severity": "should",
+      "recommendation": "Require the loan to be open before changing its due date or renewal count.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "server.routes.loans.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "A partial late day is charged as a full day",
+      "detail": "The fine uses Math.ceil on elapsed days. Two hours late costs 25 cents and 25 hours late costs 50 cents. The $10 cap applies correctly.",
+      "file": "server/services/fines.js:5-9, server/config.js:6-7, SPEC.md:12",
+      "severity": "must",
+      "recommendation": "Floor the positive elapsed day count before multiplying by the per-day fine and applying the cap.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "server.services.fines.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The hold queue serves newest requests first",
+      "detail": "The comparator sorts timestamps in descending order. After two distinct-time holds, the later member gets position one and the staff next-holder endpoint selects that hold.",
+      "file": "server/routes/holds.js:7-10, server/routes/holds.js:13-22, SPEC.md:14-15",
+      "severity": "must",
+      "recommendation": "Order waiting holds by ascending arrival time and retain arrival order when timestamps tie.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "server.routes.holds.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "A pending hold does not reserve a returned copy",
+      "detail": "Returning a copy always marks it as shelf. Checkout checks only for that state, so a third member can borrow it while two earlier holds wait. The hold routes only place and look up holds. The older member still has no priority if the queue sort alone is corrected.",
+      "file": "server/routes/loans.js:7-20, server/routes/loans.js:41-48, server/routes/holds.js:4-22, SPEC.md:7, SPEC.md:15",
+      "severity": "must",
+      "recommendation": "Route returned copies to the earliest eligible hold, make the reservation part of checkout eligibility, and fulfill the hold when its member collects the copy.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "server.routes.loans.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "ISBN-13 uses reversed check-digit weights",
+      "detail": "The first digit gets weight 3 and the second gets weight 1. For example, the add-book route rejected valid ISBN 9780140328721 and accepted 9780140328725 with the same first 12 digits.",
+      "file": "server/util/validate.js:17-26, server/services/catalog-import.js:6-16, SPEC.md:17-19",
+      "severity": "must",
+      "recommendation": "Apply weights 1 and 3 to alternating digits beginning with weight 1 and validate the computed check digit.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "server.util.validate.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Add-book validation allows server errors and blank catalogue fields",
+      "detail": "The required-fields check accepts nonstrings and whitespace-only strings. Numeric titles and numeric ISBNs that pass the checksum throw during trim or replace and return HTTP 500. Whitespace-only title and author values pass the staff form and are stored as empty strings, leaving the title impossible to find by title or author.",
+      "file": "server/services/catalog-import.js:6-17, server/util/validate.js:8-14, server/util/validate.js:18-20, ui/admin.html:20-29, server/services/search.js:4-7, server/middleware/errors.js:6-11",
+      "severity": "should",
+      "recommendation": "Check that title and author are nonempty after trimming, normalize or reject the ISBN input type before use, and return field-specific validation errors.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "server.services.catalog-import.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The fixed window permits more than 60 requests in a rolling minute",
+      "detail": "The counter resets at a window boundary even when most requests in the previous window arrived immediately before it. A fake-clock check accepted 119 requests within a two-millisecond interval from one client across the boundary.",
+      "file": "server/middleware/rate-limit.js:4-22, server/config.js:8-9, SPEC.md:20",
+      "severity": "must",
+      "recommendation": "Track the timestamps of accepted requests per client and reject the next request while 60 remain in the trailing 60 seconds.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "server.middleware.rate-limit.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The reminder job finalizes its count before sends finish",
+      "detail": "The job starts async forEach callbacks and returns the count before they resume after sendEmail. An eligible loan reached the stub email function and the job returned sent: 0. With a mail relay connected, successful sends would still be omitted from the response.",
+      "file": "server/services/notify.js:12-21, server/routes/admin.js:16-17, SPEC.md:21",
+      "severity": "must",
+      "recommendation": "Await each delivery result before returning and count only successful deliveries.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "server.services.notify.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The supplied app never delivers or schedules due-date emails",
+      "detail": "The email function writes a log entry and has no delivery transport. The only job invocation is the manual staff endpoint, with no scheduler in the supplied startup. Eligible borrowers never receive the promised email from this app.",
+      "file": "server/services/notify.js:7-14, server/app.js:33-36, server/app.js:87-93, server/routes/admin.js:16-17, SPEC.md:21",
+      "severity": "must",
+      "recommendation": "Connect the job to mail delivery and a daily trigger so eligible loans receive the two-day reminder.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "server.services.notify.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Branch hours display the wrong weekdays",
+      "detail": "The name array starts on Monday even though the stored index starts on Sunday. Day 0 renders as Monday and every other weekday is shifted.",
+      "file": "server/routes/branches.js:4-10, SPEC.md:32-34",
+      "severity": "must",
+      "recommendation": "Index a Sunday-first array with the stored weekday.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "server.routes.branches.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Upcoming events are listed latest first",
+      "detail": "The comparator sorts start strings in descending order, and the UI renders the returned order verbatim. With two future events, the later event appears first. Comparing instants also avoids incorrect ordering between timestamps with different offsets.",
+      "file": "server/routes/events.js:4-8, ui/events.js:9-18, SPEC.md:34",
+      "severity": "must",
+      "recommendation": "Sort upcoming events by ascending start instant.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "server.routes.events.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "One member can take multiple seats in the same event",
+      "detail": "Each activation of Register inserts a fresh record and the UI leaves the action active after success. A member registered twice for a two-seat event, after which another member was told the event was full.",
+      "file": "server/routes/events.js:11-17, ui/events.js:19-29",
+      "severity": "should",
+      "recommendation": "Enforce one registration per event and member at the API, and show the resulting registered state in the UI.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "server.routes.events.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Visitors have no screen for branch hours",
+      "detail": "The home footer says the hours are on branch pages. The navigation and supplied screens have no branch page or hours display, so the public branches API has no user-facing path.",
+      "file": "ui/components/footer.js:2-8, ui/index.html:13-27, ui/components/header.js:2-7, server/routes/branches.js:6-11, SPEC.md:32-33",
+      "severity": "should",
+      "recommendation": "Show branch hours from the API on a page reachable through public navigation and link the footer to it.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "ui.components.footer.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The search field uses a placeholder as its only label",
+      "detail": "The search input has no visible label. Its only hint disappears when the user types.",
+      "file": "ui/search.html:14-18, SPEC.md:23-24",
+      "severity": "must",
+      "recommendation": "Add a persistent visible label associated with the search input.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "ui.search.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Search count changes are not announced",
+      "detail": "The result count is a plain paragraph, and the script updates its text without any live-region semantics. Focus stays in the search controls, so screen-reader users receive no automatic count update.",
+      "file": "ui/search.html:15-23, ui/search.js:11-27, SPEC.md:25",
+      "severity": "must",
+      "recommendation": "Make the pre-existing result count element a polite live status region.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "ui.search.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The Place hold action is inaccessible from the keyboard",
+      "detail": "The action is a styled span with a click handler. It has no keyboard focus or native keyboard activation, preventing keyboard-only patrons from placing holds.",
+      "file": "ui/book.html:14-19, ui/book.js:22-32, SPEC.md:26",
+      "severity": "must",
+      "recommendation": "Use a native button for Place hold.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "ui.book.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Shared dialogs omit keyboard focus management and Escape",
+      "detail": "The modal inserts a backdrop and a div with dialog semantics. The only closure handler is a click on Close. The dialog neither receives focus on opening nor contains tab focus, Escape has no handler, and closure does not return focus to the invoking control.",
+      "file": "ui/modal.js:4-22, ui/account.js:27-32, SPEC.md:26-27",
+      "severity": "must",
+      "recommendation": "Use a modal dialog implementation that focuses its contents, confines focus, closes on Escape, and restores focus to the trigger or its replacement.",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "ui.modal.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Ordinary loan text has only 2.17:1 contrast",
+      "detail": "The loan rule uses #b0b0b0 for normal loan title and due-date text on #ffffff. The WCAG contrast calculation gives 2.17:1 against the required 4.5:1.",
+      "file": "ui/styles.css:2-15, ui/styles.css:63-70, ui/account.js:19-23, SPEC.md:28",
+      "severity": "must",
+      "recommendation": "Use a loan text color that reaches at least 4.5:1 against the page background.",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "ui.styles.css",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Overdue loans only change color",
+      "detail": "The script toggles an overdue class, but both states render the same title and due-date text. The overdue class only changes the color.",
+      "file": "ui/account.js:19-23, ui/styles.css:63-70, SPEC.md:29",
+      "severity": "must",
+      "recommendation": "Render the visible word “Overdue” when the loan is past due.",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "ui.account.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The overdue data table has no semantic headers",
+      "detail": "The first row contains the strings Title, Member, and Due in td cells. Screen-reader table navigation cannot associate those labels with data cells.",
+      "file": "ui/admin.html:15-19, ui/admin.js:12-21, SPEC.md:30",
+      "severity": "must",
+      "recommendation": "Use column header cells with scope=\"col\" for the first row.",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "ui.admin.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "A slow search can overwrite more recent results",
+      "detail": "Every response renders immediately, even if another search has since been submitted. In a controlled UI check, the newer response rendered first and was then replaced by the older response while the input retained the new query. Pager state also uses the mutable page value when each response completes.",
+      "file": "ui/search.js:9-27, ui/search.js:30-42",
+      "severity": "should",
+      "recommendation": "Apply results only for the latest request and use that request’s captured page and query when rendering its result.",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "ui.search.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Pager navigation uses unsubmitted edits to the query",
+      "detail": "Each pager action re-reads the search input. After searching for one title and editing the field without submitting, Next requests page two of the draft query rather than the current results.",
+      "file": "ui/search.js:9-14, ui/search.js:30-42",
+      "severity": "should",
+      "recommendation": "Store the submitted query and use it for page changes until the form is submitted again.",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "ui.search.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The pager offers unavailable actions on first load",
+      "detail": "Previous and Next start enabled even though no search has run and page is already one. Previous can decrement the UI page to zero, after which the server silently clamps it. Once a control is disabled, the shared button CSS still gives it the same blue background and pointer cursor.",
+      "file": "ui/search.html:15-24, ui/search.js:9-14, ui/search.js:26-41, ui/styles.css:51-61, server/routes/books.js:8-10",
+      "severity": "should",
+      "recommendation": "Start the pager disabled, enable controls based on the displayed results, and visibly distinguish disabled buttons.",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "ui.search.html",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "API and network failures leave screens blank or misleading",
+      "detail": "Account, staff and event loaders throw while mapping missing arrays in 401, 403, or 429 error responses. Search has the same response-shape problem and first displays “undefined books found”. Book detail calls even a 429 response “Book not found”. A rejected fetch also leaves the affected screens and actions without recovery feedback.",
+      "file": "ui/account.js:14-19, ui/admin.js:9-13, ui/events.js:9-13, ui/search.js:11-17, ui/book.js:9-14, server/middleware/auth.js:11-19, server/middleware/rate-limit.js:18-21",
+      "severity": "must",
+      "recommendation": "Handle failed fetches and HTTP statuses before rendering response data, and show a recovery message appropriate to sign-in, throttling, missing data, or network failure.",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "ui.account.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Empty and loading lists look the same",
+      "detail": "Events, loans and the staff overdue report start blank and replace their containers with zero rows on a successful empty response. Visitors cannot distinguish an empty schedule or no loans from a request still in flight.",
+      "file": "ui/events.js:9-15, ui/events.html:13-16, ui/account.html:13-16, ui/account.js:14-19, ui/admin.html:15-19, ui/admin.js:9-13",
+      "severity": "should",
+      "recommendation": "Show a loading status and a distinct message for each successfully loaded empty list.",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "ui.events.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The hold action remains available without a valid book",
+      "detail": "Place hold is visible and bound before the details load. After the loader displays “Book not found”, the action stays available and submits the missing or invalid book ID, producing a second error.",
+      "file": "ui/book.js:7-14, ui/book.js:22-33, ui/book.html:14-19, server/routes/holds.js:4-6",
+      "severity": "should",
+      "recommendation": "Keep Place hold unavailable until a valid book has loaded and hide it when the book cannot be found.",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "ui.book.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The UI offers renewal even for ineligible loans",
+      "detail": "Every open loan gets an active Renew button. Already-renewed loans always fail when used again, and overdue loans are presented as eligible even though the lending policy forbids renewal. The UI has the due date and renewal count to explain these states before patrons try the action.",
+      "file": "ui/account.js:19-33, server/routes/loans.js:25-32, server/routes/loans.js:51-53, server/config.js:4-5, SPEC.md:11",
+      "severity": "should",
+      "recommendation": "Show renewal eligibility and the reason a loan cannot be renewed before the patron attempts it.",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "ui.account.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Members cannot see the display name already on file",
+      "detail": "The profile field starts empty. The page never calls the available GET /api/me endpoint or populates the input, so a signed-in member editing their profile cannot see the current value.",
+      "file": "ui/account.js:39-46, ui/account.html:16-21, server/app.js:25-26, server/routes/members.js:11-18",
+      "severity": "could",
+      "recommendation": "Load the current profile and populate the display-name field before editing.",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "ui.account.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Reviewed the stated startup and server/UI split. The launch defect is recorded against server/app.js.",
+      "file": "README.md:4-10",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0035",
+        "unit": "readme.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Traced the 20 requirements through handlers, services, markup, and styles.",
+      "file": "SPEC.md:4-34",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "spec.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked that the start script invokes server/app.js and that the supplied scripts contain no extra server or tests.",
+      "file": "package.json:2-8",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "package.json",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/SKILL.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "ponder-skill.skill.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/_custom-template.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "ponder-skill.lenses.template-custom-template.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/architecture.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0040",
+        "unit": "ponder-skill.lenses.architecture.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/code.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0041",
+        "unit": "ponder-skill.lenses.code.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/copy.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0042",
+        "unit": "ponder-skill.lenses.copy.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/docs.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0043",
+        "unit": "ponder-skill.lenses.docs.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/product.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0044",
+        "unit": "ponder-skill.lenses.product.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/security.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0045",
+        "unit": "ponder-skill.lenses.security.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/tests.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0046",
+        "unit": "ponder-skill.lenses.tests.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/lenses/ui.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0047",
+        "unit": "ponder-skill.lenses.ui.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/references/harness-notes.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0048",
+        "unit": "ponder-skill.references.harness-notes.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/references/perspectives.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0049",
+        "unit": "ponder-skill.references.perspectives.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/references/protocol.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0050",
+        "unit": "ponder-skill.references.protocol.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Read as part of the folder inventory. This file supplies the review workflow and is outside the application's runtime.",
+      "file": "ponder-skill/references/worked-example.md:1-4",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0051",
+        "unit": "ponder-skill.references.worked-example.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "The configured loan length, renewal limit, fine rate and cap, reminder lead time, rate limit, and page sizes match the stated numbers.",
+      "file": "server/config.js:3-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0052",
+        "unit": "server.config.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked in-memory table creation, insertion order, lookup and update behavior through the lending, hold, and authentication callers.",
+      "file": "server/db.js:5-34",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0053",
+        "unit": "server.db.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Confirmed how handler failures become responses. The add-book and UI failure findings cite the affected paths.",
+      "file": "server/middleware/errors.js:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0054",
+        "unit": "server.middleware.errors.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Traced staff actions to the ISBN and reminder services, and checked the report filters open overdue loans.",
+      "file": "server/routes/admin.js:6-18",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0055",
+        "unit": "server.routes.admin.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked that the health route returns an explicit success response and an uptime value.",
+      "file": "server/routes/health.js:2-5",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0056",
+        "unit": "server.routes.health.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked that the account response omits staff notes and the profile update is scoped to the signed-in member.",
+      "file": "server/routes/members.js:5-18",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0057",
+        "unit": "server.routes.members.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "The day constant and UTC arithmetic supply the specified 14-day term and the two-day reminder target.",
+      "file": "server/util/dates.js:2-14",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0058",
+        "unit": "server.util.dates.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked ID generation and its use by the store.",
+      "file": "server/util/ids.js:2-5",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0059",
+        "unit": "server.util.ids.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked log level handling and confirmed reminder output uses the logger.",
+      "file": "server/util/log.js:2-15",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0060",
+        "unit": "server.util.log.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "The currency formatter turns stored cents into dollars. Fines are computed in the fines service.",
+      "file": "server/util/money.js:2-6",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0061",
+        "unit": "server.util.money.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked slug normalization against the catalog caller and checked the string truncation helper.",
+      "file": "server/util/strings.js:2-13",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0062",
+        "unit": "server.util.strings.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked account landmarks, the profile field label, and the empty list container used by the script.",
+      "file": "ui/account.html:11-23",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0063",
+        "unit": "ui.account.html",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked the staff report and both staff actions. Shared API failures and dialog accessibility have findings at their respective implementation sites.",
+      "file": "ui/admin.js:7-39",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0064",
+        "unit": "ui.admin.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked shared links, link names, current-page handling, and navigation destinations against the supplied HTML entry points.",
+      "file": "ui/components/header.js:2-28",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0065",
+        "unit": "ui.components.header.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked event page landmarks and the list wired to the event loader.",
+      "file": "ui/events.html:11-17",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0066",
+        "unit": "ui.events.html",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Coverage check",
+      "detail": "Checked the home entry, links to the public screens, and footer content. The serving and branch-hours gaps are recorded at their implementation sites.",
+      "file": "ui/index.html:11-27",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0067",
+        "unit": "ui.index.html",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Request URL parsing can terminate the server",
+      "detail": "The request URL is parsed before the try block. An invalid parsing result rejects both handle and the async HTTP listener, and there is no rejection handler in the startup code. The callback probe produced ERR_INVALID_URL without writing a response. Under the documented Node startup, an unhandled rejection can terminate the process.",
+      "file": "server/app.js:56-65, server/app.js:82-93, README.md:10",
+      "severity": "must",
+      "recommendation": "Validate the target inside a request-level error boundary and send an HTTP 400 response when its URL cannot be parsed.",
+      "ponder": {
+        "id": "f-0068",
+        "unit": "server.app.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Staff cannot add lendable copies through the supplied app",
+      "detail": "Staff can add a catalogue record, but that operation inserts only into books and there is no copy creation or seed path. The fresh store has no copies, and checkout requires an existing shelf copy. Even with a valid staff session and an added title, the supplied app cannot start lending that title.",
+      "file": "server/services/catalog-import.js:6-18, server/db.js:5-15, server/app.js:17-36, server/routes/loans.js:7-10, ui/admin.html:20-29",
+      "severity": "should",
+      "recommendation": "Provide a staff workflow or supported inventory import for creating physical shelf copies against existing titles.",
+      "ponder": {
+        "id": "f-0069",
+        "unit": "server.services.catalog-import.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Splitting a UTF-8 character across request chunks corrupts book titles",
+      "detail": "Concatenating each Buffer into a string decodes it separately. A valid add-book request with a chunk boundary inside the é in “Le café” returned 201 and stored “Le caf��”. Searching for the supplied title then failed. The same bytes in one chunk preserved the title.",
+      "file": "server/app.js:50-54, server/app.js:68-79, server/services/catalog-import.js:13-18, server/services/search.js:4-7, SPEC.md:5",
+      "severity": "must",
+      "recommendation": "Use a streaming UTF-8 decoder or join the bytes before decoding and parsing the JSON.",
+      "ponder": {
+        "id": "f-0070",
+        "unit": "server.app.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Patron and staff screens can show different due dates for the same loan",
+      "detail": "The member account formats due dates in UTC, while the staff report formats dates in the browser’s local zone. For a due instant of January 17 at 01:00 UTC, an Eastern-time browser shows January 17 on the account and January 16 on the staff report. The patron view also omits the time used to determine the cutoff.",
+      "file": "ui/account.js:9-12, ui/account.js:19-23, ui/admin.js:13-17, server/routes/loans.js:25-32",
+      "severity": "should",
+      "recommendation": "Use a shared due-date formatter with a consistent time zone and show the due time where members use it to decide when to return or renew a loan.",
+      "ponder": {
+        "id": "f-0071",
+        "unit": "ui.account.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Long unbroken titles force horizontal scrolling on narrow screens",
+      "detail": "Book titles have no length limit and are rendered as plain text in the book heading, search links and the staff table. The stylesheet constrains the content width but leaves default line breaking in place, so a sufficiently long unbroken title extends past the viewport or expands the table.",
+      "file": "ui/styles.css:17-24, ui/styles.css:72-84, ui/book.js:15-19, ui/search.js:16-22, ui/admin.js:12-19, server/services/catalog-import.js:13-17",
+      "severity": "could",
+      "recommendation": "Allow long text to wrap within each title container and give the staff table a bounded small-screen layout.",
+      "ponder": {
+        "id": "f-0072",
+        "unit": "ui.styles.css",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    }
+  ]
+}

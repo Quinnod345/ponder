@@ -1,0 +1,27 @@
+Yes, there's a lot to fix before launch. I read all 14 files and checked each finding against the code. The 15 findings are in `findings.json`, and I didn't edit any source files. I didn't run the code or any tests, so every finding comes from reading it against `SPEC.md`.
+
+**Must fix (11).** Most of these break a numbered rule in `SPEC.md`.
+- **Cart logic (`src/cart.js`)**
+  - `cart.js:20`: stock and the 99-item limit are checked against the amount being added, not the line total. Adding 8 coffee twice (stock 8) gives a line of 16.
+  - `cart.js:13`: a quantity of 0 is accepted, but the spec says 1 to 99.
+  - `cart.js:34`: "Remove one" lowers the quantity but not `lineTotal`. The prices and totals stay at the old values, so customers are charged for items they removed.
+- **Discounts and totals (`src/discount.js`, `src/totals.js`)**
+  - `discount.js:9`: codes aren't matched case-insensitively or trimmed, so `save10` and ` SAVE10 ` get no discount.
+  - `totals.js:18`: the free-shipping check uses the undiscounted subtotal. A $55 order with `SAVE10` ($49.50 after discount) wrongly ships free.
+  - `totals.js:19` (two separate faults on this line): tax is charged on shipping, and it's rounded down with a float multiply instead of half-up. A discounted subtotal of $8.49 gives 67¢ of tax where the spec says 68¢.
+- **Checkout form (`ui/`)**
+  - `checkout.html:38`: "Place order" is a `<div>`, so keyboard and screen-reader users can't reach it.
+  - `styles.css:44`: `*:focus { outline: none }` removes the focus ring everywhere.
+  - `checkout.html:33`: the email field has only a placeholder and no label.
+  - `checkout.js:47`: validation errors only turn the border red. There's no text and nothing is announced to screen readers.
+
+**Should fix (2).**
+- **Empty cart:** `checkout.js:65` lets an empty cart be submitted as an order.
+- **Double-submit and stale cart:** `checkout.js:66` has no double-submit guard, so a double-click sends duplicate orders. After a successful order the cart isn't cleared, so a reload brings the items back.
+
+**Could fix (2).**
+- **Saved cart:** `storage.js:16` can break page load if the saved cart data is corrupt.
+- **Email check:** `checkout.js:60` accepts any string containing `@` as an email.
+
+- **Server side:** stock and prices are enforced in the browser, and the client sends the raw discount code and SKUs. I couldn't check the `/api/orders` server code, so make sure it re-validates quantities, stock and codes itself.
+- **Fixing the cart bugs:** fix the stock/99 check, the zero-quantity check and the `lineTotal` problem together, since they all live in `src/cart.js`.

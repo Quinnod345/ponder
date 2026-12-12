@@ -1,0 +1,97 @@
+I reviewed the server and UI against SPEC.md and wrote 30 findings to `findings.json`: 17 must, 4 should and 9 could. I read every file before concluding and didn't edit any source. I didn't start the server, so nothing was checked through live requests. I ran the pure ISBN, fine and contrast logic in Node to confirm those findings.
+
+**Server behaviour that breaks the spec (must):**
+- **Pagination** (`books.js:12`): the slice starts at `page * size`, so page 1 skips the first 20 results.
+- **Search** (`search.js:7`): only the query is lowercased, so searches are case-sensitive.
+- **Availability** (`availability.js:6`): hold-shelf copies count as available.
+- **Renewal** (`loans.js:31`): the check is inverted. On-time loans get "Overdue loans cannot be renewed", and overdue loans can be renewed.
+- **Fines** (`fines.js:8`): `Math.ceil` charges 25¢ for a return 3 hours late. It should be `Math.floor`.
+- **Hold queue** (`holds.js:16`): the sort is descending, so the newest hold is served first.
+- **ISBN check** (`validate.js:23`): the weights are 3,1,3,1 instead of 1,3,1,3. Real ISBNs such as 9780131103627 are rejected.
+- **Reminders** (`notify.js:16`): `forEach(async …)` means the job always reports `sent: 0`. A missing member also causes an unhandled rejection, which can crash the process.
+- **Branch hours** (`branches.js:4`): the weekday array starts at Monday, but the spec says Sunday is 0.
+- **Event order** (`events.js:7`): events are sorted latest-first.
+
+**UI defects against the spec (must):**
+- **Dialog** (`modal.js`): it doesn't move focus, trap focus, close on Escape or restore focus.
+- **Place hold** (`book.html:18`): it's a `<span>`, so keyboard users can't reach it.
+- **Search box** (`search.html:16`): it has no label.
+- **Result count** (`search.html:19`): it isn't a live region.
+- **Contrast** (`styles.css:7`): `--muted` is 2.17:1 on white, and non-overdue loan rows use it.
+- **Overdue loans** (`account.js:21`): they're shown by colour only, with no "Overdue" text.
+- **Overdue table** (`admin.html:17`): the header row uses `<td>` instead of `<th>`.
+
+**Should-level:**
+- **No UI serving:** `app.js` never serves `ui/`, so the README's `http://localhost:8080/` gives a JSON 404.
+- **No sign-in or seed data:** nothing ever creates sessions or members, and no data is seeded. Every authenticated route returns 401 as shipped.
+- **Account and admin pages:** they break silently on 401/403 because they never check `res.ok`.
+- **Bad JSON bodies:** malformed or `null` JSON bodies return 500 instead of 400.
+
+**Could-level:**
+- A returned loan can still be renewed.
+- A member can register for the same event repeatedly.
+- The rate-limit table is never pruned.
+- Whitespace-only display names are accepted.
+- Disabled pager buttons look identical to enabled ones.
+- Search doesn't handle failed requests.
+- The admin overdue table shows raw member ids and dates in a different time zone from the account page.
+- The footer points to branch pages that don't exist.
+- Adding a book with non-string fields returns 500.
+
+I couldn't confirm SPEC item 10 (rate limit) as a bug, since 60 per minute per IP is implemented. The only caveats are the unbounded map and the fixed-window burst behaviour, both noted in the could finding.
+
+---
+
+I've updated `findings.json`. It now holds 34 findings (17 must, 4 should, 13 could), up from 30. None were dropped, but several were corrected.
+
+I re-read every file and ran the route handlers and services directly. I couldn't start the server, because the sandbox blocks listening on a port. Anything that depends on the HTTP layer is from reading the code. That covers the 404 on `/`, bad JSON returning 500, and path decoding.
+
+**Corrections to my first report:**
+- **Search** (`search.js:7`): my first wording was too weak. A title or author with any capital letter can never match, even when typed exactly. Searching "dune" and "Dune" both returned nothing for "Dune 0".
+- **Hold queue** (`holds.js:16`): I described the symptom wrongly. With one earlier hold waiting, a new hold is told it's number 1, and `nextHolder` returns the newest hold.
+- **Branch days** (`branches.js:4`): every day is shown as the day after the real one. Stored 0 (Sunday) shows as "Monday", and 6 (Saturday) shows as "Sunday".
+- **Pagination** (`books.js:12`): with 25 matches, page 1 returned only the last 5 and pages 2 and 3 were empty.
+- **Reminders** (`notify.js:16`): the email was logged but the job returned `{ sent: 0 }`. A loan whose member doesn't exist caused an unhandled rejection.
+- **Sign-in and seed data** (`auth.js:6`): I lowered this from should to could. The spec never mentions login, so it may be deliberate scaffolding.
+- **Other corrections:** I cut a confusing sentence from the account-page finding, pointed the missing-UI-serving finding at `app.js:81`, and added the unbounded-body and chunk-decoding problems to the bad-JSON finding.
+
+**New findings:**
+- **Holds are never filled (should):** nothing sets `filledAt` or moves a copy to the hold shelf. Checkout lets anyone take a shelf copy past the queue, and a hold-shelf copy can't be borrowed by anyone. First-come-first-served (SPEC 7) isn't enforced even after the sort is fixed.
+- **Reminders (could):** running the job twice emails everyone twice.
+- **Events (could):** a member can register for an event repeatedly, and for events that have already started.
+- **Pages with nothing shown (could):** the loans, events and overdue lists show nothing when empty.
+- **Search page (could):** several rough edges: no error handling, out-of-order responses, a blank query reporting "0 books found", and a pager that starts enabled.
+- **Header (could):** there's no link to the admin page.
+
+The first-pass findings that held up are unchanged apart from added detail: ISBN weights, renewal inversion, fines rounding, the dialog, the span button, the missing label, the missing live region, contrast, overdue wording, table headers and event order.
+
+I also left a scratch script in `/tmp/claude-501/lib-review-probe/` (outside the project). There's a `.claude` directory in the folder that I didn't create or touch.
+
+---
+
+I did a third pass and updated `findings.json`. It now holds 35 findings (18 must, 4 should, 13 could), up from 34. The file parses, every finding has a `file:line`, and I found no duplicates.
+
+I re-read every UI and server file from disk. I couldn't start the server because the sandbox blocks port binding, so the HTTP-level findings rest on reading the code plus stand-in tests of that code. I didn't edit any source.
+
+**New finding (must): one request can kill the server.**
+- **Cause:** in `server/app.js:57`, `new URL(raw.url, …)` sits outside the `try` that starts on line 65. A request like `GET // HTTP/1.1` makes it throw. I verified that `//`, `///` and `//[` all throw `ERR_INVALID_URL`, and that Node hands `//` to the handler as `req.url`.
+- **Effect:** the throw escapes the async `createServer` callback as an unhandled rejection. A stand-in server with the same structure died with an uncaught `TypeError: Invalid URL`. The rate limiter runs after that line, so it doesn't help. The store is in memory, so the crash also loses all loans, holds and registrations.
+- **Limit of the test:** the stand-in is not `app.js` itself, because importing `app.js` binds a port.
+
+**Corrections:**
+- **Reminder job** (`notify.js:16`): I had written that a failed send "would be counted as sent". That's wrong, because `sent += 1` comes after the `await`. A failed send becomes an unhandled rejection and is never counted. The finding now says that.
+- **Fines** (`fines.js:8`): the example read as if a return exactly 24 hours late was wrong. Under the spec that one is correctly 25¢. The finding now cites only 3 hours late (should be 0) and 25 hours late (should be 25¢).
+
+I re-checked the other findings against the code and they hold up. I also looked for more problems in the UI markup and CSS, the auth and ID helpers, query handling and the unused helper files. I found nothing else worth reporting.
+
+---
+
+I did a fourth pass. It found only one small gap, and `findings.json` still has 35 findings (18 must, 4 should, 13 could). I didn't drop or retract any finding this time, and I edited no source.
+
+- **Evidence lines:** I printed the cited `file:line` for all 35 findings and checked each against what the finding says. Every one points at the code it describes.
+- **Fresh inputs:** I ran the handlers with edge inputs I hadn't used before: `size=0`, `size=999`, a missing `q`, blank titles, duplicate ISBNs and a copy whose book is missing. I also confirmed that a malformed percent-escape in a path throws `URIError`, which backs the bad-input finding.
+- **Add-book finding:** it now also covers whitespace-only titles and authors, which are stored as empty strings, and duplicate ISBNs, which create two separate books. I merged these into the existing finding instead of adding new ones, since they're the same weak validation. The finding is still could-level.
+- **Ignored on purpose:** checking out a copy whose book record is missing returns 500. That needs inconsistent data that no code path can produce, so I left it out.
+- **Limits:** I still couldn't start the server because the sandbox blocks port binding. The server-crash finding (`app.js:57`), the 404 on `/`, and the bad-JSON and bad-path 500s rest on code reading plus handler-level tests and the stand-in server.
+
+I think this review has converged. Further passes would mostly be re-reading the same code.

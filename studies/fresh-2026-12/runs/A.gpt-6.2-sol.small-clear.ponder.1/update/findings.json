@@ -1,0 +1,466 @@
+{
+  "findings": [
+    {
+      "title": "Zero quantity creates an invalid cart line",
+      "detail": "Adding zero units succeeds and inserts a line with quantity 0. Removing one from that line decreases it to -1, which also remains in the cart.",
+      "file": "SPEC.md:4, src/cart.js:12-17, src/cart.js:25-26, src/cart.js:31-35",
+      "severity": "must",
+      "recommendation": "Reject zero before adding a line.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated additions exceed available stock",
+      "detail": "Adding five bags of ground coffee and then four leaves nine in the cart with eight in stock. Nine is within the 10-unit cart limit. The stock check receives only the latest increment. The same merge is used when separate saved lines for a SKU are restored.",
+      "file": "SPEC.md:9, src/catalog.js:6, src/cart.js:18-26, src/inventory.js:4-6, ui/checkout.js:10-12",
+      "severity": "must",
+      "recommendation": "Check the resulting line quantity against stock before mutating the cart.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "file.src.inventory.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated additions exceed the 10-unit line limit",
+      "detail": "Adding six jars of honey and then five leaves a line with quantity 11. Both increments meet the new limit and all 11 are within stock. The merged quantity bypasses the 10-unit check.",
+      "file": "SPEC.md:4, src/catalog.js:4, src/cart.js:12-24",
+      "severity": "must",
+      "recommendation": "Validate the resulting line quantity against the 10-unit limit before merging an addition.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Removing one leaves the line price and totals stale",
+      "detail": "Customer report 417 describes removing one of three jars of honey. The same reproduction shows quantity 2 with the three-jar line price of $25.47 and the unchanged $33.97 order total. removeOne changes quantity while subtotal reads the stale lineTotal. The request sends quantity 2 and omits price and total fields. Actual billing cannot be verified from this checkout.",
+      "file": "reports/bug-417.md:5-7, SPEC.md:10, src/catalog.js:4, src/cart.js:31-40, ui/checkout.js:27, ui/checkout.js:31-44, ui/checkout.js:67-72, src/api.js:2-6",
+      "severity": "must",
+      "recommendation": "Recompute a surviving line's total after decrementing, or derive it from quantity and unit price.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "An inherited SKU can produce NaN prices",
+      "detail": "A saved line with SKU constructor and quantity 1 is accepted as a product because the catalog lookup accepts inherited properties. The stock and price fields are undefined, so the checkout shows Object and $NaN.NaN.",
+      "file": "SPEC.md:5, src/catalog.js:3, src/cart.js:18-26, src/inventory.js:4-6, ui/checkout.js:10-14, ui/checkout.js:25-27",
+      "severity": "should",
+      "recommendation": "Require a catalog entry to be an own property before using it as a product.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "file.src.catalog.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Free shipping uses the subtotal before discount",
+      "detail": "Six jars of honey cost $50.94 and drop to $45.85 with SAVE10. The checkout waives shipping because the threshold receives the original subtotal.",
+      "file": "SPEC.md:7, src/catalog.js:4, src/totals.js:9-11, src/totals.js:16-18",
+      "severity": "must",
+      "recommendation": "Use the discounted subtotal to decide whether shipping is free.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Tax includes the shipping fee",
+      "detail": "One $2.75 bag of lentils shows $0.69 tax with $5.99 shipping. Eight percent of the item subtotal is $0.22.",
+      "file": "SPEC.md:8, src/catalog.js:8, src/totals.js:18-20",
+      "severity": "must",
+      "recommendation": "Calculate tax from the discounted merchandise subtotal.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Tax rounds down instead of half-up",
+      "detail": "One $3.99 bag of oats with FREESHIP shows $0.31 tax. Eight percent is 31.92 cents and should round to $0.32.",
+      "file": "SPEC.md:8, src/catalog.js:5, src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Round the percentage calculation half-up to the cent.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Malformed saved cart data stops checkout initialization",
+      "detail": "Saved JSON such as null, an object, or an array containing null parses successfully but throws during iteration or destructuring. Both happen before the try block and before the page attaches handlers or renders totals.",
+      "file": "src/storage.js:13-18, ui/checkout.js:9-16, ui/checkout.js:79-81",
+      "severity": "should",
+      "recommendation": "Validate the parsed array and check each record before destructuring it.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "screen.checkout.restore-error",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Place order has no keyboard activation",
+      "detail": "Place order is a plain div with a click listener. It cannot be reached by Tab, and the form has no submit button or submit handler to provide a keyboard submission path.",
+      "file": "SPEC.md:11, ui/checkout.html:28-38, ui/checkout.js:79-81",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form's submit event.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Email has no persistent visible label",
+      "detail": "The email field relies on placeholder text, which disappears after typing. There is no visible label associated with the input.",
+      "file": "SPEC.md:11, ui/checkout.html:30-36",
+      "severity": "must",
+      "recommendation": "Add a visible label associated with the email input.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Field validation errors are conveyed only by border color",
+      "detail": "A failed validation adds the invalid class, which changes the border color. The code adds no field-level text, error association, or screen reader announcement.",
+      "file": "SPEC.md:11, ui/checkout.js:47-65, ui/styles.css:40-42, ui/checkout.html:39",
+      "severity": "must",
+      "recommendation": "Show text beside each invalid field, associate the message with the field, and announce validation failures.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "screen.checkout.invalid",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Remove one buttons have no visible keyboard focus",
+      "detail": "The global focus rule suppresses the browser outline, and the replacement border color applies only to inputs. A shopper tabbing through Remove one buttons cannot see which one is focused.",
+      "file": "SPEC.md:11, ui/styles.css:44-50, ui/checkout.js:28-30",
+      "severity": "must",
+      "recommendation": "Keep or restore a visible focus indicator for every interactive control.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "file.ui.styles.css",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Removing one item discards keyboard focus",
+      "detail": "Activating Remove one replaces every cart row, including the focused button. Even when the same line remains, its replacement receives no focus, interrupting repeated keyboard removal.",
+      "file": "SPEC.md:11, ui/checkout.js:21-34",
+      "severity": "should",
+      "recommendation": "Preserve the existing button when updating its row, or move focus to the corresponding control after rendering.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "screen.checkout.ready",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Clearly invalid email addresses are sent to the order API",
+      "detail": "The form disables browser validation, and the handler accepts any nonempty value containing @. A value of @ alone reaches the order POST.",
+      "file": "ui/checkout.html:28, ui/checkout.html:33, ui/checkout.js:58-71",
+      "severity": "should",
+      "recommendation": "Use the email input's validity state when validating the form.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "file.ui.checkout.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Discount entry gives no status for an invalid code",
+      "detail": "An unrecognized code leaves all amounts unchanged and shows no message by the field. The input handler only reprices the basket, so it also never announces whether a code applied.",
+      "file": "src/discount.js:7-15, ui/checkout.html:35-39, ui/checkout.js:40-44, ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Provide visible and announced feedback for an applied or unrecognized code.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "screen.checkout.promo-ignored",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The empty basket still lets shoppers place an order",
+      "detail": "On a fresh visit or after removing the last item, the summary shows a blank list and $0.00 totals while Place order remains active. Valid contact details cause the checkout to POST an empty lines array.",
+      "file": "ui/checkout.html:19, ui/checkout.html:38, src/totals.js:14-15, ui/checkout.js:23-24, ui/checkout.js:55-72",
+      "severity": "should",
+      "recommendation": "Show an explicit empty-basket state and guard submission until the basket contains items.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "screen.checkout.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Repeated clicks send multiple order requests",
+      "detail": "Two clicks before the first response send two POSTs with the same basket. No pending flag guards the click handler, and the status text stays as it was until a response arrives. After a successful response the same basket and action remain available.",
+      "file": "ui/checkout.js:65-80, src/api.js:2-9",
+      "severity": "must",
+      "recommendation": "Guard submission while a request is outstanding, expose the pending state, and transition the basket on confirmed success.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "screen.checkout.sending",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Reviewed the documented entry point and integer-cent convention.",
+      "file": "README.md:6-10",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "file.readme.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Mapped all eight checkout requirements to the code and UI paths that enforce them.",
+      "file": "SPEC.md:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "file.spec.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Reviewed the POST payload and checked the success and HTTP failure paths with a local fetch stub.",
+      "file": "src/api.js:2-9",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "file.src.api.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Reviewed display formatting for integer cents and the pluralization helper.",
+      "file": "src/format.js:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "file.src.format.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Checked storage access and parse failure handling. Startup evidence is recorded at the cart restoration path.",
+      "file": "src/storage.js:4-19",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "file.src.storage.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Checked the asset and its decorative use next to the basket heading.",
+      "file": "ui/icons/basket.svg:2",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "file.ui.icons.basket.svg",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Reviewed static markup, the module entry point, and the synchronous initialization path.",
+      "file": "ui/checkout.html:16-42",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "screen.checkout.startup",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Checked row generation and named controls when there is more than one cart line.",
+      "file": "ui/checkout.js:23-38",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "screen.checkout.multiple",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Checked the transition from one cart line to an empty summary and persisted empty array.",
+      "file": "ui/checkout.js:31-44",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "screen.checkout.last-removed",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Checked that changing the code calls repricing and updates the displayed amounts.",
+      "file": "ui/checkout.js:40-44",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "screen.checkout.promo-applied",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Exercised the response path that writes confirmation to the status region.",
+      "file": "ui/checkout.js:67-73",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "screen.checkout.success",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Exercised a failed response and confirmed the retry message goes to the status region.",
+      "file": "ui/checkout.js:74-75",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "screen.checkout.request-error",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "A single addition can exceed the new 10-unit line limit",
+      "detail": "Adding 11 jars of honey to an empty cart creates an 11-unit line because the quantity validator still accepts up to 99 and honey has 12 in stock. Checkout also accepts and displays a single saved line for 11 jars through the same function.",
+      "file": "SPEC.md:4, src/cart.js:12-20, src/cart.js:25-26, src/catalog.js:4, ui/checkout.js:9-14",
+      "severity": "must",
+      "recommendation": "Apply the inclusive 1-to-10 limit when accepting a new cart line, including during restore.",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Report 417 was checked against the cart, screen, and serialized order request. The verified display issue and submission evidence are recorded in f-0004.",
+      "file": "reports/bug-417.md:5-7, ui/checkout.js:71",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "file.reports.bug-417.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Review coverage note",
+      "detail": "Verified that the exact strings SAVE10 and FREESHIP apply, and that case variants and added spaces are rejected as specified.",
+      "file": "SPEC.md:6, src/discount.js:2-9, src/discount.js:12-21",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "file.src.discount.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 1
+      }
+    }
+  ]
+}

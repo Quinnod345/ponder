@@ -1,0 +1,37 @@
+I reviewed every file in the folder against SPEC.md and found 12 spec-breaking bugs, 3 other crash or integrity problems and 7 UX or accessibility defects. All but the UI ones were confirmed by running the `src/` modules under node; the UI ones were checked by tracing the exact lines, since I couldn't run a browser. I didn't edit any source file.
+
+The ponder session `checkout-code-vs-spec-md-2026-12-12` finished as converged after 4 passes. It covers 14 of 14 requirement units, and its ledger reconciles. The ledger is in `.ponder/checkout-code-vs-spec-md-2026-12-12/`, and `report.md` is there too.
+
+## SPEC violations (must fix)
+| Finding | Evidence |
+|---|---|
+| Quantity 0 is accepted, but SPEC says 1–99. | `src/cart.js:13` |
+| A line can pass 99 because only the added amount is checked. Adding 40 oats three times gives 120. | `src/cart.js:23` |
+| Stock is checked against the added amount, not the line total. 8 coffee plus 1 more leaves 9 against a stock of 8. | `src/cart.js:20` |
+| "Remove one" lowers the quantity but not the line price, so the price, subtotal and total never change. | `src/cart.js:34`, `:40` |
+| Discount codes are matched exactly, so `save10` and ` SAVE10 ` give no discount. | `src/discount.js:9` |
+| Free shipping tests the undiscounted subtotal. A 5199 basket with SAVE10 is 4679 but ships free. | `src/totals.js:18` |
+| Tax is charged on shipping as well. | `src/totals.js:19` |
+| Tax is floored, not rounded half-up. A single 1199 coffee is taxed 143; the spec value is 96. | `src/totals.js:19` |
+| The email field has only a placeholder, no visible label. | `ui/checkout.html:33` |
+| Validation errors are a red border only: no text, no `aria-invalid`, not announced, no focus move. | `ui/checkout.js:47-49`, `ui/styles.css:40-50` |
+| "Place order" is a `div`: it can't be focused, isn't a button, and Enter in a field doesn't submit. | `ui/checkout.html:38`, `ui/checkout.js:80` |
+| `*:focus { outline: none }` removes the focus ring, so the Remove buttons show no focus at all. | `ui/styles.css:44-46` |
+
+## Crashes and data integrity
+- **Corrupt saved cart:** A malformed saved cart (`null`, an object, or an array containing `null`) throws at load, outside the try block, so the page never renders (`src/storage.js:16`, `ui/checkout.js:10`).
+- **Inherited SKU name:** A saved SKU like `constructor` passes the product check and gives a NaN price, so every total shows `$NaN.NaN` (`src/cart.js:18-19`).
+
+## UX and accessibility
+- **Duplicate orders:** There is no in-flight guard, so a double click posts two orders (`ui/checkout.js:55-77`). I rated this must.
+- **Empty basket:** An empty basket can be ordered (`ui/checkout.js:58-65`) and shows no empty message (`ui/checkout.js:21-44`).
+- **After success:** The basket and the "Thanks" text stay on screen, so the same order can be placed again (`ui/checkout.js:51-53`, `:73`).
+- **Remove focus:** Remove rebuilds the list, so focus is lost, and the new totals aren't announced (`ui/checkout.js:23`, `:34`).
+- **Discount code feedback:** An unknown or mistyped discount code gives no feedback (`ui/checkout.js:40-44`).
+- **Dropped lines:** Saved lines that no longer fit are dropped silently (`ui/checkout.js:10-16`).
+- **Weak email check:** The email check accepts any string containing `@` (`ui/checkout.js:60`).
+
+## Process notes
+- **Retracted finding:** I retracted one finding I had added: that an empty 2xx order response would be reported as a failure. Nothing in the repo shows the server does that.
+- **ID slip:** In pass 3's recorded argument I called the `constructor` finding f-0023; it is f-0024.
+- **Files I created:** I created `.ponder/` and `.ponder/tmp/checkout-spec-lens.md`, the custom rubric. It uses SPEC clauses as units because the built-in UI lens has no place for the arithmetic bugs.

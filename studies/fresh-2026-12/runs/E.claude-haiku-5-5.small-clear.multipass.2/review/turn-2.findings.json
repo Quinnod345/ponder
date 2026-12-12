@@ -1,0 +1,158 @@
+{
+  "findings": [
+    {
+      "title": "Remove one does not update the line total, so prices and totals go stale",
+      "detail": "removeOne() decrements line.qty but never recomputes line.lineTotal. subtotal() (src/cart.js:40) sums lineTotal, and the line label (ui/checkout.js:27) displays lineTotal, so both stay at the old value until the page reloads (loadLines re-adds the line and recomputes it). Verified by running the module: 3 x oats-1kg, then removeOne gives qty 2 but lineTotal 1197 (should be 798) and subtotal 1197. Breaks SPEC.md item 7.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "After decrementing, set line.lineTotal = line.qty * cart.catalog[sku].priceCents, or derive lineTotal from qty and the catalogue price everywhere instead of storing it. Add a test: add 3, remove one, expect subtotal 2 x price."
+    },
+    {
+      "title": "Free-shipping threshold is checked against the pre-discount subtotal",
+      "detail": "SPEC.md item 4 says shipping is free when the discounted subtotal is $50.00 or more. shippingFor() is called with the raw subtotal (src/totals.js:18), and the threshold comparison at src/totals.js:11 uses that same raw value. Verified: a raw subtotal of 5000 with SAVE10 gives discounted 4500 and shipping 0, but the spec requires shipping of 599.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Compute discounted = applyDiscount(raw, code) first, then call shippingFor(discounted, code). Keep the FREESHIP check inside shippingFor."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "SPEC.md item 5 says tax is 8% of the discounted subtotal and shipping is not taxed. The code computes tax on (discounted + shipping) at src/totals.js:19. Verified: a 1299-cent subtotal with no code gives shipping 599 and tax 151. The spec gives tax 104 (8% of 1299, rounded half-up).",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Base the tax only on discounted: tax = roundHalfUp(discounted * 8 / 100) in integer arithmetic. Keep shipping out of the tax base."
+    },
+    {
+      "title": "Tax is rounded down instead of half-up",
+      "detail": "SPEC.md item 5 requires rounding half-up to the cent. src/totals.js:19 uses Math.floor, so any fractional cent is dropped. Verified: a discounted subtotal of 1299 with FREESHIP gives tax 103, but the spec requires 104 (103.92 rounded half-up).",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer arithmetic for half-up rounding of a non-negative integer: tax = Math.floor((discounted * 8 + 50) / 100). Keep the float TAX_RATE out of the money path."
+    },
+    {
+      "title": "Discount codes are matched case-sensitively and without trimming",
+      "detail": "SPEC.md item 3 says codes are case-insensitive and ignore spaces before and after. lookupCode() does an exact CODES[input] lookup (src/discount.js:9). The UI passes the raw field value with no normalisation (ui/checkout.js:40 for totals and ui/checkout.js:70 for the order payload). Verified: 'save10' returns null and applyDiscount(1000, 'save10') returns 1000 instead of 900.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Normalise before lookup: const key = String(input).trim().toUpperCase(); return CODES[key] ?? null. Send the normalised code in the order payload too, so the server and the page agree."
+    },
+    {
+      "title": "addItem merges bypass the stock check and the 1-99 quantity limit",
+      "detail": "addItem() checks only the quantity being added: checkStock(product, qty) at src/cart.js:20 and the range check at src/cart.js:13. When the SKU is already in the cart, line.qty += qty at src/cart.js:23 can push the line past stock and past 99. Verified: honey-340 has stock 12. Adding 12 twice gives qty 24. SPEC.md item 6 says a line never holds more than the stock 'however the items were added'. The UI reaches addItem only through loadLines (ui/checkout.js:10-12), so the bug is directly reachable from the page only if saved storage contains duplicate SKUs. The cart API is wrong either way.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute next = (line ? line.qty : 0) + qty. Validate next with isValidQuantity() and checkStock(product, next) before changing the line. Add a test for adding the same SKU twice."
+    },
+    {
+      "title": "Quantity 0 is accepted as valid",
+      "detail": "isValidQuantity() allows qty >= 0 (src/cart.js:13), but SPEC.md item 1 requires 1 to 99. Verified: addItem(cart, 'oats-1kg', 0) creates the line {qty: 0, lineTotal: 0}, which stays in the cart and renders as 'x 0'. Saved storage with qty 0 would also be restored this way.",
+      "file": "src/cart.js:13",
+      "severity": "should",
+      "recommendation": "Change the lower bound to qty >= 1. Make the restore loop drop saved lines that fail validation (it already catches exceptions, so this follows from the same change)."
+    },
+    {
+      "title": "Inherited object keys pass the catalogue lookup and produce NaN totals",
+      "detail": "addItem() looks up cart.catalog[sku] on a plain object and only rejects null or undefined (src/cart.js:18-19). Inherited keys such as '__proto__', 'constructor' and 'toString' return a non-null value, so they are accepted as products. Verified by running the module: addItem(cart, '__proto__', 1) creates a line with lineTotal null (NaN), and orderTotals() then returns subtotal NaN and tax NaN. The page reaches this through saved storage (ui/checkout.js:10-12), which the same origin can write, and the NaN value is then saved again by saveCart. formatCents(NaN) displays as '$NaN.NaN'. The line label also shows 'undefined' (ui/checkout.js:25-30).",
+      "file": "src/cart.js:18",
+      "severity": "should",
+      "recommendation": "Use an own-property check: if (!Object.hasOwn(cart.catalog, sku)) throw new Error(...). Also drop saved lines whose sku is not a known product before they reach the cart."
+    },
+    {
+      "title": "Email field has no visible label",
+      "detail": "SPEC.md item 8 requires every field to have a visible label. The email input at ui/checkout.html:33 has only a placeholder, and no <label for=\"email\"> exists anywhere in the markup. Placeholder text disappears on input and is not a label.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> above the input, matching the other fields. The placeholder can stay as a hint or be removed."
+    },
+    {
+      "title": "Validation errors are shown only as a red border, with no text and no announcement",
+      "detail": "SPEC.md item 8 requires errors to be explained in text next to the field and announced to screen reader users. showError() (ui/checkout.js:47-49) only adds the 'invalid' class, and the CSS (ui/styles.css:40-42) only changes the border colour. There is no error message element, no aria-invalid, no aria-describedby, and nothing written to the role=status region (ui/checkout.html:39) for validation failures. The validation loop at ui/checkout.js:58-65 returns silently.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "For each field, render a text error next to it with an id. Set aria-invalid=\"true\" and aria-describedby on the input when it is in error. Put a summary in a live region (or move focus to the first invalid field) so screen reader users hear the problem."
+    },
+    {
+      "title": "Place order is a non-focusable div, so keyboard users cannot place an order",
+      "detail": "The Place order control is <div class=\"place-order\"> (ui/checkout.html:38). It has no button role and no tabindex, and it is wired only to a click handler (ui/checkout.js:80). Keyboard users cannot reach it with Tab, and Enter and Space do nothing. SPEC.md item 8 requires everything to work with the keyboard alone.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a real <button type=\"submit\"> inside the form, and handle the form's submit event with preventDefault() and submitOrder(). Keep the existing CSS class on the button."
+    },
+    {
+      "title": "Keyboard focus indicator is removed or nearly invisible",
+      "detail": "SPEC.md item 8 requires keyboard focus to always be visible. ui/styles.css:44-46 applies '*:focus { outline: none; }' to every element. The only replacement for inputs is a border colour change from #767676 to #1a6b3c (ui/styles.css:48-50). Measured contrast between those two colours is 1.44:1, against the 3:1 WCAG 1.4.11 requires for focus indicators. The 'Remove one' buttons (ui/checkout.js:28-30) have no focus style at all, so their focus is invisible.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the global outline rule. Add a visible :focus-visible style for buttons, inputs and links, for example outline: 2px solid var(--accent) with outline-offset: 2px, so it has at least 3:1 contrast against the background."
+    },
+    {
+      "title": "Keyboard focus is lost after Remove one",
+      "detail": "Each 'Remove one' click calls render() (ui/checkout.js:31-35), which replaces every list item with replaceChildren (ui/checkout.js:23). The button that had focus is removed from the DOM, so focus drops to the document body. A keyboard user must tab from the top of the page after every removal.",
+      "file": "ui/checkout.js:23",
+      "severity": "should",
+      "recommendation": "After re-rendering, move focus to the 'Remove one' button for the same line if it still exists, or to the next line, or to the list heading if the list is empty."
+    },
+    {
+      "title": "Corrupted saved cart data stops the whole page from rendering",
+      "detail": "loadLines() returns JSON.parse output with no shape check (src/storage.js:16). The for...of loop in ui/checkout.js:10 is outside the try block at ui/checkout.js:11, so errors from iterating or destructuring the saved value are not caught. Verified: a stored value of 'null' makes the for...of throw a TypeError before render() runs (ui/checkout.js:81), so the page shows no lines and no totals. A stored '{}' is not iterable and fails the same way, as does an array containing null.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "In loadLines(), return [] unless the parsed value is an array, and keep only entries that are objects. Or move the whole loop into the try block."
+    },
+    {
+      "title": "Unrecognised discount codes give no feedback, and totals change silently",
+      "detail": "When a code is not recognised, lookupCode() returns null silently (src/discount.js:7-10). The only handler on the code field is render() (ui/checkout.js:79). It recalculates the totals with no message and no live-region update, so a customer who mistypes SAVE10 sees the same total and no explanation.",
+      "file": "ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Show a text message next to the discount field such as 'Code not recognised' or 'SAVE10 applied', in a live region so screen reader users also hear it. Announce the new total when a code changes it."
+    },
+    {
+      "title": "An empty basket can still be submitted",
+      "detail": "submitOrder() checks only the name and email fields (ui/checkout.js:55-65), not whether cart.lines is empty. It sends an order with lines: [] to the server (ui/checkout.js:67-72). The server is not in this folder, so the effect there is unknown.",
+      "file": "ui/checkout.js:55",
+      "severity": "should",
+      "recommendation": "Refuse to submit when cart.lines is empty. Show a message such as 'Your basket is empty', and disable the Place order control while the basket is empty."
+    },
+    {
+      "title": "Nothing stops duplicate submissions while an order is in flight",
+      "detail": "Each click on the Place order control runs submitOrder() (ui/checkout.js:80) and calls sendOrder() again (ui/checkout.js:67). There is no in-flight flag, no disabled state and no busy indicator. On a slow connection a double click sends two orders.",
+      "file": "ui/checkout.js:55",
+      "severity": "should",
+      "recommendation": "Set a submitting flag at the start and clear it in finally. Disable the submit button while it is set and mark the form aria-busy."
+    },
+    {
+      "title": "Basket is not cleared after a successful order",
+      "detail": "After a successful sendOrder(), the page shows 'Thanks!' (ui/checkout.js:73), but cart.lines and the saved localStorage entry are not cleared. saveCart is called only from removeOne (ui/checkout.js:33). Reloading the page shows the same basket again, which invites a duplicate order.",
+      "file": "ui/checkout.js:73",
+      "severity": "should",
+      "recommendation": "After success, empty cart.lines, call saveCart(cart), and re-render. Keep the confirmation message visible."
+    },
+    {
+      "title": "Saved lines that no longer fit stock are dropped silently",
+      "detail": "When saved quantity exceeds current stock, checkStock throws (src/inventory.js:5-7 via src/cart.js:20), and the catch at ui/checkout.js:13-14 discards the whole line with no message. The customer loses the line without knowing why. The stale entry also stays in storage until the next removal, because saveCart runs only from removeOne (ui/checkout.js:33). SPEC.md item 6 is met, since the line is not kept above stock, but the customer is not told.",
+      "file": "ui/checkout.js:13",
+      "severity": "could",
+      "recommendation": "Clamp the line to available stock, or keep it and show a note such as 'Only 3 of Wildflower honey left'. Save the cleaned cart back to storage after loading."
+    },
+    {
+      "title": "Email check accepts values such as '@' or 'a@'",
+      "detail": "The only email check is value.includes('@') (ui/checkout.js:60). The form is novalidate, so the browser's type=\"email\" validation is off. A value such as '@' or 'a@' passes and is sent to the server.",
+      "file": "ui/checkout.js:60",
+      "severity": "could",
+      "recommendation": "Require a non-empty local part and a dotted domain, for example with a simple pattern such as /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/, and let the server make the final decision."
+    },
+    {
+      "title": "Field errors are never cleared as the customer corrects them",
+      "detail": "The 'invalid' class is added on submit (ui/checkout.js:61) and removed only at the start of the next submit (ui/checkout.js:51-53). An error stays red and marked after the customer has fixed the field, until they press Place order again.",
+      "file": "ui/checkout.js:51",
+      "severity": "could",
+      "recommendation": "Re-check a field on input or change once it has been marked invalid, and clear its error state as soon as it passes."
+    },
+    {
+      "title": "Empty basket shows an empty list with no explanation",
+      "detail": "When there are no lines, render() produces an empty <ul id=\"lines\"> (ui/checkout.js:23) and the totals read $0.00. Nothing tells the customer the basket is empty.",
+      "file": "ui/checkout.js:23",
+      "severity": "could",
+      "recommendation": "Render a short 'Your basket is empty' message in place of the list when cart.lines.length is 0."
+    }
+  ]
+}

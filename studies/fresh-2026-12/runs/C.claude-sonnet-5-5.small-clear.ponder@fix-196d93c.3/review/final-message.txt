@@ -1,0 +1,42 @@
+I found 12 correctness and spec bugs and 8 UX or accessibility defects in the checkout code. I also logged 7 lower-severity items and healthy-unit notes.
+
+All 27 findings are in the ponder ledger. The session converged after 3 passes, with all 18 units graded and every SPEC requirement mapped to at least one unit. The ledger reconciles, and the full report is at `.ponder/checkout-code-vs-spec-md-2026-12-12/report.md`. No source file was changed.
+
+I reproduced the logic bugs by running the code in scratch modules. On the original source, 9 of 12 spec-derived cases fail with exactly the numbers below. With my recommended fixes applied to a scratch copy, all 12 pass. I couldn't render the UI in a browser here, so those findings rest on the markup, DOM behaviour and computed colour contrast.
+
+## Correctness bugs against SPEC.md
+
+| # | Bug | Evidence |
+|---|---|---|
+| 1 | **SPEC 7:** Remove one lowers the quantity but not the stored line total. 3 honey minus one still shows 2547 instead of 1698. | `src/cart.js:34`, `src/cart.js:40`, `ui/checkout.js:27` |
+| 2 | **SPEC 4:** Free shipping is tested on the undiscounted subtotal. 5298 with `SAVE10` gives shipping 0, but should be 599. | `src/totals.js:18` |
+| 3 | **SPEC 5:** Tax is charged on shipping too. Coffee ×1 with no code gives tax 143, but should be 96. | `src/totals.js:19` |
+| 4 | **SPEC 5 and 2:** Tax is floored using a float `0.08` instead of rounded half-up. 1199 gives 95, but should be 96. | `src/totals.js:7`, `src/totals.js:19` |
+| 5 | **SPEC 3:** Codes are matched exactly. `save10` and ` SAVE10 ` get no discount. | `src/discount.js:9`, `ui/checkout.js:40`, `ui/checkout.js:70` |
+| 6 | **SPEC 6 and 1:** Stock is checked against the amount being added, not the resulting quantity. Honey (stock 12) accepts 8 and then 8, giving a line of 16. The 99 cap is never checked against the sum either. | `src/cart.js:20-24`, `ui/checkout.js:10-16` |
+| 7 | **SPEC 1:** Quantity 0 is accepted, and a line that starts at 0 goes to -1 and is never removed. | `src/cart.js:13`, `src/cart.js:35` |
+| 8 | The page script throws at load if saved cart JSON has the wrong shape (`{}` or `[null]`). The summary and handlers never install, so the page stays broken across reloads. | `ui/checkout.js:10-16`, `src/storage.js:16` |
+
+## UX and accessibility defects
+
+All of these are SPEC 8 failures except the last four.
+
+- **No email label:** the email field has only a placeholder (`ui/checkout.html:33`).
+- **Place order is a `<div>`:** it isn't focusable and can't be used from the keyboard, and Enter doesn't submit the form (`ui/checkout.html:38`, `ui/checkout.js:80`).
+- **Focus ring removed:** `*:focus{outline:none}` leaves the Remove one buttons with no focus indicator (`ui/styles.css:44-50`). Inputs only get a 1px colour change, measured at 1.44:1 between focused and unfocused.
+- **Errors are a red border only:** there is no text, no `aria-invalid`, nothing announced and no focus move (`ui/checkout.js:47-65`). A focused invalid field also turns green again, because `input:focus` overrides `input.invalid`.
+- **Duplicate orders:** there is no in-flight guard, and the cart isn't cleared after success, so a double click or reload re-sends the order (`ui/checkout.js:55-77`).
+- **Empty basket:** it has no designed state, and submitting it posts `{lines: []}` and shows "Thanks!" (`ui/checkout.js:55-73`).
+- **Focus is lost after Remove one,** because the whole list is rebuilt (`ui/checkout.js:23-39`).
+- **Discount code feedback:** the code gives no accepted or rejected feedback, and totals changes aren't announced (`ui/checkout.js:79`, `ui/checkout.html:20-25`).
+
+## Lower severity
+
+- **Inherited catalogue keys:** `addItem` accepts inherited keys such as `constructor`, which produces a NaN line total.
+- **Email check:** it only requires an `@`.
+- **Dropped saved lines:** saved lines that no longer fit are dropped at load with no message.
+- **`sendOrder`:** it may report failure after a successful POST if the response body isn't JSON. This is a hypothesis; there's no backend here to check.
+
+The common thread is that each rule is built to its shape but wrong at the operand it names, and the repo has no tests. The 12-case spec script I used is at `.ponder/tmp/chk/spec.mjs`, and each ledger finding gives the fix and a check for it.
+
+The `apply --dry-run` plan covers the 17 findings at "should" or above. I used a custom lens that merges the `code` and `ui` rubrics, because one session takes one lens. I read all of `ponder-skill/` and left it unmodified.

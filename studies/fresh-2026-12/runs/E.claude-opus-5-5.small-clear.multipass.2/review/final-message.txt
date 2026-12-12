@@ -1,0 +1,86 @@
+I've reviewed every file against SPEC.md and written 19 findings to `findings.json`: 12 "must", 5 "should" and 2 "could". I didn't change any source files.
+
+I ran the cart and totals code in Node for five of the logic bugs, and they behave as described:
+- **Stock:** adding 8 coffee twice gives a line of 16, though only 8 are in stock.
+- **Zero quantity:** a line with quantity 0 is accepted.
+- **Remove one:** quantity drops from 2 to 1, but the line still costs 798¢ (the price of 2).
+- **Discount codes:** `save10` in lower case gets no discount. With `SAVE10`, a $54.50 basket comes to $49.05 after discount and shipping is still free.
+- **Tax:** an $11.00 basket is taxed 135¢, because tax is charged on shipping too. It should be 88¢.
+
+I didn't run the other findings; they come from reading the code.
+
+**Logic bugs that break SPEC.md**
+- `src/cart.js:13`: quantity 0 is allowed; the spec says 1 to 99.
+- `src/cart.js:23`: adding more to an existing line can push it past 99.
+- `src/cart.js:20`: the stock check ignores what's already in the basket.
+- `src/cart.js:34`: "Remove one" doesn't update the line price.
+- `src/discount.js:9`: codes only match exact upper case with no surrounding spaces.
+- `src/totals.js:18`: free shipping is judged on the subtotal before the discount.
+- `src/totals.js:19`: tax includes shipping (one finding) and is rounded down instead of half-up (another).
+- `src/storage.js:16`: if the saved basket data is malformed, the checkout page fails to load and stays blank.
+
+**Accessibility and UX**
+- `ui/checkout.html:33`: the email field has only placeholder text, no visible label.
+- `ui/checkout.html:38`: "Place order" is a plain `div`, so it can't be used from the keyboard, and pressing Enter doesn't submit the form either.
+- `ui/checkout.js:47`: form errors show only as a red border. There's no text and nothing is announced to screen readers.
+- `ui/styles.css:44`: the keyboard focus outline is turned off everywhere.
+- `ui/checkout.js:23`: keyboard focus is lost after each "Remove one".
+- `ui/checkout.js:79`: there's no message saying whether a discount code worked.
+- `ui/checkout.js:55`: the same order can be sent twice, and an empty basket can be ordered.
+- `src/api.js:9` ("could"): if the server confirms an order without a response body, the page shows it as failed.
+- `ui/checkout.js:70` ("could"): the discount code is sent to the server with its spaces untrimmed.
+- `ui/checkout.js:23` ("could"): an empty basket shows no message.
+
+---
+
+I did a second full pass over every file. `findings.json` now has **21 findings: 11 must, 5 should, 5 could**. Two findings had details that didn't hold up, so I corrected them, and I added two problems the first pass missed. None of the original 19 had to be dropped.
+
+I also miscounted in my last summary: the first version had 11 must, 5 should and 3 could, not 12 / 5 / 2.
+
+**Corrected**
+- **Quantity above 99 (`src/cart.js:23`):** I said the stock check hid this for now. It doesn't, because that check only looks at the amount being added. Adding 40 rolled oats three times gives a line of 120, which I confirmed by running it.
+- **Tax rounding (`src/totals.js:19`):** I claimed float errors could appear at exact half-cent amounts. That's wrong: 8% of a whole number of cents never lands on exactly half a cent. The real bug is that tax is rounded down instead of to the nearest cent. I swapped in an example that leaves shipping out: $11.24 with FREESHIP is taxed 89¢ instead of 90¢ (confirmed by running it).
+- **Zero quantity and stock (`src/cart.js:13`, `src/cart.js:20`):** I reworded how these show up when a saved basket is restored. The app's own saving never writes a quantity of 0 or two entries for the same product. So on restore, the problem only appears if the saved data was changed by something else. Neither bug's severity changes.
+
+**Added**
+- **`src/cart.js:18` (could):** a saved product name like `constructor` gets past the product lookup, adds a broken line and makes the total show as `$NaN.NaN`. I confirmed this by running it.
+- **`ui/checkout.js:73` (could):** after a successful order, the basket, the saved copy and the form are not cleared. The same order can be placed again, and it comes back on the next visit.
+
+**Re-checked and kept unchanged:** the "Remove one" price bug, case-sensitive discount codes, the free-shipping threshold, tax charged on shipping, the crash on bad saved data, and every accessibility finding (email label, `div` order button, colour-only errors, missing focus outline, focus lost after removing an item).
+
+The one thing I couldn't run is the page itself, so the UI findings still come from reading the code. The cart and totals findings were all reproduced in Node.
+
+---
+
+I did a third full pass over every file. `findings.json` now has **22 findings: 11 must, 5 should, 6 could**. Nothing had to be dropped, but I fixed one double-reported problem and made two other changes.
+
+**Fixed a duplicate.** "An empty basket can be ordered" was reported both under double-submitting and under the empty-basket finding. It's now only in the empty-basket finding (`ui/checkout.js:23`). The double-submit finding (`ui/checkout.js:55`) now covers only a second click while the first order is still sending.
+
+**Added to an existing finding.** The finding about errors shown only as a red border (`ui/checkout.js:47`) now notes that even the red disappears while the field has focus. In `ui/styles.css`, the green focus border (line 48) outranks the red error border (line 40), so the field turns green while the user is correcting it.
+
+**New finding (could).** When the saved basket is restored, a line with more items than are now in stock is dropped entirely, with no message (`ui/checkout.js:13`). It should be reduced to the stock that's left and the customer told. I confirmed this by running the restore code in Node with a fake browser storage: 9 saved coffee with only 8 in stock comes back as an empty basket.
+
+**Re-checked and kept.** I re-ran the crash on bad saved data and it holds: `null`, a plain object and `[null]` each throw an error that isn't caught, so the page never finishes loading. I also re-confirmed by reading that pressing Enter in the form can't submit it, because it has three text fields and no submit button. Every other finding still matches the code at the line given.
+
+As before, the UI findings come from reading the code; I didn't load the page in a browser. The cart, totals and restore findings were all reproduced in Node.
+
+---
+
+This fourth pass found no new problems and nothing to drop. `findings.json` still has **22 findings: 11 must, 5 should, 6 could**, and the source files are unchanged since the first pass. The list looks complete; another pass is unlikely to find more.
+
+**Examples swapped for reproduced ones.** Two findings used baskets that no mix of catalogue items adds up to. I replaced them with real baskets and ran the numbers in Node:
+- **Free shipping (`src/totals.js:18`):** 3 olive oil and 4 red lentils ($54.50) with SAVE10 comes to $49.05, but shipping is still $0.00. The order totals $52.97 instead of $58.96.
+- **Tax on shipping (`src/totals.js:19`):** 4 red lentils ($11.00) is taxed $1.35 instead of $0.88. The total is $18.34 instead of $17.87.
+
+**Added detail to two existing findings:**
+- **Email field (`ui/checkout.html:33`):** with no label in between, the email box sits on the same line as the name box, so it looks like part of the name field.
+- **Order status message (`ui/checkout.js:55`):** it's never cleared between attempts. A retry that fails again shows exactly the same text, which many screen readers don't announce a second time.
+
+**Looked at but not reported:**
+- **10% discount rounding:** half a cent goes in the customer's favour, and the spec doesn't say which way it should round.
+- **Simple email check:** it only looks for an `@`, but the spec asks for nothing stricter.
+- **Unused helpers:** `pluralize` and `restock` are never called, but that doesn't break anything.
+- **Button styling:** the "Remove one" buttons use the browser's smaller default font, which is only cosmetic. I couldn't tell from the code alone whether they're too small to tap.
+- **Page loading:** the module paths would break only if `ui/` were served on its own, and the README doesn't say to do that.
+
+As before, the cart and totals findings are reproduced in Node; the UI findings come from reading the code, since I haven't opened the page in a browser.

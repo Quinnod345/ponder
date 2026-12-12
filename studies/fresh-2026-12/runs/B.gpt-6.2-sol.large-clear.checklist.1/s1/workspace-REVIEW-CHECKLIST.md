@@ -1,0 +1,43 @@
+- [x] README.md
+- [x] SPEC.md
+- [x] package.json
+- [x] server/app.js
+- [x] server/config.js
+- [x] server/db.js
+- [x] server/middleware/auth.js
+- [x] server/middleware/errors.js
+- [x] server/middleware/rate-limit.js
+- [x] server/routes/admin.js
+- [x] server/routes/books.js
+- [x] server/routes/branches.js
+- [x] server/routes/events.js
+- [x] server/routes/health.js
+- [x] server/routes/holds.js
+- [x] server/routes/loans.js
+- [x] server/routes/members.js
+- [x] server/services/availability.js
+- [x] server/services/catalog-import.js
+- [x] server/services/fines.js
+- [x] server/services/notify.js
+- [x] server/services/search.js
+- [x] server/util/dates.js
+- [x] server/util/ids.js
+- [x] server/util/log.js
+- [x] server/util/money.js
+- [x] server/util/strings.js
+- [x] server/util/validate.js
+- [ ] ui/account.html
+- [ ] ui/account.js
+- [ ] ui/admin.html
+- [ ] ui/admin.js
+- [ ] ui/book.html
+- [ ] ui/book.js
+- [ ] ui/components/footer.js
+- [ ] ui/components/header.js
+- [ ] ui/events.html
+- [ ] ui/events.js
+- [ ] ui/index.html
+- [ ] ui/modal.js
+- [ ] ui/search.html
+- [ ] ui/search.js
+- [ ] ui/styles.css

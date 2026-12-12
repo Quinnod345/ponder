@@ -1,0 +1,28 @@
+I wrote 16 findings to `findings.json`. I read all 15 files, and I ran the cart, totals and discount logic in memory to confirm the logic bugs. I did not edit any source files. I did not open the page in a browser, so the accessibility findings come from reading the HTML, CSS and JS. The focus contrast ratio (about 1.4:1) is my own calculation.
+
+**Must fix (spec-breaking or money-affecting):**
+- **Remove one doesn't update prices** (`src/cart.js:34`): `lineTotal` isn't recomputed. Two honeys, then remove one: subtotal stays at 1698, not 849.
+- **Stock and 99 cap bypassed** (`src/cart.js:20`): only the incoming quantity is checked. Honey (stock 12) added 12 + 12 gives qty 24.
+- **Shipping uses the pre-discount subtotal** (`src/totals.js:18`): a $51.99 basket with SAVE10 ships free, but the spec says it should pay $5.99.
+- **Tax includes shipping and rounds down** (`src/totals.js:19`): one honey gives tax 115; the spec gives 68.
+- **Discount codes are case- and space-sensitive** (`src/discount.js:9`): `save10` and ` SAVE10 ` are rejected.
+- **Email field has no label** (`ui/checkout.html:33`): it has only a placeholder.
+- **Validation errors are colour only** (`ui/checkout.js:47`): no text, no `aria-invalid`, nothing announced.
+- **Place order is a `<div>`** (`ui/checkout.html:38`): keyboard users can't submit.
+- **Focus outline removed** (`ui/styles.css:44`): `*:focus { outline: none }` with no replacement.
+
+**Should fix:**
+- Zero quantity accepted (`src/cart.js:13`).
+- A malformed saved cart throws and blanks the page (`src/storage.js:16`, `ui/checkout.js:10`). I reproduced it with `[null]`.
+- Focus is lost after "Remove one" (`ui/checkout.js:23`).
+- Invalid discount codes give no feedback (`ui/checkout.js:40`).
+- Double submission, and the basket isn't cleared after success (`ui/checkout.js:73`).
+- An empty basket can be ordered (`ui/checkout.js:55`).
+
+**Could fix:**
+- Totals changes aren't announced (`ui/checkout.html:20`).
+
+**Choices I made:**
+- I counted the spec requirement on focus visibility and labels as must, since the spec states them explicitly.
+- I rated the storage crash should, not must, because it needs corrupted storage. Its effect is a blank checkout until storage is cleared.
+- The sandbox blocked writes to `$TMPDIR` and heredocs, so I evaluated the source in memory from a `node -e` script. The source files were only read.

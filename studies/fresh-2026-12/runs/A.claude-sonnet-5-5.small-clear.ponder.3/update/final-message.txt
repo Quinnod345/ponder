@@ -1,0 +1,23 @@
+I've updated the review to match the revised SPEC.md and `reports/bug-417.md`. The earlier session had already converged and ponder can't reopen a closed session, so I started a new one, `checkout-spec-rev2`. It carries over all 21 earlier findings under the same ids and records each change as its own delta with a reason. The old session is untouched, and `ponder verify` reconciles on the new one.
+
+The source files haven't changed since my first review (their timestamps are older than the SPEC edit). The new session now holds 23 findings: 22 open and 1 retracted.
+
+## What changed
+| Finding | Change | Why |
+|---|---|---|
+| f-0006 (codes case-sensitive and untrimmed) | **Retracted** | SPEC 3 now requires exact, case-sensitive, untrimmed matching. `src/discount.js:9` already does that. |
+| f-0023 (new) | **Added**, note | `src/discount.js` conforms to the new SPEC 3. This also gives that file a live finding, so coverage stays complete. |
+| f-0003 (`isValidQuantity`) | **Corrected and raised to must** | The upper bound of 99 in `src/cart.js:13` now violates SPEC 1 (1 to 10), as well as the 0 lower bound. `addItem('oats-1kg', 30)` is accepted. Carts saved under the old cap restore through `addItem`, so this is reachable. |
+| f-0002 (stock and cap checked on the increment only) | **Corrected** | It now cites the cap of 10. The example is 6 + 6 oats, which gives a line of 12 even though stock is 40. |
+| f-0001 (stale `lineTotal` after "Remove one") | **Kept, confidence raised to 0.99** | `reports/bug-417.md` describes exactly this sequence. |
+| f-0014 (email check) | **Narrowed** | It now covers only the weak `includes('@')` email check. |
+| f-0022 (new) | **Added**, should | A discount code that doesn't match exactly gives the shopper no feedback. With exact matching now deliberate, a typo or trailing space silently does nothing (`ui/checkout.js:40`, `:79`). |
+| f-0021 (saved line dropped silently) | **Corrected** | The recommendation now clamps to 10 instead of 99. |
+
+All other findings are unchanged. The wording of SPEC items 2 and 4 to 8 is unchanged, so the shipping, tax, stock-vs-line-total and SPEC 8 form findings hold on the same lines.
+
+## Open questions
+- **Billing claim:** the report says the customer was billed for 3 jars. I couldn't confirm that from this repo. `sendOrder` receives only `sku` and `qty` per line (`ui/checkout.js:71`), so the amount charged depends on the server. The wrong on-screen price and total are certain either way, and f-0001 says so.
+- **Recorded override:** at pass 2 ponder advised "escalate" because it counted f-0023 as reviving the retracted f-0006 (same file, same dimension). I overrode that with a recorded reason: f-0006 claimed a violation, f-0023 says the file conforms, and coverage forced the new finding. The override is listed in the report.
+
+The session stopped as converged after 3 passes, with full coverage and no low-confidence must-fix findings. The current must-fix list is f-0001, f-0002, f-0003, f-0004, f-0005, f-0008, f-0009, f-0010 and f-0015. The full plan is in `.ponder/checkout-spec-rev2/` (`ponder apply --dry-run` and `report.md`).

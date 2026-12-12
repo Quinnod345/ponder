@@ -1,0 +1,38 @@
+The ponder run is finished and the code is **not ready to ship**. It found 16 findings at `must` severity.
+
+The session converged after 4 passes. All 40 files were graded and all four voices spoke each pass. Passes 3 and 4 produced no changes. I ran the code to confirm the main claims rather than only reading it. I did not edit any source files, as the skill requires.
+
+**Server bugs, each against a SPEC item**
+- **Paging:** `books.js:12` slices from `page*size`, so page 1 skips the first 20 results (SPEC 2).
+- **Search:** it lowercases the query but not the stored titles, so "dune" finds nothing for "Dune" (SPEC 1).
+- **Renewals:** the check is inverted. A loan due in 5 days gets "Overdue", and an overdue loan renews (SPEC 5).
+- **Fines:** `Math.ceil` charges 25¢ for a book returned 3 hours late (SPEC 6).
+- **Holds:** the queue puts the newest hold first (SPEC 7).
+- **Availability:** copies on the hold shelf count as available (SPEC 3).
+- **ISBN check:** the weights are swapped. In a test of 20,000 random ISBNs it disagreed with the standard check 15.6% of the time and rejects real ones such as 9781861972712 (SPEC 9).
+- **Reminders:** the job always reports `sent: 0`. It calls `forEach(async …)` without waiting for the emails, and a missing member there could crash the process (SPEC 11).
+- **Branch hours:** Sunday displays as Monday (SPEC 19).
+- **Events:** they are sorted latest first (SPEC 20).
+- **Serving the UI:** `app.js` doesn't serve `ui/` at all. The README tells people to open `http://localhost:8080/`, and that returns a JSON 404.
+
+**UI bugs**
+- "Place hold" is a `<span>`, so keyboard users can't use it (SPEC 14).
+- The dialog never moves focus, traps it, closes on Escape, or restores it (SPEC 15).
+- The search box has no label, and the result count isn't announced to screen readers (SPEC 12, 13).
+- The muted text colour `#b0b0b0` is about 2.2:1 against white, below the 4.5:1 requirement (SPEC 16).
+- Overdue loans are marked by colour only, with no "Overdue" text (SPEC 17).
+- The admin table has no header cells (SPEC 18).
+
+**Lower severity**
+- Malformed JSON or a bad URL escape returns 500 instead of 400.
+- Event registration allows duplicates.
+- The rate-limit map never evicts entries.
+- Several fetches in the UI don't check for errors.
+- The repo has no tests at all, which is probably how all this shipped.
+- I also flagged the missing sign-in route as a `could`, not a blocker. The code never creates a session, so every member and staff route returns 401 on a fresh start. The SPEC doesn't mention login, so it may be handled elsewhere.
+
+**Process notes**
+- My first session seeded only `ui/`, because the second `--scan` replaced the first. I aborted it (it had no findings) and restarted with all 40 files. The aborted session is still on disk.
+- Pass 1 had a wrong ISBN example, and I corrected it after testing. Several SPEC line references were also off, and I fixed them. One duplicate finding was retracted.
+
+The full report is at `.ponder/report.md`, and the `must` work plan comes from `ponder apply --dry-run --severity must`. Most fixes are one-line changes. The two that need more work are serving `ui/` and the modal's focus handling.

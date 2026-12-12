@@ -1,0 +1,46 @@
+I read all 42 files and found 21 problems: 10 behaviour bugs against SPEC.md, one smaller server issue, and 10 UI defects. The checklist and findings had nothing recorded, so I started from the beginning. `findings.json` now holds everything below, and every box in `REVIEW-CHECKLIST.md` is ticked. I didn't edit any source files.
+
+I ran the server's pure modules (ISBN check, fines, search, reminders) with `node -e` to confirm four of the bugs. I did not start the server or the UI, so the other findings come from reading the code.
+
+## Server bugs (against SPEC.md)
+
+| # | Spec | Where | Problem |
+|---|---|---|---|
+| 1 | 2 | `server/routes/books.js:12` | Page 1 skips the first page of results. `page` is 1-based, but the slice starts at `page * size`. |
+| 2 | 1 | `server/services/search.js:7` | Search is case-sensitive. The query is lowercased but titles and authors aren't. A book "Dune" returned 0 results for `dune`, `Dune` and `herbert`. |
+| 3 | 3 | `server/services/availability.js:6` | Copies on the hold shelf count as available. |
+| 4 | 5 | `server/routes/loans.js:31` | The renewal check is inverted. A loan that isn't due yet is refused with the "Overdue" message, and an overdue loan can be renewed. |
+| 5 | 6 | `server/services/fines.js:8` | `Math.ceil` charges for part-days. 3 hours late cost 25¢ and 25 hours late cost 50¢. |
+| 6 | 7 | `server/routes/holds.js:16` | The hold queue sorts newest first, so the last person to ask is served first. The queue position shown to the member is wrong too. |
+| 7 | 9 | `server/util/validate.js:23` | The ISBN-13 weights are swapped. Valid ISBN 9780131103627 was rejected and invalid 9780131103629 was accepted. |
+| 8 | 11 | `server/services/notify.js:16` | The reminder job always reports `sent: 0`. It uses `forEach(async …)` without waiting, and returns before the count changes. A missing member there would also crash Node. |
+| 9 | 19 | `server/routes/branches.js:4` | Weekday names start at Monday, so every day is shifted by one. |
+| 10 | 20 | `server/routes/events.js:7` | Events are sorted latest first. |
+| 11 | none | `server/app.js:53` and `:44` | Malformed JSON or a bad `%` in the URL returns a 500 and logs a stack trace instead of a 400. |
+
+Finding 11 also covers `server/services/catalog-import.js:14-16`, where a non-string title or ISBN gives a 500.
+
+## UI defects
+
+| # | Spec | Where | Problem |
+|---|---|---|---|
+| 12 | 14 | `ui/book.html:18` | "Place hold" is a `<span>`, so keyboard users can't reach it. |
+| 13 | 12 | `ui/search.html:16` | The search box has only a placeholder, no label. |
+| 14 | 13 | `ui/search.html:19` | The result count has no `role="status"` or `aria-live`, so it isn't announced. |
+| 15 | 15 | `ui/modal.js:4` | The dialog doesn't move focus in, trap it, close on Escape, or return focus afterwards. |
+| 16 | 16 | `ui/styles.css:7` | `--muted: #b0b0b0` on white is about 2.2:1 contrast, and it's the text colour of every normal loan. |
+| 17 | 17 | `ui/account.js:22` | Overdue loans are marked only by red text, not by the word "Overdue". |
+| 18 | 18 | `ui/admin.html:17` | The overdue table's header row uses `<td>` instead of `<th>`. |
+| 19 | none | `ui/account.js:16` | The account, admin, search and events pages don't check `res.ok`. A 401 or 429 makes `.map` throw and leaves a blank page. The same pattern is at `ui/admin.js:10-12`, `ui/search.js:13-16` and `ui/events.js:10-12`. |
+| 20 | none | `ui/styles.css:51` | Disabled Previous/Next buttons look the same as enabled ones. |
+| 21 | none | `ui/components/footer.js:6` | The footer points to branch pages that don't exist, and it only appears on the home page. |
+
+## Checked and fine
+
+- Staff-only guards on the admin routes (spec 8).
+- The rate limit of 60 requests a minute (spec 10).
+- The 14-day loan length (spec 4).
+- The $10 fine cap.
+- `staffNotes` being stripped from `/api/me`.
+
+Nothing in the code creates sessions, members, copies, branches or events, so the app can't be used end to end as shipped. I listed that as a note rather than a defect.

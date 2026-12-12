@@ -1,0 +1,80 @@
+I wrote 16 findings to `findings.json` after reading every file. I confirmed the logic bugs by running the `src/` code in Node, and I confirmed the UI problems by reading the code. I didn't open the page in a browser or run any screen reader or keyboard checks. I didn't edit any source files.
+
+**Correctness bugs against SPEC.md (all `must`)**
+- **Remove one** (`src/cart.js:34`): it lowers the quantity but not `lineTotal`, so the subtotal, shipping, tax and total never change. In my run, quantity went from 10 to 9 and the subtotal stayed at 11990.
+- **Stock check** (`src/cart.js:20`): it checks only the quantity being added, not what's already in the line. Adding 5 coffee twice gives a line of 10 when stock is 8. The 99 cap has the same gap.
+- **Zero quantity** (`src/cart.js:13`): `qty >= 0` lets a zero-quantity line be created, where the spec says 1 to 99.
+- **Free shipping** (`src/totals.js:18`): the threshold uses the undiscounted subtotal. A SAVE10 order that discounts to $45.85 still ships free.
+- **Tax base** (`src/totals.js:19`): tax is charged on shipping as well, which the spec forbids.
+- **Tax rounding** (`src/totals.js:19`): tax is rounded down rather than half-up. A $6.74 subtotal gives 53 cents of tax instead of 54.
+- **Discount codes** (`src/discount.js:9`): matching is exact. `save10` and ` SAVE10 ` are ignored, where the spec says matching is case-insensitive and trims spaces.
+
+**UX and accessibility defects**
+- **`must`**
+  - Place order is a `<div>`, so it can't be reached or activated by keyboard and Enter doesn't submit (`ui/checkout.html:38`).
+  - The email field has only a placeholder and no visible label (`ui/checkout.html:33`).
+  - Errors are just a red border, with no text, no `aria-invalid`, and nothing announced (`ui/checkout.js:47`).
+  - `*:focus { outline: none }` removes the focus indicator everywhere (`ui/styles.css:44`).
+- **`should`**
+  - Corrupt saved-cart data crashes the page at load (`ui/checkout.js:10`).
+  - Keyboard focus is lost after removing a line (`ui/checkout.js:31`).
+  - An empty cart can be submitted, and the form allows repeat submits (`ui/checkout.js:55`).
+- **`could`**
+  - Email validation only checks for an `@` (`ui/checkout.js:60`).
+  - There is no feedback for an unrecognised or applied discount code (`ui/checkout.js:40`).
+
+The tax finding is split into two entries (base and rounding) because they are separate defects on the same line.
+
+---
+
+I've updated `findings.json`. It now has 19 findings, up from 16. I re-read every file again and re-ran the suspect cases in Node. I didn't edit any source files.
+
+**Corrections to earlier findings**
+- **Tax rounding:** I dropped my claim that the `0.08` float multiply breaks SPEC 2. Over the range I checked, it gives the same result as integer maths. The real problem is still truncation instead of half-up rounding.
+- **Zero quantity:** I removed a confusing sentence from the detail.
+- **Discount codes:** I folded the unnormalised code sent to the API (`checkout.js:70`) into the existing discount-code finding. The inherited-keys note stays as a harmless-today aside.
+- **Focus styling:** I added that `input:focus` overrides `input.invalid`, so a focused invalid field loses its red border.
+
+All other earlier findings still hold.
+
+**New findings**
+- **Inherited property names as SKUs (`should`, `src/cart.js:18`):** `addItem` accepts SKUs like `constructor` or `__proto__`. The line total becomes NaN, and the UI shows `$NaN.NaN`. A tampered saved cart can trigger it.
+- **Status message not cleared (`could`, `ui/checkout.js:56`):** a stale "Thanks!" can stay on screen. An identical repeat failure message isn't re-announced.
+- **Empty success response (`could`, `src/api.js:9`):** a 201 or 204 with no body makes `res.json()` throw, so a successful order is shown as a failure. This depends on a server contract that isn't in this folder.
+- **No thousands separator (`could`, `src/format.js:7`):** 123456 cents displays as `$1234.56`. SPEC.md doesn't define a display format, so this is cosmetic.
+
+The 7 correctness bugs and the 4 `must` UI defects from the first pass are unchanged, apart from the small wording corrections above.
+
+---
+
+I've updated `findings.json`, which still parses and now has 20 findings: 11 `must`, 4 `should` and 5 `could`. I read every file again and re-checked each finding's line number and claim against the code. I didn't edit any source files.
+
+**Dropped**
+- **Thousands separator (`src/format.js:7`):** I said a full cart could exceed $1,000. The most the current catalogue can hold within its stock limits is $657.40 (65,740 cents), so that wasn't true. The formatter does print `$1234.56` for 123456 cents, but nothing legitimate reaches it.
+
+**Corrected**
+- **Inherited-property SKUs:** the finding now points at the guard on `src/cart.js:19`, where `product == null` is tested. The lookup it depends on is on line 18.
+- **Focus styling:** I removed the claim that the order button has no focus style. It's currently a `<div>` and can't take focus at all. The point now covers the "Remove one" buttons, plus the order button once it becomes a real button.
+
+**Added**
+- **Silent drop of saved lines (`could`, `ui/checkout.js:13`):** a saved line that exceeds current stock, or whose product is gone, is dropped with no message. This is intentional per the code comment and still satisfies SPEC 6, so it's a UX gap and not a spec break.
+
+I found no new correctness bugs and re-confirmed the rest, including the Enter-key behaviour and the crash conditions on corrupt saved data. I didn't open the page in a browser or run a screen reader or keyboard session, so the UI findings come from reading the code.
+
+---
+
+I did a third pass and updated `findings.json`, which still has 20 findings and parses. I found no new problems and dropped nothing this time. I didn't edit any source files.
+
+- **Line numbers:** I printed the code at each cited `file:line` and checked it against its finding. All 20 point at the right line.
+- **Zero-quantity finding:** I added a knock-on effect I'd missed. `removeOne` only deletes a line when its quantity hits exactly 0 after the decrement (`src/cart.js:35`). Clicking Remove one on a zero-quantity line therefore leaves it at quantity -1 (reproduced). I put it in the existing finding because it only arises once a zero line exists. The recommendation now also suggests deleting at `qty <= 0` as a defensive fix.
+- **Re-checked:** I went through every other file again for anything I'd skipped and found nothing new:
+  - `README.md`, `storage.js`, `inventory.js`, `format.js` and the SVG
+  - the remaining HTML structure, landmarks and heading order
+  - CSS contrast
+  - the discount rounding
+
+  The discount rounding is `Math.round` on a 10% off amount. SPEC.md doesn't say how to round that, so I'm not reporting it.
+
+As before, I didn't open the page in a browser or run a screen reader or keyboard session, so the UI findings come from reading the code. The logic findings I confirmed by running the `src/` code in Node.
+
+Severity breakdown: 11 `must`, 4 `should`, 5 `could`.

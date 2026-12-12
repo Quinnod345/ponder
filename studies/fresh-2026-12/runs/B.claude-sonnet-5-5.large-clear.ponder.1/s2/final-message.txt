@@ -1,0 +1,43 @@
+I finished the review. All 40 files (25 server, 15 UI) were read and graded, and the session closed as converged after 4 passes. It produced 47 findings: 17 `must`, 7 `should`, 8 `could` and 15 `note`. The `note` entries mostly record files that came out clean.
+
+The earlier reviewer had only enumerated the 15 UI files. I added the 25 server files to the inventory. I also ran the server modules directly to check the main bugs. Everything below reproduced unless I say otherwise. The full report is at `.ponder/tmp/report.md`, and no source files were edited.
+
+**Server bugs that break SPEC.md**
+
+| SPEC | Bug | Evidence |
+|---|---|---|
+| 9 | The ISBN-13 weights are reversed. Valid `9781861972712` is rejected and invalid `...714` is accepted. | `server/util/validate.js:23` |
+| 2 | Paging slices from `page * size`, so page 1 starts at result 21. | `server/routes/books.js:12` |
+| 1 | Search only lowercases the query, so "dune" doesn't match "Dune". | `server/services/search.js:7` |
+| 3 | Hold-shelf copies are counted as available. | `server/services/availability.js:6` |
+| 5 | The renewal check is inverted: on-time loans get 409 and overdue loans are renewed. | `server/routes/loans.js:31` |
+| 6 | `Math.ceil` charges 25¢ for 3 hours late. | `server/services/fines.js:8` |
+| 7 | The hold queue sorts newest first. | `server/routes/holds.js:16` |
+| 11 | The reminder job returns `sent: 0` because `forEach(async …)` finishes after the return. A missing member also causes an unhandled rejection. | `server/services/notify.js:16-21` |
+| 19 | `DAY_NAMES` starts on Monday, so Sunday (0) displays as Monday. | `server/routes/branches.js:4` |
+| 20 | Events are sorted latest first. | `server/routes/events.js:7` |
+
+**Other server problems**
+- **Malformed JSON:** it returns 500 instead of 400 (`server/app.js:50-54`).
+- **Numeric ISBN or title:** it crashes `addBook` with a 500 (`server/services/catalog-import.js:14-16`).
+- **Returned loans:** they can still be renewed (`server/routes/loans.js:23-38`). This is hidden by the inverted renewal check until that is fixed.
+- **UI not served:** `app.js` never serves `ui/`, so the README's "open http://localhost:8080/" returns a 404 (`server/app.js:81`, `README.md:10`).
+- **No sessions:** nothing creates sessions, so member and staff routes always return 401 (`server/middleware/auth.js:6`). This may be deliberate scaffolding, so I rated my confidence at 0.6.
+- **Smaller issues:**
+  - The rate-limit map is never pruned.
+  - Event registrations can be duplicated.
+  - A blank display name is accepted.
+
+**UI and accessibility defects**
+- **Dialog:** `ui/modal.js:4-23` doesn't move focus into the dialog, trap it or close on Escape (SPEC 15).
+- **Place hold:** it is a `<span>`, so the keyboard can't reach it (`ui/book.html:18`, SPEC 14).
+- **Search input:** it has no visible label (`ui/search.html:16`, SPEC 12).
+- **Result count:** it has no live region, so screen readers don't hear it (`ui/search.html:19`, SPEC 13).
+- **Overdue table:** the header row uses `<td>` cells (`ui/admin.html:17`, SPEC 18).
+- **Overdue loans:** they are marked by colour only (`ui/account.js:21-23`, SPEC 17).
+- **Contrast:** `--muted: #b0b0b0` on white is about 2.2:1, and it styles every loan (`ui/styles.css:7`, `:65`, SPEC 16).
+- **Failed fetches:** a failed `/api/loans`, `/api/admin/overdue` or search response throws a TypeError, because the code never checks `res.ok` (`ui/account.js:16`, `ui/admin.js:11`, `ui/search.js:14`).
+- **Due dates:** `ui/account.js:11` shows them in UTC, but overdue uses the real instant, so the displayed day can be a day late for members west of UTC.
+- **Smaller issues:** I also logged lower-severity ones, including the pager being enabled before any search, focus being lost after a renewal, and missing empty states.
+
+I didn't run the UI in a browser. The UI findings come from reading the code, and the contrast ratio is calculated.

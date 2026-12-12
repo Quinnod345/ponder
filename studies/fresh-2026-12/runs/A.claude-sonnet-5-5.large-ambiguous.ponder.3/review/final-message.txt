@@ -1,0 +1,54 @@
+**I don't recommend shipping this yet.** The review is finished, and the app has serious problems. I read all 43 files and wrote no source edits. The ponder session `greenfield-library-pre-ship-review-2026-12-12` converged after 3 passes, with all 43 files graded and the ledger reconciling.
+
+I logged 50 findings in total. 37 are real problems: 20 must-fix, 12 should-fix and 5 could-fix. The other 13 are "Reviewed: no defect" notes that exist only because the tool needs every file graded. The ledger has the full detail, and `ponder apply --dry-run --severity must` prints the fix plan. `.ponder/…/report.md` has the full report.
+
+**What I could not test:**
+- **Live server run:** The sandbox blocks the server from listening on a port, so I could not run it. The bad-URL crash and the 500-on-bad-JSON findings come from reading the code.
+- **Order of work:** I read the code before my first `ponder predict`, so that prediction wasn't blind. The claim text says so.
+
+**The app can't be used as it stands**
+- **No sign-in:** Nothing creates a session. No login route exists, the UI never sets `localStorage.session`, and `auth.js:6` only reads sessions. Every member and staff route returns 401.
+- **No starting data:** Nothing creates members, copies, events or branches. Only staff-added books can exist, and staff can't sign in.
+- **No site served:** `server/app.js:68-81` serves only `/api`. The README's "open http://localhost:8080/" gets a 404.
+- **Server crash:** `app.js:57` builds `new URL(...)` outside the `try`. I confirmed `new URL('//', 'http://localhost')` throws, so one odd request path should take the server down (confidence 0.8, see above).
+
+**Server code against SPEC.md** (the first nine fail a rule in SPEC.md; confidence 0.95–0.97 except the last two, 0.65 and 0.85)
+- **Paging:** `books.js:12` slices from `page*size`, so page 1 skips the first `size` results.
+- **Search:** `search.js:7` lowercases only the query, so title and author matching is case-sensitive.
+- **Availability:** `availability.js:6` counts hold-shelf copies as available.
+- **Renewals:** `loans.js:31` has the renewal check backwards, so only overdue loans can be renewed.
+- **Fines:** `fines.js:8` uses `Math.ceil`, so a few hours late costs a full day's fine.
+- **Hold queue:** `holds.js:16` serves newest-first.
+- **Branch hours:** `branches.js:4` starts the weekday names at Monday, but Sunday is 0.
+- **Events:** `events.js:7` sorts latest-first.
+- **Reminders:** `notify.js:16` uses an un-awaited `forEach(async …)`, so the job always reports `sent: 0`. A member record that is missing would also cause an unhandled rejection.
+- **ISBN check:** `validate.js:23` has the weights reversed. I ran it: the valid ISBNs 9781861972712, 9780596520687 and 9780131103627 are rejected.
+- **Holds at checkout:** Holds are never honoured at checkout or return (`loans.js`).
+- **Repeat registration:** A member can register for the same event repeatedly (`events.js:14-16`).
+
+**Interface against SPEC.md** (all must-fix except the table headers, which are should-fix)
+- **Dialog:** `modal.js` doesn't move or trap focus, or close on Escape.
+- **Place hold:** "Place hold" is a `<span>` (`book.html:18`), so the keyboard can't reach it.
+- **Search label:** The search box has no label (`search.html:16`).
+- **Result count:** The result count isn't announced (`search.html:19`).
+- **Contrast:** `--muted` is 2.17:1 against white (`styles.css:7`), well under the 4.5:1 AA minimum.
+- **Overdue loans:** They're marked by colour only (`account.js:22`).
+- **Table headers:** The overdue table's header row uses `<td>` (`admin.html:17`).
+
+**Smaller issues** (should-fix or could-fix; these are the 12 should and 5 could findings in the ledger)
+- **Server robustness:**
+  - Bad JSON or a bad `%` sequence returns 500 instead of 400 (`app.js:44,53`).
+  - Request bodies have no size limit (`app.js:52`).
+  - The rate-limit map is never pruned (`rate-limit.js:5`).
+  - Blank or non-string display names, titles and ISBNs are accepted or throw a `TypeError` (`members.js:16`, `catalog-import.js:14-16`).
+  - An unknown `LOG_LEVEL` turns on debug logging (`log.js:3`).
+- **UI robustness:** The loans, staff and search pages don't check `res.ok`. They throw when signed out, which is the default state today (`account.js:15`, `admin.js:10`, `search.js:13`).
+- **Footer:** It points to branch pages that don't exist (`footer.js:6`).
+- **Dead code:** `formatCents`, `isBefore` and `truncate` are never used.
+- **Tests:** There are no tests at all (`package.json:6-8`).
+
+The remaining finding, the missing sign-in, has no SPEC counterpart.
+
+**Cleared:** I found no injection or XSS problems. All DOM writes use `textContent`, and the one `innerHTML` is a static string. The server has no file-system or process calls, and all admin routes require staff. The config values match SPEC.
+
+**Files left in the folder:** the `.ponder/` session store, including `.ponder/tmp/` with the scripts and JSON I staged.

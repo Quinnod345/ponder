@@ -68,6 +68,11 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   Claude Code 2.1.341, which contains its two complete original repeats, and
   Codex 0.177.1, which contains more primary stages than its earlier build.
   Comparisons without enough same-build repeats remain inconclusive.
+- After observing that many flagged Ponder entries were ledger notes, the
+  report added two exploratory severity cuts. They exclude notes, then retain
+  only must/should entries. The original rubric and threshold still apply
+  to the full open ledger in the primary analysis. Both cuts are shown for
+  every primary model and baseline.
 
 ## Before registration (pilot only, not deviations)
 

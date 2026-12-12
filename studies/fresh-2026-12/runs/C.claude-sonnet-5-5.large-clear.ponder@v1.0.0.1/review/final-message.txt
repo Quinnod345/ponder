@@ -1,0 +1,51 @@
+I reviewed all 39 server and UI source files against SPEC.md. The ponder session ran 4 passes and closed as converged, with every unit graded. It holds 51 open findings and 1 retracted. The ledger is in `.ponder/greenfield-library-server-and-ui-vs-spec-2026-12-11/`, and the readable report is `.ponder/report.md`.
+
+I ran the server handlers directly against a seeded in-memory store, and every server must below reproduced. I could not get the server to answer a real HTTP request in this sandbox, so the `//` crash rests on the code plus a check that `new URL('//', …)` throws. I put its confidence at 0.8.
+
+## Server bugs that break SPEC.md
+
+| SPEC | Defect | Evidence |
+|---|---|---|
+| 1 | Search is case-sensitive. Only the query is lower-cased, so even an exact-case search returned 0. | `server/services/search.js:7` |
+| 2 | Paging skips page 1. The offset is `page*size` where it should be `(page-1)*size`, so page 1 starts at item 20 and page 3 of 45 is empty. | `server/routes/books.js:12` |
+| 3 | Availability counts hold-shelf copies. | `server/services/availability.js:6` |
+| 5 | The renewal check is inverted. A loan due in 3 days returned 409 and one overdue by 3 days returned 200. | `server/routes/loans.js:31` |
+| 6 | Fines use `Math.ceil`, so 1 hour late costs 25¢. | `server/services/fines.js:8` |
+| 7 | The hold queue is newest-first, so two holds both reported position 1. | `server/routes/holds.js:16` |
+| 9 | ISBN weights are swapped. Valid numbers such as 9780131103627 are rejected, and 1,596 of 20,000 generated numbers were wrongly accepted. | `server/util/validate.js:23` |
+| 11 | `forEach(async …)` makes the reminder job always report `{sent: 0}`. A rejection inside it would also crash the process. | `server/services/notify.js:16-21` |
+| 19 | The weekday list starts at Monday, so day 0 shows "Monday". | `server/routes/branches.js:4` |
+| 20 | Upcoming events are sorted latest first. | `server/routes/events.js:7` |
+
+R4, R8 and R10 are correct.
+
+## Interface problems
+
+All seven interface items (SPEC 12–18) are broken:
+
+- **R12:** the search input has only a placeholder, no label (`ui/search.html:16`).
+- **R13:** the result count is not in a live region (`ui/search.html:19`).
+- **R14:** "Place hold" is a `<span>`, so the keyboard can't reach it (`ui/book.html:18`).
+- **R15:** the dialog has no focus move, no trap and no Escape handling (`ui/modal.js:4-23`).
+- **R16:** loan text is `#b0b0b0` on white, 2.17:1 (`ui/styles.css:7,63-66`).
+- **R17:** overdue is shown by colour only (`ui/account.js:21-23`).
+- **R18:** the admin table has no header cells (`ui/admin.html:16-19`).
+
+## Other crashes and gaps
+
+- **One-request crash:** a request for `//` makes `new URL` throw outside the try block, which should take the whole server down (`server/app.js:57`).
+- **UI not served:** `GET /` returns 404 because the server has no static file handling, despite the README (`server/app.js:81`).
+- **No sign-in:** nothing creates a session, so every member and staff route returns 401 (`server/middleware/auth.js:5-7`). SPEC doesn't mention login, so this may be an intentional stub. I put its confidence at 0.6.
+- **Unchecked responses:** the account, admin, events and search pages all throw when the response isn't OK (for example `ui/account.js:15-19`).
+- **Repeat registrations:** one member can register for the same event repeatedly (`server/routes/events.js:14-16`).
+- **Renewing returned loans:** a returned loan can still be renewed (`server/routes/loans.js:24-25`).
+- **Reminders:** they only go out when staff press a button, and pressing it twice emails everyone twice (`server/routes/admin.js:16-18`, `server/services/notify.js:12-15`).
+
+## Process notes
+
+- **ISBN correction:** my first ISBN finding used 9780306406157 as its failing example. The current code accepts that number by coincidence, so I replaced it with ones that actually fail.
+- **Pass 2 prediction:** I recorded it after I had already spotted the `//` crash and the reminder trigger, so its churn estimate wasn't blind.
+- **Custom lens:** ponder's built-in lenses don't fit a spec audit of server and UI together, so I wrote `.ponder/tmp/lens-spec.md`. Its units are SPEC requirements, screens, shared modules and server modules.
+- **Deliberation:** the engine advised stop after pass 3, but I overrode it for one more verification pass. That override is recorded in the report.
+
+I edited no source files. I added only the lens, the ponder files and the report under `.ponder/`.

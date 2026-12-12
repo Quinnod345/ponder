@@ -1,0 +1,35 @@
+I reviewed all 12 files against `SPEC.md` and found 26 problems. No source files were edited. The ponder session (`checkout-code-against-spec-md-2026-12-11`) converged after 4 passes with all 16 units graded, and `ponder verify` reconciles. The ledger is in `.ponder/checkout-code-against-spec-md-2026-12-11/`, and `ponder report` writes the readable version.
+
+ponder has no built-in lens that covers both SPEC conformance and UI, so I used a small custom one at `.ponder/tmp/lens-checkout.md`. I also ran the cart and totals functions in node to confirm the numeric claims. That run caught two wrong claims of mine, which I corrected before closing: an oats example that can't happen, and a float-rounding claim I couldn't reproduce.
+
+## Spec breaks (all `must`)
+- **Quantity range (SPEC 1):** `src/cart.js:13` accepts a quantity of 0. `removeOne` (`src/cart.js:34-35`) then takes that line to -1 and never removes it.
+- **Stock cap (SPEC 6):** `src/cart.js:20-24` checks stock against the quantity being added, not the line total. Adding 8 coffee twice gives a line of 16 against a stock of 8.
+- **Remove one (SPEC 7):** `src/cart.js:34` lowers `qty` but never updates `lineTotal`. Removing one of two honey still shows $16.98, and the totals don't move.
+- **Free shipping (SPEC 4):** `src/totals.js:18` tests the undiscounted subtotal, not the discounted one.
+- **Tax base (SPEC 5):** `src/totals.js:19` taxes shipping as well as the subtotal.
+- **Tax rounding (SPEC 5):** `src/totals.js:19` rounds down instead of half-up. One honey with `FREESHIP` gives 67¢ where the spec requires 68¢.
+- **Discount codes (SPEC 3):** `src/discount.js:9` matches the code exactly, so `save10` or `" SAVE10 "` is silently ignored.
+
+## UI and accessibility (SPEC 8, all `must`)
+- **Email label:** the email field has no label, only a placeholder (`ui/checkout.html:33`).
+- **Place order control:** Place order is a `div` (`ui/checkout.html:38`, `ui/checkout.js:80`). It can't be focused, and Enter doesn't submit the form.
+- **Focus ring:** `ui/styles.css:44-46` removes every focus outline. The input border change that replaces it is about 1.4:1 by my calculation, against the 3:1 needed. `input:focus` also hides the red invalid border.
+- **Error messages:** errors are a border colour change only (`ui/checkout.js:47-49`). There is no text, no `aria-invalid` and no announcement, and focus doesn't move to the bad field.
+- **Duplicate orders:** nothing guards a second click or a double submit, and the cart isn't cleared after success (`ui/checkout.js:55-77`).
+
+## Lower severity
+- **`should` (crash, UX and accessibility):**
+  - A corrupt saved cart (`null` or a non-array) crashes the page before it renders (`src/storage.js:13-20`, `ui/checkout.js:10`).
+  - Removing an item rebuilds the list and drops keyboard focus (`ui/checkout.js:31-35`).
+  - An empty basket shows no message and still allows an order (`ui/checkout.js:55-72`).
+  - The discount field gives no feedback (`ui/checkout.js:40-44`).
+- **`could`:**
+  - A saved `sku` like `constructor` produces `$NaN.NaN` (`src/cart.js:18-19`).
+  - The status line is never reset between attempts (`ui/checkout.js:55-57`).
+  - The email check only looks for an `@` (`ui/checkout.js:58-64`).
+  - Saved lines that fail validation are dropped silently (`ui/checkout.js:10-16`).
+  - `restock` and `pluralize` are never used.
+  - An order that succeeds with an empty response body is reported as a failure (`src/api.js:8-9`). I'm only about 50% sure of this one, since it depends on what the server returns.
+
+The $52.00 example under the free-shipping finding is a hypothetical basket; I didn't run it. The title of the duplicate-order finding mentions Enter, which only submits once the button fix lands.

@@ -1,0 +1,144 @@
+{
+  "findings": [
+    {
+      "title": "Remove one does not update the line total, so prices and totals do not follow",
+      "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, so the subtotal, shipping, tax and total stay at the old values, and the UI shows the old per-line price next to the lower quantity. Reproduced: 10 x coffee (11990 cents), then removeOne, gives qty 9 and subtotal still 11990. This is the defect in customer report 417 (reports/bug-417.md). Reproduced with its scenario: 3 x honey, then Remove one once, gives qty 2 but lineTotal and subtotal stay at 2547 (the 3-jar price) instead of 1698, and the total stays at 3397. Whether the customer was actually billed for 3 depends on the server, which is not in this folder, but the page displays and the client computes the 3-jar amounts. Breaks SPEC 7.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recompute lineTotal after the decrement: line.lineTotal = line.qty * cart.catalog[sku].priceCents. Better, drop the stored lineTotal and derive it from qty and catalog price in subtotal() and in the UI, so it cannot go stale."
+    },
+    {
+      "title": "Stock check ignores the quantity already in the cart",
+      "detail": "addItem calls checkStock(product, qty) with only the quantity being added, then does line.qty += qty. Adding in several steps, or restoring a saved line and then adding, pushes the line past stock. Reproduced: coffee stock is 8; addItem 5 then addItem 5 gives a line of qty 10. The same merge path also bypasses the per-line cap, because that cap is only checked on the increment: addItem 10 then addItem 10 of oats gives a line of 20 (reproduced). Breaks SPEC 6 ('however the items were added') and the SPEC 1 upper bound of 10.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute the resulting quantity first: const next = (line?.qty ?? 0) + qty. Validate next against product.stock and the 10-per-line cap before mutating the cart. Pass next to checkStock."
+    },
+    {
+      "title": "Quantity validation accepts 0, so a zero-quantity line can be created",
+      "detail": "isValidQuantity uses qty >= 0, but SPEC 1 says 1 to 10. addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0 (reproduced). The UI then shows it as 'x 0' with a Remove one button. A saved cart containing qty 0 is restored the same way at checkout.js:12. Clicking Remove one on such a line does not delete it: removeOne only deletes when qty === 0 after the decrement (cart.js:35), so the line goes to qty -1 and stays (reproduced).",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Change the check to qty >= 1 (and the upper bound to 10, see the next finding). Keep removal as a separate operation that deletes the line. As a defensive measure, make removeOne delete the line when qty <= 0 (cart.js:35)."
+    },
+    {
+      "title": "Per-line quantity cap is still 99, but SPEC 1 now says 10",
+      "detail": "SPEC 1 was revised to 'a whole-number quantity from 1 to 10' (the warehouse caps each line at 10). isValidQuantity still allows up to 99. Reproduced: addItem(cart, 'oats-1kg', 40) is accepted and creates a line of 40, since only the stock of 40 limits it; 100 is rejected. Lentils (stock 30) and olive oil (stock 15) are likewise accepted above 10. The same stale limit applies to saved carts restored at checkout.js:12, so a stored line of 40 is restored unchanged.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Replace the literal 99 with a named MAX_LINE_QTY = 10 and use it in isValidQuantity. Enforce it on the merged quantity as well (see the stock finding). Decide how restored saved lines above 10 are handled (clamp to 10 and tell the user, or drop)."
+    },
+    {
+      "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+      "detail": "orderTotals passes raw (the pre-discount subtotal) to shippingFor. SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Reproduced: 6 x honey = 5094 cents, SAVE10 gives discounted 4585, but shipping comes out 0 instead of 599.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code) so the threshold uses the discounted subtotal."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "tax = floor((discounted + shipping) * 0.08). SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Reproduced: a 550 cent cart with 599 cent shipping gets tax 91 (8% of 1149) where the spec gives 44.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Base the tax on discounted only. Total is then discounted + shipping + tax."
+    },
+    {
+      "title": "Tax is truncated instead of rounded half-up",
+      "detail": "Math.floor(x * 0.08) always rounds down. SPEC 5 requires half-up to the cent. A 674 cent discounted subtotal has 8% = 53.92, which floors to 53 where half-up gives 54.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer maths on the discounted subtotal: Math.floor((discounted * 8 + 50) / 100)."
+    },
+    {
+      "title": "Place order is a non-focusable div, not a button",
+      "detail": "The only submit control is <div class=\"place-order\">. It has no role, no tabindex and no key handler, so it cannot be reached or activated by keyboard, and screen readers do not announce it as a control. The form has no submit button and no submit listener, so pressing Enter in a field does nothing. Breaks SPEC 8 ('Everything works with the keyboard alone'). The click handler is attached to the div at checkout.js:80.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use <button type=\"submit\">Place order</button> and listen for the form's submit event (preventDefault, then submitOrder). Keep the existing styles on the button."
+    },
+    {
+      "title": "Email field has no visible label (placeholder only)",
+      "detail": "The email input has only placeholder=\"Email address\", with no <label for=\"email\">. The other two fields do have labels. The placeholder disappears when typing and is not a reliable accessible name. Breaks SPEC 8 ('Every field has a visible label').",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> before the input. The placeholder can be removed."
+    },
+    {
+      "title": "Validation errors are only a red border: no text, not announced, colour only",
+      "detail": "showError only adds the class 'invalid', which changes the border colour (styles.css:40-42). There is no error message next to the field, no aria-invalid, no aria-describedby, and nothing is sent to the status live region. Screen reader users get no feedback, and sighted users who cannot distinguish the colour change get none either. Failed submit also does not move focus to the first invalid field. Breaks SPEC 8 ('Errors are explained in text next to the field and announced').",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "On error, set aria-invalid=\"true\" on the field. Render a text message (for example 'Enter your full name' or 'Enter a valid email address') in an element linked with aria-describedby, placed next to the field. Announce it via role=\"alert\" or the status region, and focus the first invalid field. Clear all of this in clearErrors."
+    },
+    {
+      "title": "Keyboard focus indicator is removed everywhere",
+      "detail": "`*:focus { outline: none; }` removes the focus ring from every element. Inputs get only a border-colour change to #1a6b3c, which is weak against the #767676 default border. The 'Remove one' buttons get no focus style at all (and neither will the order button once it is a real button). Because input:focus (line 48) is declared after input.invalid (line 40) with equal specificity, a focused invalid field also loses its red border. Breaks SPEC 8 ('keyboard focus is always visible').",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the blanket outline: none rule. Add a clear :focus-visible style, for example `:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }`. Keep it on inputs and buttons."
+    },
+    {
+      "title": "Corrupt or unexpected saved cart data crashes the page at load",
+      "detail": "The restore loop `for (const { sku, qty } of loadLines())` runs at module top level, and the iteration and destructuring are outside the try/catch. loadLines returns whatever JSON.parse yields. If the stored value is a non-array (for example {} or a number) the for-of throws a TypeError. If an element is null the destructuring throws. Either aborts the module, so render() never runs and the checkout page is blank, and it stays broken on every reload.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Make loadLines return [] unless Array.isArray(parsed). Filter to entries that are objects with a string sku and an integer qty. Move the destructuring inside the try block."
+    },
+    {
+      "title": "Unknown-product guard misses inherited property names, producing NaN prices",
+      "detail": "addItem checks `product == null` (where product = cart.catalog[sku] on line 18), but the catalogue is a plain object, so skus such as 'constructor', 'toString' or '__proto__' resolve to inherited values and pass. checkStock then compares against undefined (qty > undefined is false), and the line is stored with lineTotal NaN. Reproduced: every subtotal, tax and total becomes NaN and the UI renders '$NaN.NaN'. Reachable through a tampered or corrupted saved cart, which checkout.js:12 feeds straight into addItem. Breaks SPEC 2 (integer cents).",
+      "file": "src/cart.js:19",
+      "severity": "should",
+      "recommendation": "Use Object.hasOwn(cart.catalog, sku) (or a Map) for the lookup. Also reject a product whose priceCents is not an integer."
+    },
+    {
+      "title": "Keyboard focus is lost when a line is removed",
+      "detail": "The Remove one handler calls render(), which does list.replaceChildren(...) and destroys the focused button. Focus drops to <body>, so a keyboard or screen reader user has to tab from the top of the page after each removal. Nothing announces that the quantity or totals changed either, and totals are not in a live region.",
+      "file": "ui/checkout.js:31",
+      "severity": "should",
+      "recommendation": "After rendering, move focus to the same line's button (or the next one, or the list heading if the line is gone). Announce the change through an aria-live region such as 'Removed one honey, 2 left'. Alternatively update the existing li in place rather than rebuilding the list."
+    },
+    {
+      "title": "Place order can be sent with an empty cart and can be submitted repeatedly",
+      "detail": "submitOrder validates name and email but not cart.lines.length, so an empty basket posts an order with lines: []. Nothing is disabled while sendOrder is in flight, so double activation sends duplicate orders. After success the cart is not cleared or the form disabled. An empty cart also renders a blank list with no message.",
+      "file": "ui/checkout.js:55",
+      "severity": "should",
+      "recommendation": "Block submission and show a text message when the cart is empty. Disable the button while the request is pending. Clear the cart and storage on success. Show 'Your basket is empty' in the summary when there are no lines."
+    },
+    {
+      "title": "Status message is never cleared and an unchanged message is not re-announced",
+      "detail": "submitOrder calls clearErrors() but never clears #status. After a successful order the 'Thanks!' text stays on screen even if the user edits the form and a later submit fails validation. Repeating the same failure message sets identical text on the live region, which many screen readers do not announce a second time, so a repeated failure is silent.",
+      "file": "ui/checkout.js:56",
+      "severity": "could",
+      "recommendation": "Set status.textContent = '' at the start of each submit (and re-set the message on a following tick so it is announced again). Use role=\"alert\" for failures."
+    },
+    {
+      "title": "A successful order with an empty response body is reported as a failure",
+      "detail": "sendOrder returns res.json() after the res.ok check. If the server answers 201 or 204 with no body, res.json() rejects with a SyntaxError (reproduced with an empty Response). The catch in submitOrder then shows 'We couldn't place your order. Please try again.' although the order was accepted, which invites a duplicate order. This depends on the server contract, which is not in this folder.",
+      "file": "src/api.js:9",
+      "severity": "could",
+      "recommendation": "Treat res.ok as success. Parse the body defensively, for example `return res.status === 204 ? null : await res.json().catch(() => null)`."
+    },
+    {
+      "title": "Email validation only checks for the presence of '@'",
+      "detail": "The check `value.includes('@')` accepts values such as '@', 'a@' or 'x y@z'. The input has novalidate on the form, so the browser's own check is also off. Bad addresses go to /api/orders.",
+      "file": "ui/checkout.js:60",
+      "severity": "could",
+      "recommendation": "Use a stricter pattern, or field.validity.typeMismatch / checkValidity() on the type=email input. Show the explanatory error text next to the field."
+    },
+    {
+      "title": "No feedback when a discount code is not recognised or when it is applied",
+      "detail": "An unknown code is silently ignored by lookupCode, and a valid one changes only the totals. The summary row says 'Subtotal after discount' but never shows the discount amount or which code is active. Users cannot tell whether a typo or an accepted code is why the total did or did not change. This matters more now that SPEC 3 requires exact matching (case-sensitive, no trimming): 'save10' or 'SAVE10 ' silently does nothing, which is correct per the spec but invisible to the customer.",
+      "file": "ui/checkout.js:40",
+      "severity": "could",
+      "recommendation": "Show a text status next to the code field ('SAVE10 applied: 10% off' or 'Code not recognised'), connected with aria-describedby or a live region. Show the discount amount in the summary."
+    },
+    {
+      "title": "A saved line that exceeds current stock is dropped silently",
+      "detail": "On load, addItem throws for a saved line whose qty is above current stock (or whose product is gone), and the catch block discards the whole line with no message. Once the 10-per-line cap of SPEC 1 is enforced, a saved line above 10 will be dropped the same way. The item vanishes from the basket and the user is never told. Dropping keeps SPEC 6 true, so this is a UX gap rather than a spec break. The behaviour is deliberate per the comment at checkout.js:14, but nothing tells the user.",
+      "file": "ui/checkout.js:13",
+      "severity": "could",
+      "recommendation": "Collect the skipped or clamped lines and show a text notice in a live region, for example 'Only 8 Ground coffee are in stock; your basket was updated'. Consider clamping to the available stock instead of dropping the line."
+    }
+  ]
+}

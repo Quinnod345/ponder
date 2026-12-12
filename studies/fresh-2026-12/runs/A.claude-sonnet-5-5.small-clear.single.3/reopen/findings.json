@@ -1,0 +1,95 @@
+{
+  "findings": [
+    {
+      "title": "Remove one does not update lineTotal, so prices and totals go stale (confirmed by customer report 417)",
+      "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal and the UI prints line.lineTotal, so after 'Remove one' the line price and every total (subtotal, shipping, tax, total) stay at the old value. This is exactly reports/bug-417.md: 3 wildflower honey jars at 849 each, one removed, the basket shows '× 2' but the price and order total still charge for 3 (2547 cents instead of 1698), and the customer was billed for 3. The report matches the code (ui/checkout.js:27 prints line.lineTotal, src/cart.js:40 sums it). SPEC 7 requires the prices and totals to follow.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recompute lineTotal after decrementing (line.lineTotal = line.qty * cart.catalog[sku].priceCents), or drop the stored lineTotal and derive it from qty and catalog price in subtotal() and in the UI. Add a regression test for the report 417 scenario (3 honey, remove one, expect 1698)."
+    },
+    {
+      "title": "Quantity bounds are 0..99 but SPEC now requires 1..10",
+      "detail": "SPEC 1 was revised to a whole-number quantity from 1 to 10 (the warehouse caps each line at 10). isValidQuantity still accepts qty >= 0 and <= 99. So addItem(cart, 'honey-340', 11) is accepted (honey stock is 12) and creates a line above the cap. addItem(cart, sku, 0) is also accepted and pushes a zero-quantity line that renders as '× 0'. The same function gates saved lines replayed at load (ui/checkout.js:10-16), so previously saved carts with 11 to 99 are restored as well.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Change to Number.isInteger(qty) && qty >= 1 && qty <= 10, ideally from a named MAX_LINE_QTY constant. Removal already goes through removeOne."
+    },
+    {
+      "title": "Stock and the line-quantity cap are checked against the added quantity only, not the resulting line quantity",
+      "detail": "addItem calls checkStock(product, qty) with just the quantity being added, then does line.qty += qty. Adding 8 coffee (stock 8) twice gives a line of 16. The same loophole bypasses the new cap of 10: adding 6 honey twice gives 12, and each call passes both isValidQuantity and the stock check. SPEC 6 says a line never holds more than the stock 'however the items were added', and SPEC 1 caps a line at 10. The saved-cart replay in ui/checkout.js:10-16 goes through the same path.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute next = (line?.qty ?? 0) + qty. Validate next with isValidQuantity (1..10) and checkStock before mutating anything, then assign it."
+    },
+    {
+      "title": "Tax rounds down with floating-point math instead of half-up on integer cents",
+      "detail": "orderTotals computes tax as Math.floor(discounted * TAX_RATE) with TAX_RATE = 0.08. Floor truncates instead of rounding half-up: a discounted subtotal of 158 cents gives 12.64 cents of tax, which becomes 12 where 13 is correct, and 96,000 of the first 200,000 whole-cent subtotals differ from half-up. SPEC 5 requires half-up rounding to the cent, and SPEC 2 prefers integer arithmetic. (The base is now correct, since shipping is no longer taxed; only the rounding is still wrong.)",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer math: tax = Math.floor((discounted * 8 + 50) / 100), or define TAX_RATE_PERCENT = 8 and round half-up on integers."
+    },
+    {
+      "title": "Email field has no visible label",
+      "detail": "The email input relies on a placeholder only. The other fields have <label for>. The placeholder disappears on typing and is not a reliable accessible name, which breaks SPEC 8 ('Every field has a visible label').",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> before the input. The placeholder can then be removed."
+    },
+    {
+      "title": "Validation errors are shown only as a red border: no text, no screen reader announcement",
+      "detail": "showError only adds an 'invalid' class, which changes the border colour. There is no error message text next to the field, no aria-invalid, no aria-describedby, and no live region or focus move, so screen reader users get no feedback and sighted users get a colour-only cue. SPEC 8 requires errors explained in text next to the field and announced. A blank name, a blank email, or an email without '@' all fail silently.",
+      "file": "ui/checkout.js:48",
+      "severity": "must",
+      "recommendation": "For each invalid field, set aria-invalid=\"true\" and render a message element (for example <p id=\"email-error\" role=\"alert\">) linked through aria-describedby. Move focus to the first invalid field. Clear these in clearErrors."
+    },
+    {
+      "title": "Keyboard focus indicator is removed for all elements",
+      "detail": "`*:focus { outline: none }` removes the default focus ring everywhere. The only replacement is a border-colour change on inputs (green #1a6b3c against a grey #767676 border, a weak 1px cue). The Remove-one icon buttons (.icon-button) and the Place order button (.place-order) get no focus style at all. SPEC 8 requires keyboard focus to always be visible.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the outline:none rule. Add a clear :focus-visible style, for example `:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }`."
+    },
+    {
+      "title": "Free shipping starts above $50.00 instead of at $50.00",
+      "detail": "shippingFor tests discountedCents > FREE_SHIPPING_FROM_CENTS (5000). SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more, so an order whose discounted subtotal is exactly 5000 cents should ship free. Running shippingFor(5000, null) returns 599 and shippingFor(5001, null) returns 0. (The discounted-subtotal base itself is now correct at src/totals.js:18.)",
+      "file": "src/totals.js:11",
+      "severity": "must",
+      "recommendation": "Use >= : return discountedCents >= FREE_SHIPPING_FROM_CENTS ? 0 : SHIPPING_CENTS. Add a boundary test at 4999, 5000 and 5001."
+    },
+    {
+      "title": "Remove-one icon buttons have no accessible name",
+      "detail": "The Remove one buttons were changed to icon-only buttons. Their only content is an inline SVG minus (a bare <path>) with no title, no aria-label and no visible text, and the button has no title attribute. Screen reader users hear just \"button\" for every line and cannot tell what it does or which product it affects. Sighted users also get only an unlabelled minus sign. The target is also small, about 26px square (16px icon, 0.25rem padding, 1px border).",
+      "file": "ui/checkout.js:31",
+      "severity": "should",
+      "recommendation": "Add aria-label, for example `Remove one ${product.name}`, and aria-hidden=\"true\" on the SVG. Consider a title tooltip and a larger hit area (at least 24px, ideally 44px)."
+    },
+    {
+      "title": "Corrupt saved cart data crashes the page at load",
+      "detail": "loadLines returns whatever JSON.parse produces. If the stored value is 'null', an object or a number, `for (const {sku, qty} of ...)` throws a TypeError because it is not iterable. A null entry in the array also throws from the destructuring in the loop head, which is outside the try/catch. The error aborts the module before render(), leaving a blank summary and a dead page.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and filter to entries with a string sku and an integer qty. Move the destructuring inside the try block."
+    },
+    {
+      "title": "Order can be submitted with an empty cart and sent repeatedly",
+      "detail": "submitOrder validates only name and email. It never checks cart.lines.length, so an empty order is posted. There is no in-flight guard or disabled state, so repeated clicks send duplicate orders. After success the cart and saved storage are left intact, so a second click orders again.",
+      "file": "ui/checkout.js:56",
+      "severity": "should",
+      "recommendation": "Return early with a visible message when the cart is empty. Disable the submit button while the request is in flight. Clear the cart and saved storage on success."
+    },
+    {
+      "title": "Focus is lost and changes are not announced after Remove one",
+      "detail": "render() rebuilds the whole list with replaceChildren, which destroys the button that had focus, so keyboard focus drops to the body. The totals also change without a live region, so screen reader users are not told the new values.",
+      "file": "ui/checkout.js:23",
+      "severity": "could",
+      "recommendation": "After re-rendering, move focus to the next remove button, or to the list heading if the list is empty. Put aria-live=\"polite\" on the totals container."
+    },
+    {
+      "title": "Unrecognised discount code gives no feedback",
+      "detail": "An unknown code is silently treated as no discount. Matching is now deliberately exact and case-sensitive (SPEC 3), so a customer who types 'save10' gets no discount and no hint why. The discount is also not shown as its own line in the totals, because the summary shows only 'Subtotal after discount'.",
+      "file": "ui/checkout.js:41",
+      "severity": "could",
+      "recommendation": "Show a text message next to the code field (linked with aria-describedby) such as 'Code applied' or 'Code not recognised'. Optionally show a discount line in the summary. Keep the matching exact, as the spec requires."
+    }
+  ]
+}

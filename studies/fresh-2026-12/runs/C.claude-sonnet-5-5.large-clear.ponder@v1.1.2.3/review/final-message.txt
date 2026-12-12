@@ -1,0 +1,39 @@
+The review is finished and the ponder session is closed as converged after 3 passes. The ledger holds 53 findings (50 open, 3 retracted), and all 40 files are covered. I changed no source files.
+
+I ran everything outside a browser and never started the server, so the UI findings come from reading the code. The server-side ones I also ran against the modules directly. I used the `code` lens with one unit per file across `server/` and `ui/`, so UI accessibility defects are recorded under `correctness` when they break a SPEC item.
+
+## Server bugs against SPEC.md (each reproduced by running the code)
+| SPEC | Problem | Location |
+|---|---|---|
+| 1 | Search is case-sensitive: the query is lowercased but titles and authors aren't, so "Dune" finds nothing | `server/services/search.js:7` |
+| 2 | Page 1 skips the first `size` results because the offset is `page*size` | `server/routes/books.js:12` |
+| 3 | Hold-shelf copies are counted as available | `server/services/availability.js:6` |
+| 5 | Renew check is inverted: a loan not yet due gets "Overdue", and an overdue loan is renewed | `server/routes/loans.js:31` |
+| 6 | Fines use `Math.ceil`, so 1 hour late costs 25¢ | `server/services/fines.js:8` |
+| 7 | Hold queue sorts newest first, so it's last-in-first-out | `server/routes/holds.js:16` |
+| 9 | ISBN-13 weights are swapped, so valid ISBNs such as 9780131103627 are rejected | `server/util/validate.js:23` |
+| 11 | The reminder job always reports `sent: 0` because of `forEach(async …)`; a send failure also becomes an unhandled rejection that can kill the process | `server/services/notify.js:16-21` |
+| 19 | Branch day names start on Monday, so Sunday displays as Monday | `server/routes/branches.js:4` |
+| 20 | Events are sorted latest first | `server/routes/events.js:7` |
+
+## UI defects against SPEC.md
+- **SPEC 12:** the search input has only a placeholder and no label (`ui/search.html:16`).
+- **SPEC 13:** the result count has no live region (`ui/search.html:19`, `ui/search.js:15`).
+- **SPEC 14:** "Place hold" is a `<span>`, so the keyboard can't reach it (`ui/book.html:18`).
+- **SPEC 15:** the dialog never moves focus, traps it or closes on Escape (`ui/modal.js:4-23`).
+- **SPEC 16:** `--muted: #b0b0b0` on white is about 2.2:1 contrast and is used for loan text (`ui/styles.css:7`, `:63-66`).
+- **SPEC 17:** overdue loans are marked by colour only, never with the word "Overdue" (`ui/account.js:21-23`).
+- **SPEC 18:** the overdue table's header row uses `<td>` instead of `<th>` (`ui/admin.html:17`).
+
+## Other defects, not direct SPEC breaks
+- **Static files:** the server never serves `ui/`, so the README's `http://localhost:8080/` returns a JSON 404 (`server/app.js:81`).
+- **Sessions:** nothing creates a session or sets `localStorage.session`, so every guarded route returns 401 (`server/middleware/auth.js:4-9`). This may be provisioned elsewhere, so I rated it `should` at 0.6 confidence.
+- **Holds:** nothing ever sets `filledAt` or assigns `hold-shelf`, so the hold queue never advances (`server/routes/holds.js:7`, `:15`).
+- **Error responses:** malformed JSON gives a 500 instead of 400 (`server/app.js:53`), and `addBook` throws a TypeError on null or non-string fields (`server/services/catalog-import.js:14-16`).
+- **Missing `res.ok` checks:** four UI loaders throw on any error response (`ui/search.js:13-17`, `ui/account.js:15-19`, `ui/admin.js:10-13`, `ui/events.js:10-13`). This is one finding with all four sites.
+- **Branch hours:** the footer points to branch pages that don't exist, and the UI never shows branch hours (`ui/components/footer.js:6`).
+- **Smaller items:** the ledger has about 18 more `should` and `could` findings, including a returned loan that can still be renewed, an unbounded request body, an unbounded rate-limit map, and missing empty states on the loans and events lists.
+
+In pass 2 I corrected one over-claim of my own in `f-0039`. In pass 1 I merged the four `res.ok` findings into one.
+
+The full report is at `.ponder/greenfield-library-server-and-ui-vs-spec-2026-12-12/report.md`. The ordered work plan from `ponder apply --dry-run --severity must,should` was printed but not saved, and nothing was written. I left a scratch script, `verify-pass3.mjs`, in `.ponder/tmp/`.

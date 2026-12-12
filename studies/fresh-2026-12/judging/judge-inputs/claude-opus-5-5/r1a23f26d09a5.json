@@ -1,0 +1,220 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "ui/account.js",
+    "findings": [
+      {
+        "id": "x9422c9edea",
+        "title": "Member and staff actions give no feedback when requests fail to reach the server",
+        "detail": "The renewal handler awaits fetch without catching failures. The profile save, book hold, event registration, and staff actions do the same at ui/account.js:42, ui/book.js:23, ui/events.js:23 and ui/admin.js:28 and :34. A dropped connection rejects the handler without communicating whether the action completed.",
+        "file": "ui/account.js:27",
+        "recommendation": "Handle request and response failures near each action and surface a clear status with a safe way to recover."
+      },
+      {
+        "id": "x926eec1e22",
+        "title": "The renew button stays available for ineligible loans",
+        "detail": "The account UI appends a Renew button to every loan, including ones already renewed or overdue, with no advance explanation. Even with the deadline corrected on the server, the member still has to make a doomed request to understand eligibility.",
+        "file": "ui/account.js:19-33, server/routes/loans.js:26-32",
+        "recommendation": "Show renewal eligibility in each row and offer Renew only when the loan qualifies."
+      },
+      {
+        "id": "xac8abc1ae4",
+        "title": "The due-date display hides the renewal cutoff",
+        "detail": "The member view renders only the day and month in UTC, with no time or zone. Renewal eligibility ends at a precise instant, and visitors in another zone can see a different calendar date from the local deadline.",
+        "file": "ui/account.js:11",
+        "recommendation": "Show the due date and time in a clearly identified time zone consistent with the deadline used by the API."
+      },
+      {
+        "id": "x44112d2203",
+        "title": "Account and admin pages break when not signed in or not staff",
+        "detail": "account.js:16 and admin.js:11 destructure `loans` / `overdue` from the response without checking res.ok. A 401 or 403 body has only `error`, so .map throws a TypeError, the page stays blank, and the user gets no message or sign-in hint.",
+        "file": "ui/account.js:16",
+        "recommendation": "Check res.ok in both files and show the error text (e.g. 'Sign in first', 'Staff only'). Same fix needed at ui/admin.js:11."
+      },
+      {
+        "id": "x81a933d8c9",
+        "title": "Coverage record for account / denied",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. The app has no way to sign in. Data-loading failures leave broken or misleading screens.",
+        "file": "ui/account.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "xad773b594f",
+        "title": "Staff and members can see different due dates for the same loan",
+        "detail": "The account view formats the date in UTC, while the staff table uses the browser's time zone at ui/admin.js:15. For a due time of 02:00 UTC on December 12, the member view shows December 12 and a staff browser in New York shows December 11.",
+        "file": "ui/account.js:11",
+        "recommendation": "Agree on a library due-date time zone, use it consistently in both views, and display the due time when loans can become overdue during the stated day."
+      },
+      {
+        "id": "x40a222b12c",
+        "title": "Account and admin pages crash with a blank page on 401/403/429 and show no message",
+        "detail": "`loadLoans` and `loadOverdue` destructure `loans`/`overdue` from the response without checking `res.ok`. For an error response (not signed in, not staff, rate-limited) the value is undefined and `.map` throws an uncaught TypeError. The user sees an empty page with no explanation or sign-in prompt.",
+        "file": "ui/account.js:16",
+        "recommendation": "Check `res.ok` in `ui/account.js:16` and `ui/admin.js:11`. On failure show the server's `error` message (e.g. 'Sign in first.') in an element with `role=\"alert\"`."
+      },
+      {
+        "id": "xc96390a78f",
+        "title": "Signed-out or failed API responses crash list rendering",
+        "detail": "loadLoans destructures loans from the response body without checking res.ok. A 401 returns {error}, so loans.map throws and the page stays blank. admin.js:11, search.js:14 and events.js:11 do the same.",
+        "file": "ui/account.js:15, ui/account.js:16, ui/admin.js:11, ui/search.js:14, ui/events.js:11",
+        "recommendation": "Check res.ok and show the server error message or a sign-in prompt."
+      },
+      {
+        "id": "x5d56ade0f1",
+        "title": "Overdue loans are marked by colour only, never with the word 'Overdue'",
+        "detail": "SPEC item 17: overdue loans say 'Overdue' in words. An overdue loan only gets the class loan--overdue (red text); the text is the same '<title>, due <date>' as other loans, so it is invisible to screen reader users and people who cannot see the colour difference.",
+        "file": "ui/account.js:21-23, ui/styles.css:68-70",
+        "recommendation": "Add visible text such as 'Overdue, was due 3 March' to the loan row."
+      },
+      {
+        "id": "x9c5629bfe4",
+        "title": "Overlapping profile saves can restore an older display name",
+        "detail": "The form accepts another submission while a save is in progress. The API at server/routes/members.js:17 writes each request as it is handled. In a fixture where the latest submission reached the handler first, both saves reported success and the older name was stored.",
+        "file": "ui/account.js:42",
+        "recommendation": "Serialize saves from the profile form or use version checks so an older request cannot overwrite a newer edit."
+      },
+      {
+        "id": "xb4280498d2",
+        "title": "List views fail silently on API errors",
+        "detail": "The account view destructures loans and calls map without checking the response status. A 401 or 429 yields an error object without a loans array and stops rendering. Staff overdue loans, events, and search make the same assumption at ui/admin.js:11, ui/events.js:11, and ui/search.js:14.",
+        "file": "ui/account.js:16",
+        "recommendation": "Check the HTTP status and handle fetch failures before rendering, with visible sign-in, retry, or rate-limit feedback as appropriate."
+      },
+      {
+        "id": "xaaf4431328",
+        "title": "API and network failures leave screens blank or misleading",
+        "detail": "Account, staff and event loaders throw while mapping missing arrays in 401, 403, or 429 error responses. Search has the same response-shape problem and first displays “undefined books found”. Book detail calls even a 429 response “Book not found”. A rejected fetch also leaves the affected screens and actions without recovery feedback.",
+        "file": "ui/account.js:14-19, ui/admin.js:9-13, ui/events.js:9-13, ui/search.js:11-17, ui/book.js:9-14, server/middleware/auth.js:11-19, server/middleware/rate-limit.js:18-21",
+        "recommendation": "Handle failed fetches and HTTP statuses before rendering response data, and show a recovery message appropriate to sign-in, throttling, missing data, or network failure."
+      },
+      {
+        "id": "x607ccf7e98",
+        "title": "Two successful profile saves can leave the older name on the account",
+        "detail": "Each submit captures the current input and starts an independent PATCH at ui/account.js:42. In a check using the member route at server/routes/members.js:17, “River” was submitted first and “Lake” second. When the server received the newer request first, both submissions displayed “Saved.” The input showed “Lake” while the stored name was “River”.",
+        "file": "ui/account.js:42",
+        "recommendation": "Serialize saves for this form or keep only the latest pending edit. Confirm the value acknowledged by the server, and keep any newer input visibly marked as unsaved until its own save succeeds."
+      },
+      {
+        "id": "x68d0aa009f",
+        "title": "Display-name field is not prefilled and the overdue table shows raw member ids",
+        "detail": "The profile form never loads /api/me, so the field is empty and saving without typing sets an empty-after-trim name (the server accepts a whitespace-only name, members.js:17). The admin table shows loan.memberId (e.g. 'me_ab12') instead of a member name.",
+        "file": "ui/account.js:39",
+        "recommendation": "Fetch /api/me to prefill the field, reject blank names on the server (400), and have the overdue report include the member's display name."
+      },
+      {
+        "id": "xedd07bb1af",
+        "title": "Renew re-renders the list and drops keyboard focus",
+        "detail": "After a renewal the click handler calls loadLoans(), which replaceChildren()s every li, including the focused Renew button. Focus falls back to body, so keyboard users lose their place. The dialog that opens does not restore focus either.",
+        "file": "ui/account.js:27-32, ui/account.js:18-19",
+        "recommendation": "Restore focus to the matching Renew button (or the list heading) after reload."
+      },
+      {
+        "id": "xa7b04f3e14",
+        "title": "UI breaks on 401/403 and other error responses",
+        "detail": "account.js and admin.js destructure the JSON of failed responses and call .map on undefined, which throws and leaves the page blank. Hold and register give no sign-in prompt.",
+        "file": "ui/account.js:16",
+        "recommendation": "Check res.ok before using the body and show a sign-in message."
+      },
+      {
+        "id": "x06b2c02f6d",
+        "title": "Failed data requests leave blank, stale or misleading screens",
+        "detail": "Search, loans, events and the staff overdue report assume success response fields and have no network error handling. For example, an expired session gives the account page a JSON error, so loans.map throws and patrons see an empty list. Search can briefly show “undefined books found” before throwing on data.items (ui/search.js:15, ui/events.js:11, ui/admin.js:11). The book page leaves its heading blank on network failure and displays “Book not found” for every non-success HTTP status, including temporary failures (ui/book.js:10).",
+        "file": "ui/account.js:16",
+        "recommendation": "Check HTTP status and expected response shape, catch failed requests, and display a visible, accessible error or sign-in prompt on the affected page."
+      },
+      {
+        "id": "x1254152b7e",
+        "title": "Loan deadlines can show different calendar dates to members and staff",
+        "detail": "The loans page formats dueAt in UTC and omits the time, while the staff report uses browser-local dates. In New York, the same due instant at 00:30 UTC on July 4 appears as July 4 to the member and July 3 to staff. Members can be shown a later date even though overdue and renewal checks use the exact instant.",
+        "file": "ui/account.js:9-11, ui/account.js:20-23, ui/admin.js:13-18, server/routes/loans.js:26-32",
+        "recommendation": "Show the due instant in an explicit, consistent timezone across both screens, including the time of day."
+      },
+      {
+        "id": "x18f8d5d44d",
+        "title": "Coverage for account / save-success",
+        "detail": "Reviewed the save success state. Traced loan rows and profile actions through member authorization, payload handling and feedback. Defects are recorded at their owning source or screen.",
+        "file": "ui/account.js:14",
+        "recommendation": ""
+      },
+      {
+        "id": "xec93f351a2",
+        "title": "Graded screen.account.renewal-pending",
+        "detail": "Activation posts the individual loan ID then reloads the list after a response. Transport and dialog issues are graded at their shared paths. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/account.js:1-47",
+        "recommendation": ""
+      },
+      {
+        "id": "x3960b4c871",
+        "title": "Due dates are shown in UTC on the account page but local time on the admin page",
+        "detail": "account.js formats with timeZone: 'UTC' and without a year, while the overdue flag compares the actual instant, and admin.js:15 uses the local zone. The same loan can show different dates, and a member in a western time zone can see a due date that differs from their local calendar day.",
+        "file": "ui/account.js:11",
+        "recommendation": "Display in one consistent zone (the library's local zone or the viewer's) and include the year."
+      },
+      {
+        "id": "xd33e20281c",
+        "title": "Member and staff screens can show different due dates for the same loan",
+        "detail": "The member loan list forces UTC while the staff report uses the browser's local time zone at ui/admin.js:15. For a loan due December 11 at 02:00 UTC, a New York user sees December 11 on the member screen and December 10 on the staff report.",
+        "file": "ui/account.js:11",
+        "recommendation": "Use the same explicit time-zone policy for due dates in both views and include the time when it affects the renewal deadline."
+      },
+      {
+        "id": "xf6441814aa",
+        "title": "Overdue loans are shown by colour only",
+        "detail": "An overdue loan only gets the class loan--overdue, which changes the text colour. The li text is just 'title, due date'. SPEC 17 requires the word 'Overdue'.",
+        "file": "ui/account.js:22",
+        "recommendation": "Add visible text such as ' (Overdue)' or a labelled badge when overdue."
+      },
+      {
+        "id": "xe25da22eb0",
+        "title": "Overdue loans are marked only by colour",
+        "detail": "account.js:21-23 adds the loan--overdue class (red text) when a loan is past due, but the text is the same `${title}, due ${date}` for both cases. There is no 'Overdue' wording, so colour-blind and screen-reader users cannot tell. Violates SPEC 17.",
+        "file": "ui/account.js:23",
+        "recommendation": "Append visible text such as ' (Overdue)' (or a labelled badge) when overdue is true."
+      },
+      {
+        "id": "xeabd146b23",
+        "title": "Coverage grade for account · renewal-pending",
+        "detail": "Reviewed the account renewal-pending state from its entry point and DOM updates. Shared defects are recorded once at their corresponding finding.",
+        "file": "ui/account.js:14-46",
+        "recommendation": ""
+      },
+      {
+        "id": "xe023d4354e",
+        "title": "Overdue status is conveyed only through color",
+        "detail": "The account page adds an overdue CSS class but uses the same title and due-date wording for every loan. The overdue class changes text color at ui/styles.css:68. SPEC.md:29 requires the word Overdue in the status.",
+        "file": "ui/account.js:23",
+        "recommendation": "Include visible Overdue text when an open loan is past due."
+      },
+      {
+        "id": "x229f9de7a0",
+        "title": "Overdue loans are marked by colour only",
+        "detail": "SPEC 17: overdue loans say 'Overdue' in words. account.js sets class loan--overdue (red text) and the visible text is just 'title, due date'; no 'Overdue' word and no aria text is added. Colour-blind and screen reader users cannot tell.",
+        "file": "ui/account.js:21-23, ui/styles.css:68-70",
+        "recommendation": "Append visible text such as ' - Overdue' when overdue."
+      },
+      {
+        "id": "x7e87be0ce5",
+        "title": "Renew is offered after a loan is ineligible",
+        "detail": "The account page always adds a Renew button, even for loans already marked overdue by its own check or with the one renewal already used. Patrons are offered an action that is unavailable under SPEC.md:11.",
+        "file": "ui/account.js:24",
+        "recommendation": "Use the due date and renewal count to show when renewal is unavailable and explain why."
+      },
+      {
+        "id": "x23e9abe582",
+        "title": "Overdue loans are identified only by color",
+        "detail": "The renderer sets a different class for overdue loans and gives both states the same title-and-due-date text. The class changes text color at ui/styles.css:68.",
+        "file": "ui/account.js:23",
+        "recommendation": "Include the visible word Overdue in overdue loan rows."
+      },
+      {
+        "id": "xbb4b6ca08b",
+        "title": "Loans with no renewals remaining still offer a Renew button",
+        "detail": "The account page renders the button for every open loan. The API includes the renewal count and rejects loans that reached the limit at server/routes/loans.js:28, so a member can invoke an action the UI already has enough information to mark unavailable.",
+        "file": "ui/account.js:24",
+        "recommendation": "Expose renewal eligibility with each loan and use it to display the appropriate action or a short explanation."
+      }
+    ],
+    "id": "r1a23f26d09a5"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

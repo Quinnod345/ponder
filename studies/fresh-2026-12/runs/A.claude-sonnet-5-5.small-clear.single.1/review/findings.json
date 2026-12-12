@@ -1,0 +1,123 @@
+{
+  "findings": [
+    {
+      "title": "Stock and 99 cap are checked against the added amount, not the resulting line quantity",
+      "detail": "addItem calls checkStock(product, qty) with only the quantity being added, then does line.qty += qty. Adding 8 coffee (stock 8) and then 8 more passes both checks and leaves a line of 16. The same gap lets a line pass 99 if stock allows (for example after restock()). SPEC 6 says a line never exceeds stock 'however the items were added'. SPEC 1 caps a line at 99. Restoring saved lines goes through the same path.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute next = (line?.qty ?? 0) + qty. Validate next with checkStock and with the 1..99 limit before mutating the cart."
+    },
+    {
+      "title": "Quantity 0 is accepted as valid, and a 0-quantity line can go negative",
+      "detail": "isValidQuantity allows qty >= 0, but SPEC 1 requires 1 to 99. addItem(cart, sku, 0) pushes a line with qty 0 and lineTotal 0. removeOne then drops it to -1, because the removal check is `=== 0`. The line stays in the cart with a negative quantity.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Change the check to qty >= 1. Make removeOne use `<= 0` when deleting the line."
+    },
+    {
+      "title": "Remove one does not update the line total, so prices and totals do not follow",
+      "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, so the line price, subtotal, shipping, tax and total all stay at the old values after removal. This breaks SPEC 7. The UI shows 'Item × 2 — $X' with the price of the previous quantity.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "After decrementing, set line.lineTotal = line.qty * cart.catalog[sku].priceCents. Better, drop the stored lineTotal and derive it from qty and price."
+    },
+    {
+      "title": "Unknown SKUs that match Object.prototype keys create NaN lines",
+      "detail": "cart.catalog[sku] is a plain-object lookup. A sku such as 'constructor' or 'toString' (possible from tampered localStorage) returns an inherited function, not null. The unknown-product check passes, product.priceCents is undefined, and the line total becomes NaN. checkStock also passes because `qty > undefined` is false. render then shows a NaN total.",
+      "file": "src/cart.js:18",
+      "severity": "could",
+      "recommendation": "Use Object.hasOwn(cart.catalog, sku). Alternatively use a Map or a null-prototype catalog."
+    },
+    {
+      "title": "Discount codes are not case-insensitive and are not trimmed",
+      "detail": "lookupCode does CODES[input] on the raw string. 'save10', 'Save10' and ' SAVE10 ' all fail, which breaks SPEC 3. The raw field value is passed straight from checkout.js:40 and sent unnormalised to the API at checkout.js:70.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Normalise first: const key = input.trim().toUpperCase(). Use Object.hasOwn for the lookup so inherited keys such as 'constructor' cannot match. Send the normalised code in the order."
+    },
+    {
+      "title": "Free shipping threshold uses the undiscounted subtotal",
+      "detail": "orderTotals passes `raw` to shippingFor, but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Example: a $52.00 cart with SAVE10 is discounted to $46.80 and should be charged $5.99 shipping. The code gives free shipping.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code)."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "The tax base is (discounted + shipping). SPEC 5 says tax is 8% of the discounted subtotal and that shipping is not taxed. Any order with shipping is over-taxed, for example by 48 cents on $5.99.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Compute tax from `discounted` only."
+    },
+    {
+      "title": "Tax is floored with a float rate instead of rounded half-up to the cent",
+      "detail": "Math.floor(x * 0.08) always rounds down, and 0.08 is a binary float. SPEC 5 requires half-up rounding to the cent, and SPEC 2 forbids float arithmetic on money. Example: a discounted subtotal of 1007 cents gives 80.56 cents of tax, which should round to 81. The code returns 80 (checked in node).",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer maths: tax = Math.floor((discounted * 8 + 50) / 100). Replace TAX_RATE with an integer percentage."
+    },
+    {
+      "title": "Corrupt or unexpected saved cart data crashes page start-up",
+      "detail": "loadLines returns whatever JSON.parse yields. If the stored value is an object or number, `for (const … of …)` throws a TypeError. If it contains null or a primitive element, destructuring `{ sku, qty }` throws. The loop header is outside the try/catch, so the exception stops the module. render() never runs and the page is blank and unusable.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Make loadLines return [] unless Array.isArray(parsed). Filter out non-object entries. Move the destructuring inside the try block."
+    },
+    {
+      "title": "Email field has no visible label",
+      "detail": "The email input has only a placeholder and no <label>. The placeholder disappears once the user types, and it is not a reliable accessible name. SPEC 8 requires every field to have a visible label. The name and code fields have labels.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> before the input. Keep the placeholder only as an optional hint."
+    },
+    {
+      "title": "'Place order' is a non-interactive div, so it cannot be used from the keyboard",
+      "detail": "The control is <div class=\"place-order\"> with a click listener. It is not focusable, has no button role, and does not respond to Enter or Space. The form has no submit button, so pressing Enter in a field does nothing. Keyboard and screen reader users cannot place an order, which breaks SPEC 8.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use <button type=\"submit\">Place order</button>. Attach a submit handler to the form that calls preventDefault. Remove the click listener on the div (checkout.js:80)."
+    },
+    {
+      "title": "Keyboard focus indicator is removed globally",
+      "detail": "`*:focus { outline: none; }` removes the focus outline from every element. Inputs get only a border-colour change to #1a6b3c, which is a weak cue. The 'Remove one' buttons and any other focusable element get no focus style at all. SPEC 8 requires keyboard focus to be always visible.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the rule. Add a visible :focus-visible style, for example `outline: 3px solid var(--accent); outline-offset: 2px;`, for all interactive elements."
+    },
+    {
+      "title": "Validation errors have no text, no association and no screen reader announcement",
+      "detail": "showError only adds the .invalid class, which turns the border red. There is no error message next to the field. There is no aria-invalid, no aria-describedby and no live-region announcement, and focus is not moved to the first bad field. The failure is conveyed by colour only. SPEC 8 requires errors to be explained in text next to the field and announced to screen reader users.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "For each invalid field, render a message element such as <p id=\"name-error\"> with text like 'Enter your full name'. Set aria-invalid=\"true\" and aria-describedby on the field. Put the messages in a role=\"alert\" region, or focus the first invalid field. Clear all of this in clearErrors."
+    },
+    {
+      "title": "An order can be submitted with an empty cart",
+      "detail": "submitOrder validates only name and email. With no lines it still calls sendOrder with lines: [] and shows 'Thanks! Your order is on its way.' The summary also shows nothing, with no empty-cart message.",
+      "file": "ui/checkout.js:65",
+      "severity": "should",
+      "recommendation": "Block submission when cart.lines.length === 0 and show an explanatory message. Show an 'Your basket is empty' state in the summary."
+    },
+    {
+      "title": "Keyboard focus is lost after 'Remove one'",
+      "detail": "The click handler calls render(), which replaces the whole <ul> with replaceChildren. The focused button is destroyed and focus falls back to <body>. Keyboard and screen reader users lose their place on every removal. Nothing announces the change either.",
+      "file": "ui/checkout.js:34",
+      "severity": "should",
+      "recommendation": "After render, move focus to the next remove button, or to the list or a heading if no lines are left. Alternatively update the existing nodes in place. Announce the new quantity or total via a live region."
+    },
+    {
+      "title": "Order can be double-submitted, and the cart is not cleared after success",
+      "detail": "submitOrder does not disable the control or guard against re-entry while sendOrder is pending, so repeated clicks send duplicate orders. After success the cart stays in memory and in localStorage, and the basket still shows the old items.",
+      "file": "ui/checkout.js:66",
+      "severity": "should",
+      "recommendation": "Disable the button while the request is in flight (finally to re-enable). On success, empty the cart, save it, and re-render."
+    },
+    {
+      "title": "Email validation only checks for the presence of '@'",
+      "detail": "The form uses novalidate, and the script accepts any string containing '@', for example '@' or 'a@'. Invalid addresses are submitted.",
+      "file": "ui/checkout.js:60",
+      "severity": "could",
+      "recommendation": "Use a stricter check, for example a simple regex or field.validity.typeMismatch from type=email. Report the problem in text, as in the error finding above."
+    }
+  ]
+}

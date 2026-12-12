@@ -1,0 +1,34 @@
+I reviewed every file in `server/` and `ui/`, plus `SPEC.md` and `README.md`, and wrote 28 findings to `findings.json`. I didn't run the app or the JSON validity check, which the sandbox blocked, so all of this is from reading the code. I made no edits to the source files, and the file's `status` field reads COMPLETE.
+
+An earlier heredoc write left `findings.json` empty (0 bytes) and the Write tool fixed it. The file is valid JSON by construction, but I couldn't parse it to confirm.
+
+**Server bugs against SPEC.md (11 must-fix):**
+- **Pagination (spec 2):** `books.js:12` slices at `page*size`, so page 1 returns the second page.
+- **Search (spec 1):** `search.js:7` doesn't lowercase the stored title and author, so mixed-case books never match.
+- **Availability (spec 3):** `availability.js:6` counts `hold-shelf` copies as available.
+- **Renewal (spec 5):** `loans.js:31` is inverted. On-time loans are refused and overdue loans can be renewed.
+- **Fines (spec 6):** `fines.js:8` uses `Math.ceil`, so a few hours late costs 25¢.
+- **Hold queue (spec 7):** `holds.js:16` sorts newest first, which serves holds last-in-first-out.
+- **ISBN check (spec 9):** `validate.js:23` has the 1/3 weights reversed.
+- **Reminders (spec 11):** `notify.js:16` doesn't await its callbacks, so the job always reports 0 sent. A loan whose member is missing also causes an unhandled rejection that can kill Node.
+- **Branch hours (spec 19):** `branches.js:4` starts the day names at Monday instead of Sunday.
+- **Events (spec 20):** `events.js:7` sorts latest first.
+- **Static files:** `app.js:81` never serves `ui/`, so the URL in the README returns a 404.
+
+**Server issues, should or could fix:**
+- **Bad input returns 500:** malformed JSON or URL escapes, and non-string book fields, return 500 instead of 400.
+- **No sign-in or data:** nothing creates sessions or seed data, so every guarded route returns 401.
+- **Rate limiter:** the client table is never pruned.
+
+**UI defects (9 must-fix):**
+- **Place hold (spec 14):** it is a `<span>` (`book.html:18`), so keyboard users can't reach it.
+- **Dialog (spec 15):** `modal.js` doesn't move focus, trap it, or close on Escape.
+- **Search box (spec 12):** it has no label (`search.html:16`).
+- **Result count (spec 13):** it isn't in a live region (`search.html:19`).
+- **Overdue (spec 17):** loans are marked by colour only (`account.js:22`).
+- **Contrast (spec 16):** loan text is `#b0b0b0` on white, about 2.2:1 (`styles.css:65`).
+- **Overdue table (spec 18):** it has no `<th>` cells (`admin.html:17`).
+
+**Other UI issues, should or could fix:** the page loaders crash on 401 and 429 responses, due dates are formatted inconsistently across pages, the profile field isn't prefilled, disabled pager buttons look enabled, and the footer points to branch pages that don't exist.
+
+Each finding in `findings.json` has file:line evidence, a severity and a recommendation.

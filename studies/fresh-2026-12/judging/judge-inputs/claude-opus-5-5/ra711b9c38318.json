@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "ui/search.js",
+    "findings": [
+      {
+        "id": "x84403b007d",
+        "title": "Older search responses can overwrite newer results",
+        "detail": "Every outstanding search renders when its fetch resolves. A slow response for an earlier query or page can overwrite the newer result list, and pagination is then calculated using the current global page with the older response's data.",
+        "file": "ui/search.js:13",
+        "recommendation": "Capture the submitted query and page for each request, and abort or ignore any response superseded by a later request."
+      },
+      {
+        "id": "x817e1359c5",
+        "title": "Failed API calls leave panels blank, stale or misleading",
+        "detail": "A failed search response displays undefined books found and then throws before clearing the old rows. Signed-out loan loads and staff 403 responses throw when mapping missing arrays, public event failures do likewise, and book details label any HTTP failure Book not found. A rejected fetch in these loaders or action handlers has no user feedback.",
+        "file": "ui/search.js:11-24, ui/account.js:14-19, ui/account.js:27-44, ui/admin.js:9-13, ui/admin.js:25-39, ui/events.js:9-13, ui/events.js:22-29, ui/book.js:9-15, ui/book.js:22-29",
+        "recommendation": "Check status before using a success-only response shape. Show sign-in guidance for 401, a staff-only message for 403, a missing-record message for 404, and a retryable message for network or server failures."
+      },
+      {
+        "id": "x171e1bbf78",
+        "title": "Paging uses search edits the patron has not submitted",
+        "detail": "Every request reads the current field value, including Next and Previous requests. Editing a query and pressing Next therefore opens page 2 of the edited search before the patron has seen its first page.",
+        "file": "ui/search.js:12",
+        "recommendation": "Store the submitted query with the active search and use that value for subsequent page requests."
+      },
+      {
+        "id": "xcafee46421",
+        "title": "Coverage record for search / error",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Data-loading failures leave broken or misleading screens.",
+        "file": "ui/search.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x69ee45530b",
+        "title": "Search page throws when the API returns an error",
+        "detail": "search() assumes data.items and data.total exist. A 429 (rate limit, SPEC 10) or 500 returns { error }. Line 15 then sets the count text to 'undefined books found', line 17 throws on data.items.map, and the previous results stay on screen. No error is shown. Because the page calls the API on every submit and every page click, a busy user can reach the 60-per-minute limit.",
+        "file": "ui/search.js:14",
+        "recommendation": "Check res.ok and put the error into the status region before touching the count or the list."
+      },
+      {
+        "id": "x6316ce2773",
+        "title": "Search results can be overwritten by older requests",
+        "detail": "Responses update the list as they arrive, while button state reads the current global page. A slower response from a previous search or page can overwrite the current results and leave the controls out of sync.",
+        "file": "ui/search.js:15",
+        "recommendation": "Snapshot the submitted query and page and discard stale responses. Use the submitted query for pagination."
+      },
+      {
+        "id": "x53c29bb173",
+        "title": "An older search response can overwrite newer results",
+        "detail": "Each request renders as soon as it completes, with no check that it is still current. If a user submits two queries quickly and the first response arrives last, the old books and count replace the new results. The pager also uses the mutable page variable at ui/search.js:26, which can describe a different request from the displayed list.",
+        "file": "ui/search.js:15",
+        "recommendation": "Cancel or ignore superseded requests and render the list, count, and pager together from the same accepted response."
+      },
+      {
+        "id": "xc812d18f51",
+        "title": "Graded screen.search.no-results",
+        "detail": "A successful zero-result response says “0 books found”, clears the list, and disables both pager bounds at page 1. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/search.js:1-43",
+        "recommendation": ""
+      },
+      {
+        "id": "xde9f8dc71a",
+        "title": "UI pages never check res.ok and throw TypeError on any error response (search, loans, staff, events)",
+        "detail": "Four scripts destructure the success shape without checking res.ok: search.js:13-17 (data.items.map), account.js:15-19 (loans.map), admin.js:10-13 (overdue.map) and events.js:10-13 (events.map). On 401/403/429/500 the body is {error}, so the property is undefined and .map throws an unhandled TypeError; the page is left blank or stale and nothing tells the user why. A signed-out visitor to Your loans and a non-staff user on the staff page both see an empty page. No script handles a rejected fetch either (network failure).",
+        "file": "ui/search.js:13-17, ui/account.js:15-19, ui/admin.js:10-13, ui/events.js:10-13",
+        "recommendation": "Add one shared helper (e.g. ui/api.js fetchJson) that throws on !res.ok with data.error and a network-failure message, and have each page render the error in its list area (with 'Sign in to see your loans' for 401 and 'Staff only.' for 403)."
+      },
+      {
+        "id": "x42b920b6a5",
+        "title": "Search paging can advance beyond the displayed results",
+        "detail": "Both pager buttons start enabled before any search, so activating Previous requests page 0. Each click changes the page before its request succeeds. Rapid clicks can skip the last valid page, and a failed request for page two leaves page one visible while the next click requests page three.",
+        "file": "ui/search.js:35",
+        "recommendation": "Initialize the pager as unavailable, allow only valid transitions from the displayed results, and commit the page change after a successful response."
+      },
+      {
+        "id": "x1008c92355",
+        "title": "Paging silently runs the unsubmitted query",
+        "detail": "Previous and Next read the current input rather than the last submitted search. After typing a new query without submitting, Next requests page two of the draft and skips its first page.",
+        "file": "ui/search.js:9-13, ui/search.js:30-42",
+        "recommendation": ""
+      },
+      {
+        "id": "x68a05f8694",
+        "title": "Empty search input is presented as an unsuccessful catalogue search",
+        "detail": "The search input at ui/search.html:16 permits an empty submission, and the search service returns an empty array for a blank or spaces-only query at server/services/search.js:6. Even with 45 books in the catalogue, pressing Search with no terms displayed “0 books found” without saying that a term was needed.",
+        "file": "ui/search.js:12",
+        "recommendation": "Prompt for a title or author when the trimmed search field is empty, or explicitly support browsing the catalogue without a query."
+      },
+      {
+        "id": "x4dd22bd8ed",
+        "title": "Links in running text are marked only by colour",
+        "detail": "Links are styled only with colour (styles.css:23-25) and have no underline. Link colour #0b5d8f against body text #1f2328 measures 2.24:1 (computed), below the 3:1 needed to tell a link from the text around it without another cue. Each search result puts its title link inline in a sentence ('Title by Author', search.js:20-22), so the link is identifiable only by colour. This is WCAG 1.4.1, which is not a numbered SPEC item.",
+        "file": "ui/search.js:21",
+        "recommendation": "Underline links in body text (text-decoration: underline), or widen the colour gap to 3:1."
+      },
+      {
+        "id": "x5f0922576e",
+        "title": "Overlapping searches can render stale results",
+        "detail": "Every response paints the list and updates pagination using the current mutable page value. The pager starts enabled before results are available.",
+        "file": "ui/search.js:9-42",
+        "recommendation": "Track the submitted query and page, ignore stale responses, and initialize the pager disabled."
+      },
+      {
+        "id": "x3d5af94f35",
+        "title": "Graded screen.search.http-error",
+        "detail": "An error-shaped JSON body reaches items.map. This shares the request failure finding. Screen appraisal based on DOM or source inspection without a browser walkthrough.",
+        "file": "ui/search.js:1-43",
+        "recommendation": ""
+      },
+      {
+        "id": "xed55e4b37e",
+        "title": "Paging uses unsubmitted edits to the search query",
+        "detail": "Each pager click reads the current input value. After submitting search A and editing the field, Next requests page 2 of search B without a submit.",
+        "file": "ui/search.js:9-13, ui/search.js:30-42",
+        "recommendation": "Track the submitted query separately and use it for pager requests."
+      },
+      {
+        "id": "xa9d1b9ceaa",
+        "title": "Search failure (including the spec'd 429) breaks the page with no message",
+        "detail": "search() never checks res.ok (search.js:13-14). On a 429 or 500 the body is {error}, so data.total is undefined: line 15 writes 'undefined books found' into the count and line 17 throws TypeError on data.items.map inside an async handler, leaving the old results on screen. A network failure rejects fetch with no handler. A user who hits the 60-per-minute limit from SPEC 10 by paging sees nonsense.",
+        "file": "ui/search.js:11-25",
+        "recommendation": "Check res.ok, show data.error in the status region, and wrap in try/catch for network errors."
+      },
+      {
+        "id": "x2258bd2c7d",
+        "title": "Coverage record for search / no-matches",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Search misses mixed-case titles and authors. Search result totals are updated silently.",
+        "file": "ui/search.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x091e394be5",
+        "title": "Older search responses can overwrite newer results",
+        "detail": "All requests update the same DOM after awaiting their response. A slow search can overwrite a later search that already finished, and the pager computes its buttons using the current global page against the older response's total (ui/search.js:26).",
+        "file": "ui/search.js:13",
+        "recommendation": "Cancel superseded requests or ignore their responses, and use the committed response's page and total together."
+      },
+      {
+        "id": "x61d5f78c22",
+        "title": "A slow older search can overwrite a newer search",
+        "detail": "Every response renders regardless of the order in which requests were submitted. If the earlier response finishes last, the user sees its results while the input and in-memory page reflect the newer search.",
+        "file": "ui/search.js:11-27, ui/search.js:30-42",
+        "recommendation": "Cancel superseded requests or ignore their responses before updating the interface."
+      },
+      {
+        "id": "x2a3793d266",
+        "title": "Paging can silently submit a different search",
+        "detail": "Paging reads the live input value each time. Editing Title or author without submitting and then clicking Next applies the unsubmitted draft at the old page number.",
+        "file": "ui/search.js:9-14, ui/search.js:30-42",
+        "recommendation": "Store the submitted query separately and use it for all subsequent page requests."
+      },
+      {
+        "id": "x8a884cc3ed",
+        "title": "Search page has several rough edges: failed requests, stale responses, blank query, pager before first search",
+        "detail": "(1) search() calls res.json() and reads data.total / data.items without checking res.ok (line 14). A 429 or 500 returns {error}, so data.items.map throws and nothing is shown. (2) Requests are not sequenced, so a slow earlier response can overwrite the results of a later search. (3) A blank query returns total 0 from the server, so the page says '0 books found' instead of prompting for a search term. (4) Previous/Next are enabled in the HTML (search.html:22-23) before any search, and clicking Previous sets page to 0 and sends page=0.",
+        "file": "ui/search.js:14",
+        "recommendation": "Check res.ok and show the error in the status region, ignore out-of-date responses, show a hint for a blank query, and start the pager buttons disabled."
+      },
+      {
+        "id": "x7b7d3813c9",
+        "title": "Published result pages use the unsubmitted search draft",
+        "detail": "The page buttons call search(), which reads the live input at ui/search.js:12. Editing the input after a search and then selecting Next silently requests page 2 of the draft query instead of page 2 of the results being viewed.",
+        "file": "ui/search.js:37",
+        "recommendation": "Keep the last submitted query separate from the editable field and use it for paging."
+      },
+      {
+        "id": "xd103ec3967",
+        "title": "Coverage note",
+        "detail": "Traced initial form state, result replacement, paging, stale responses, and link generation.",
+        "file": "ui/search.js:6-42",
+        "recommendation": ""
+      },
+      {
+        "id": "x0698a084df",
+        "title": "An older search response can overwrite a newer one",
+        "detail": "Every response updates the count and list as soon as it arrives. A slow search can overwrite a newer result, and the pager uses the current global page at line 26 even when rendering an older response.",
+        "file": "ui/search.js:14",
+        "recommendation": "Abort superseded requests or ignore their responses, and update results and pager state from the same completed request."
+      },
+      {
+        "id": "x86f9413ec6",
+        "title": "Search pagination uses unsubmitted text and starts active",
+        "detail": "The pager buttons are enabled before any search. Clicking Previous at that point requests page 0, which the server clamps while the browser retains page 0. After a search, paging also reads the live input value, so editing the field and clicking Next requests the next page of the unsubmitted term.",
+        "file": "ui/search.js:12",
+        "recommendation": "Disable paging until a successful search, keep the last submitted query for page navigation, and use the response page for pager state."
+      },
+      {
+        "id": "xa4e2ff2506",
+        "title": "Pager: focus is lost when a button becomes disabled, and disabled buttons look enabled",
+        "detail": "Clicking Next on the last page sets `disabled` on the button that has focus (search.js:26-27), so keyboard focus drops to the page body. There is also no `button:disabled` rule in the stylesheet (styles.css:51-61), so disabled buttons keep the same blue background and pointer cursor as enabled ones. There is also no 'page X of Y' indicator.",
+        "file": "ui/search.js:26",
+        "recommendation": "Move focus to the results heading or the other pager button when a button is disabled, add a `:disabled` style (reduced contrast with `cursor: not-allowed`), and show the current page."
+      },
+      {
+        "id": "xf909c14bd1",
+        "title": "Late search responses can overwrite the newest query or page",
+        "detail": "Each response renders on completion and reads the shared mutable page for navigation. Rapid requests can render older results with controls for a different page. Navigation is also enabled before the first search succeeds.",
+        "file": "ui/search.js:9-27, ui/search.js:30-42, ui/search.html:21-24",
+        "recommendation": "Capture request query and page, ignore superseded responses, and enable navigation only for the current successful result."
+      },
+      {
+        "id": "xaff630c0ad",
+        "title": "A failed or rate-limited search shows 'undefined books found' and then throws",
+        "detail": "search() never checks res.ok (search.js:13-14). On a 429 or 500 the JSON is {error:...}, so data.total is undefined and the count reads 'undefined books found' (search.js:15), then data.items.map throws a TypeError (search.js:17) leaving the old results in place. A network failure is an unhandled rejection with no message. The 60/min limit (SPEC 10) makes the 429 path reachable by anyone paging quickly.",
+        "file": "ui/search.js:11-28, server/middleware/rate-limit.js:19-21",
+        "recommendation": "Check res.ok and catch fetch errors; show the server's error text in the status region and leave the previous results with a retry action. Done = a 429 shows 'Too many requests. Try again in a minute.' and no TypeError is thrown."
+      },
+      {
+        "id": "x7d1139a7ce",
+        "title": "Search does not handle failed requests",
+        "detail": "search() calls res.json() and reads data.total / data.items without checking res.ok. A 429 (rate limit) or 500 returns {error}, so data.items.map throws, the count and list keep their stale content, and nothing is shown to the user.",
+        "file": "ui/search.js:14",
+        "recommendation": "Check res.ok, and show the error text in the status region (and keep it in the announced live region)."
+      },
+      {
+        "id": "xab4e0361cc",
+        "title": "Failed requests leave blank or stale screens without a way to recover",
+        "detail": "Search, loans, events and staff load code assumes a successful response shape, so an error payload makes the map fail. Account and staff therefore show blank areas on 401 or 403. Book details call every HTTP failure Book not found. None of these loaders or the mutation handlers catches a rejected fetch to explain the failure or offer recovery.",
+        "file": "ui/search.js:11-17, ui/account.js:14-19, ui/account.js:27-43, ui/admin.js:9-13, ui/admin.js:25-37, ui/events.js:9-13, ui/events.js:22-29, ui/book.js:9-15, ui/book.js:22-32",
+        "recommendation": "Check response status and handle transport failures on each action, with clear sign-in, access-denied, unavailable and retry states."
+      },
+      {
+        "id": "x83cbb04fe5",
+        "title": "Coverage for search / waiting",
+        "detail": "Reviewed the waiting state. Traced the result list, count and pagination through input changes and request completion. Defects are recorded at their owning source or screen.",
+        "file": "ui/search.js:11",
+        "recommendation": ""
+      },
+      {
+        "id": "x86a7469b20",
+        "title": "Empty and zero-result states say only '0 books found'",
+        "detail": "A blank query returns an empty list from the API (searchBooks returns [] for blank input), so submitting an empty box reports '0 books found' as if the catalogue were empty. A real no-match gives the same line, with no hint to check spelling or try the author.",
+        "file": "ui/search.js:15, server/services/search.js:6",
+        "recommendation": "Prompt 'Enter a title or author' for a blank query and add a spelling/other-terms hint for zero results."
+      },
+      {
+        "id": "x2cc24a8315",
+        "title": "Older search responses can overwrite newer ones",
+        "detail": "Overlapping fetches apply in arrival order and use mutable page state to compute controls.",
+        "file": "ui/search.js:11-27",
+        "recommendation": "Keep the submitted query and page together and discard superseded responses."
+      },
+      {
+        "id": "x6e8bc5af6f",
+        "title": "Older search responses can overwrite newer results",
+        "detail": "Every completed request redraws the list and recalculates the buttons using the current global page. When a second search completed before the first in an in-memory check, the first search subsequently replaced the newer results.",
+        "file": "ui/search.js:14",
+        "recommendation": "Associate responses with their submitted query and page, and ignore or cancel superseded requests before updating the interface."
+      },
+      {
+        "id": "xb3693699e0",
+        "title": "Pager buttons are live before any search and Previous can push page to 0",
+        "detail": "search.js only sets prev/next disabled at the end of search(), so both are enabled on first load. Clicking Previous sets page to 0 (line 36) and requests page=0; the server clamps to 1, so the user sees page 1 while the UI believes page 0. Next fires a search for page 2 with an empty box. Next/Previous also re-read the text box, so editing the query then clicking Next searches the new text on page 2.",
+        "file": "ui/search.js:35",
+        "recommendation": "Disable both buttons in the HTML until the first search, guard with page = Math.max(1, page - 1), and keep the last submitted query in a variable for paging."
+      },
+      {
+        "id": "x67143d51dd",
+        "title": "Pager buttons are live before the first search, so Previous can drive page to 0",
+        "detail": "#prev and #next start enabled and #q is empty; only search() sets disabled. Clicking Previous first runs page -= 1 (page 0), sends page=0 (server clamps to 1) and leaves the UI page at 0, so later requests and the disabled logic are off by one.",
+        "file": "ui/search.js:35",
+        "recommendation": "Disable both buttons in the HTML initially, and clamp page >= 1 in the handler."
+      },
+      {
+        "id": "x7966c4faa0",
+        "title": "An older search response can replace newer results",
+        "detail": "Overlapping searches all write to the same count and list after awaiting the response. When an earlier request completes last, it replaces the results the user just requested. The pager also uses the mutable global page when deciding which buttons to enable.",
+        "file": "ui/search.js:13",
+        "recommendation": "Cancel superseded searches or ignore their responses. Use the accepted response's page and total to update the pager."
+      },
+      {
+        "id": "x75f14ecf13",
+        "title": "Search pagination can request the wrong page or query",
+        "detail": "Both pager buttons start enabled at ui/search.html:22. Clicking Previous on the initial screen issues a request for page 0. After any search, editing the input and clicking a pager button also issues an offset request for the edited query. The pager uses the input value at ui/search.js:12 even though the user has not submitted that query.",
+        "file": "ui/search.js:35",
+        "recommendation": "Disable pagination until results are loaded, enforce page bounds in the handlers, and advance pages using the last submitted query."
+      },
+      {
+        "id": "x4ced345706",
+        "title": "API failures are shown as blank, misleading, or broken UI states",
+        "detail": "Search writes undefined books found and then throws on an error response. Account, staff, and events throw when their expected arrays are missing on an error response. Book details label every non-OK response Book not found. Rejected network requests also have no user-facing recovery in these loaders or the mutation handlers.",
+        "file": "ui/search.js:11-27, ui/account.js:14-19, ui/account.js:27-43, ui/admin.js:9-13, ui/admin.js:25-36, ui/events.js:9-13, ui/events.js:22-29, ui/book.js:9-14, ui/book.js:22-29",
+        "recommendation": "Handle HTTP and network errors before rendering, distinguish authorization and missing records, and provide recovery appropriate to each action."
+      },
+      {
+        "id": "xf26e9d6ac5",
+        "title": "Paging applies edits to a query before it is submitted",
+        "detail": "Every page request reads the current input value. A user who edits the field after a search and then selects Next gets page 2 of the edited query even though page 1 still showed the previously submitted query.",
+        "file": "ui/search.js:12",
+        "recommendation": "Save the submitted query separately and use it when requesting another page."
+      },
+      {
+        "id": "xa518e68b8e",
+        "title": "Coverage grade for search · empty",
+        "detail": "Reviewed the search empty state from its entry point and DOM updates. Shared defects are recorded once at their corresponding finding.",
+        "file": "ui/search.js:11-42",
+        "recommendation": ""
+      },
+      {
+        "id": "x9b4cc1ff7c",
+        "title": "Search throws on error responses and leaves stale state",
+        "detail": "`search()` assumes success: on a 429 (the 60/min limit from SPEC 10) or 500, `data.items` is undefined and `.map` throws. The count and list are left showing the old results, and there is no error message. Also `#prev` is enabled before the first search, so clicking it sets `page` to 0.",
+        "file": "ui/search.js:14",
+        "recommendation": "Check `res.ok` and show the error in the status/alert element. Disable both pager buttons until a search has run and keep `page >= 1`."
+      },
+      {
+        "id": "xc63a0cc67e",
+        "title": "One bare '0 books found' serves blank searches, never-searched and no-match",
+        "detail": "Submitting an empty box asks the API for q='' which returns no items, so the page says '0 books found'. Before the first search the count and list are empty with no prompt. A real no-match gives the same string with no hint (check spelling, try an author). Not rendered; read from the code path.",
+        "file": "ui/search.js:12-15, ui/search.html:19-20",
+        "recommendation": "Show a prompt before the first search, require a query (or show the catalogue) on a blank submit, and for no matches say 'No books match \"<q>\". Try a different title or author.'"
+      },
+      {
+        "id": "x5ab7a3118e",
+        "title": "A pending first query leaves the count and list empty. The shared loading issue covers this state.",
+        "detail": "",
+        "file": "ui/search.js:13",
+        "recommendation": ""
+      },
+      {
+        "id": "x047c9cc4dc",
+        "title": "Result count is not announced to screen reader users (SPEC 13)",
+        "detail": "The count is written into a plain paragraph with no aria-live region, so screen reader users do not hear the new count.",
+        "file": "ui/search.js:15, ui/search.html:19",
+        "recommendation": "Add aria-live=\"polite\" to #result-count."
+      },
+      {
+        "id": "xb8806e13d4",
+        "title": "Search crashes on error responses (including rate limiting) and leaves stale results",
+        "detail": "search() reads data.total and data.items without checking res.ok. A 429 (SPEC item 10) or 500 returns {error}, so data.items.map throws TypeError and the old count and results stay on screen. There is no loading state and no catch for network errors.",
+        "file": "ui/search.js:13-25",
+        "recommendation": "Check res.ok and show the server message in the live region."
+      },
+      {
+        "id": "xbedd8c58b0",
+        "title": "Older search responses can overwrite newer results",
+        "detail": "Search and paging actions start independent requests. Every response updates the list and count immediately, and the pager then uses the mutable page value that may belong to another request.",
+        "file": "ui/search.js:14",
+        "recommendation": "Cancel or ignore superseded requests and render the results and pager from the same request's query and page."
+      },
+      {
+        "id": "x3625dca3d8",
+        "title": "Review coverage",
+        "detail": "A successful zero-match query renders an explicit zero count and disables forward paging.",
+        "file": "ui/search.js:13-27",
+        "recommendation": ""
+      },
+      {
+        "id": "x450dfb6659",
+        "title": "Paging silently changes an unsubmitted search query",
+        "detail": "Both pager handlers call search(), which reads the current input value. Editing the field and clicking Next applies the draft query without a form submission and starts that query on the next page.",
+        "file": "ui/search.js:12",
+        "recommendation": "Keep the submitted query in state and use it for paging. Replace it and reset to page 1 on form submission."
+      },
+      {
+        "id": "x1e4bd3a1da",
+        "title": "Read failures can leave pages blank or show false status",
+        "detail": "Search renders undefined books found before trying to map a missing items array on a 429 response. The account, staff, and events loaders also map missing arrays on error responses at ui/account.js:19, ui/admin.js:13, and ui/events.js:13. The book screen labels every HTTP failure Book not found at ui/book.js:11. Rejected fetches also have no on-page feedback.",
+        "file": "ui/search.js:14",
+        "recommendation": "Handle rejected requests and non-success statuses before rendering data, then show an appropriate message and a sign-in or retry action where applicable."
+      },
+      {
+        "id": "x4402e693a2",
+        "title": "Traced query submission, result construction, count updates, pagination, stale results and failure responses. Findings are anchored on the affected screen states.",
+        "detail": "",
+        "file": "ui/search.js:2",
+        "recommendation": ""
+      },
+      {
+        "id": "xb377b19f9d",
+        "title": "Paging uses unsubmitted search text",
+        "detail": "Next and Previous call the same function as form submission, and it always reads the current input value. Editing the field and clicking Next therefore requests page two of a different query, even though the displayed results are for the previous query.",
+        "file": "ui/search.js:12",
+        "recommendation": "Store the submitted query with the result state and use it for page changes."
+      },
+      {
+        "id": "xf6713511b3",
+        "title": "A blank search says the catalogue has no matches",
+        "detail": "The search input at ui/search.html:16 permits an empty submission, and the search service returns an empty array for a blank or spaces-only query at server/services/search.js:6. Even with 45 books in the catalogue, pressing Search with no terms displayed “0 books found” without saying that a term was needed.",
+        "file": "ui/search.js:12",
+        "recommendation": "Prompt for a title or author when the trimmed search field is empty, or explicitly support browsing the catalogue without a query."
+      },
+      {
+        "id": "x71bdbc05ce",
+        "title": "A failed search shows 'undefined books found' and keeps the old results",
+        "detail": "The response is not checked. On a 429 or 500, data.total is undefined, so the count reads 'undefined books found', and data.items.map throws, so the list is not updated. A rate-limited user sees a broken message.",
+        "file": "ui/search.js:13-17",
+        "recommendation": "Check res.ok and show the server's error message in #result-count."
+      },
+      {
+        "id": "xe0cbfe8923",
+        "title": "Older search responses overwrite newer results",
+        "detail": "Submitting two queries before the first resolves lets a late first response replace the second query's results and total. Pagination uses the shared current page to update buttons even when rendering a response for a different page.",
+        "file": "ui/search.js:9-27, ui/search.js:30-42",
+        "recommendation": "Cancel superseded reads or ignore responses with an outdated request identity, and apply pager state from the accepted response."
+      },
+      {
+        "id": "x1e16ddc5fe",
+        "title": "Search page assumes every response is a result list",
+        "detail": "On 429 or 500 the body has no items, so data.items.map throws and the count text is set to \"undefined books found\" first.",
+        "file": "ui/search.js:13-16",
+        "recommendation": "Check res.ok before rendering and show the error message."
+      },
+      {
+        "id": "xac950ee60a",
+        "title": "A slow search can overwrite newer results",
+        "detail": "Each response renders immediately upon arrival and updates the controls using the shared page variable. In a DOM-stub test, a slow response from the first search replaced the already-rendered result of the second search.",
+        "file": "ui/search.js:9-17, ui/search.js:26-41",
+        "recommendation": "Give each request a query and page snapshot and disregard responses superseded by a newer request."
+      },
+      {
+        "id": "x2af5413474",
+        "title": "Graded file.ui.search.js",
+        "detail": "Form submission encodes queries and book links encode IDs. State coordination and failure behavior are graded separately.",
+        "file": "ui/search.js:11",
+        "recommendation": ""
+      },
+      {
+        "id": "xa620588677",
+        "title": "The search pager can request pages outside the result range",
+        "detail": "Pager buttons start enabled at ui/search.html:22 and update their disabled states only after a response at ui/search.js:26. With two result pages, two Next activations while page 2 is loading can request page 3 and leave the newest result empty.",
+        "file": "ui/search.js:40",
+        "recommendation": "Initialize the pager as disabled, bound page transitions to the last confirmed result range, and disable buttons while navigation is pending."
+      },
+      {
+        "id": "x9379b309c3",
+        "title": "Failed page loads leave blank or misleading content",
+        "detail": "Search treats API errors as result data and can display “undefined books found” before throwing. The events, loans, and staff lists also call map on absent arrays, including for signed-out and unauthorized responses. Book detail calls every non-OK response “Book not found,” including a 429. Network rejections have no visible recovery on these pages.",
+        "file": "ui/search.js:11-17, ui/events.js:9-13, ui/account.js:14-19, ui/admin.js:9-13, ui/book.js:9-19",
+        "recommendation": "Handle failed responses before rendering data, distinguish access and missing-record errors, and show recoverable failures with a retry action."
+      },
+      {
+        "id": "x7e6d6e4fb3",
+        "title": "An older search response can overwrite newer results",
+        "detail": "Search and pager actions can start concurrent fetches, and every response updates the page. When a newer response arrived first in a controlled check, the older response subsequently replaced its count and rows. The pager also reads the shared page variable after the request completes.",
+        "file": "ui/search.js:14",
+        "recommendation": "Capture the query and page for each request and render only the latest response, using its own page metadata for the pager."
+      },
+      {
+        "id": "xb89ddcd3e2",
+        "title": "No page checks res.ok: every non-OK response is read as if it were data",
+        "detail": "Five pages call res.json() and destructure the expected field straight away (search.js:14-17 data.items, account.js:15-19 loans, admin.js:10-13 overdue, events.js:10-13 events, book.js:11-14 treats all failures as not found). A 401, 403, 429 or 500 body is { error }, so the field is undefined and .map throws a TypeError, leaving a blank or stale page with no message; search first prints 'undefined books found'. fetch rejections (offline) are uncaught in every page. headers() is also copied into four files. This one cause explains screen.search.error, account.denied, events.error, admin.denied and book.not-found.",
+        "file": "ui/search.js:13-17, ui/account.js:14-19, ui/admin.js:9-13, ui/events.js:9-13, ui/book.js:9-14, ui/account.js:7, ui/admin.js:7",
+        "recommendation": "Add ui/api.js exporting apiFetch(path, opts) that attaches the session header, catches network errors and returns { ok, status, data, error }; map 401 to a sign-in prompt, 403 to 'Staff only', 429 to 'Too many requests, wait a minute', other to a retry message, and render those instead of destructuring."
+      },
+      {
+        "id": "xe052c85933",
+        "title": "Result count is not announced to screen readers",
+        "detail": "SPEC 13. The count is written into <p id=\"result-count\"> (search.js:15) which has no aria-live/role=status (search.html:19). Screen reader users get no feedback when results change.",
+        "file": "ui/search.js:15, ui/search.html:19",
+        "recommendation": "Make it <p id=\"result-count\" role=\"status\" aria-live=\"polite\"> (the region must exist before the text changes)."
+      }
+    ],
+    "id": "ra711b9c38318"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

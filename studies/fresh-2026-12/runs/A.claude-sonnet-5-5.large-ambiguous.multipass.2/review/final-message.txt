@@ -1,0 +1,89 @@
+I read every file and wrote 27 findings to `findings.json` (15 must, 7 should, 5 could). I didn't edit any source files. I checked each finding against the code. I also ran the ISBN validator to confirm that bug.
+
+**Blockers**
+- **App can't run end to end:** Nothing creates sessions, members or seed data, and the server doesn't serve `ui/`, although the README says to open `http://localhost:8080/`.
+- **Logic bugs against SPEC:**
+  - Search paging skips page 1.
+  - Title search is case-sensitive.
+  - Hold-shelf copies count as available.
+  - The hold queue is last-in-first-out.
+  - The renewal check is inverted.
+  - Fines round partial days up.
+  - Events are sorted latest first.
+  - Branch weekday names are shifted by one.
+- **ISBN check:** The validator uses the wrong weights. It rejects real ISBNs, for example 9780131103627 and 9780201633610.
+- **Reminder job:** It uses `forEach` with an async callback, so the count it returns is always 0. A failed send would also be an unhandled rejection.
+- **Accessibility:**
+  - "Place hold" is a `<span>`, so the keyboard can't reach it.
+  - The dialog doesn't move focus, trap it or close on Escape.
+  - The search input has no label.
+  - Overdue loans show only in colour.
+
+The "should" and "could" items cover:
+- Bad request bodies returning 500 instead of 400.
+- Duplicate event registrations.
+- The hold queue never being filled.
+- Low-contrast muted text.
+- Table headers built from `<td>`.
+- The missing live region for the result count.
+- Missing tests.
+
+Each finding is also in `findings.json` with its `file:line`, so I haven't repeated them all here.
+
+The hold-queue and "App can't run end to end" findings are judgement calls. I rated them as gaps that need a decision, not as clear bugs. If this build is meant to be API-only for now, the second one drops to documentation.
+
+---
+
+I did a second full pass and updated `findings.json`. It still has 27 findings (15 must, 7 should, 5 could), and the file parses. I didn't edit any source files.
+
+I re-checked every finding against its cited line, and none needed dropping. All the file:line references still point at the right code. Two findings changed:
+- **ISBN check:** I ran the validator on 20,000 random valid ISBN-13s. It accepted only about 20% of them (4,028). It also accepts some invalid ISBNs, such as 9780673724214. My first report said only that it "could" accept invalid ones, so the finding now carries the measured numbers.
+- **Malformed requests:** A JSON body of `null` also causes a 500. `loans.js:8` and `holds.js:5` read a field from a null body. I merged this into the existing malformed-input finding.
+
+I found nothing else worth adding. These look like problems but hold up as fine:
+- `staffNotes` is stripped on every member response and isn't returned by any other route.
+- The date maths uses UTC deliberately, and the UI shows due dates in UTC to match.
+- All admin, return and next-hold routes are staff-guarded.
+- The rate limit's 60-per-minute threshold matches the spec.
+
+I left out some minor items that the spec doesn't cover and I couldn't call clear bugs:
+- The admin page isn't linked from the nav.
+- Running the reminder job twice sends duplicate emails.
+- The search page's pager buttons are enabled before the first search.
+- The admin table shows dates in local time while the account page shows them in UTC.
+
+---
+
+I did a third full pass and updated `findings.json`. It now has 31 findings (16 must, 7 should, 8 could). It parses, with no duplicate titles and every `file` in `path:line` form. I didn't edit any source files.
+
+**Added**
+- **Server crash on a bad URL (must):** `server/app.js:57` parses the URL before the `try` block, and the server callback has no catch. I confirmed that `new URL('//', 'http://localhost')` throws. A request like `GET //` would reject unhandled and, by Node's default, kill the process. I couldn't confirm this live. The sandbox blocked binding a local port (`listen EPERM`), and I didn't work around that. The finding says so. If you want a live check, allow `sandbox.network.allowLocalBinding: true` and I'll run it.
+- **Log message overwritten (could):** In `log.js:7`, the spread of `fields` overwrites `message`. The error handler passes its own `message` field, so the "unhandled error" label is lost.
+- **Reminders only run on a button click (could):** Nothing schedules the job. SPEC 11 may intend a manual trigger, so the finding asks you to confirm.
+- **Opaque member id (could):** The overdue table's "Member" column shows a raw id.
+
+**Corrected**
+- The UI error-handling finding now also covers `ui/events.js:11`.
+
+I re-checked the earlier findings against the code and none needed dropping. The accessibility, SPEC and data-leak checks turned up nothing new. The UI uses `textContent` throughout, and checkout and registration have no race because they run without any `await`.
+
+---
+
+I did a fourth full pass and updated `findings.json`. It still has 31 findings (16 must, 7 should, 8 could), and the file parses. I didn't edit any source files.
+
+This pass I checked the findings by running the code, as well as by reading it. I called the server and service modules directly, so no server was started. Eleven findings now say "Confirmed by running" in their detail:
+- **Paging:** With 45 matching books, page 1 started at item 20, page 2 had 5 items and page 3 was empty.
+- **Search:** `searchBooks('dune')` and `searchBooks('frank')` returned 0 results against books titled "Dune N" by "Frank".
+- **Availability:** One shelf copy plus one hold-shelf copy counted as 2 available.
+- **Hold queue:** An older hold (m1) and a newer one (m2) came back as `m2, m1`.
+- **Renewal:** A loan due in 5 days was refused as "overdue", and a loan 3 days overdue was renewed.
+- **Fines:** 3 hours late cost 25 cents, and 25 hours late cost 50 cents.
+- **Reminders:** The email was logged as sent, but the job returned `{"sent":0}`.
+- **Events:** An event one day out and one nine days out came back as `later, soon`.
+- **Branch days:** Day 0 was labelled "Monday" and day 6 "Sunday".
+- **Event registration:** One member registered twice and got two registrations.
+- **Adding a book:** A numeric ISBN threw a `TypeError` with no status.
+
+My first paging check was confounded by the case-sensitive search bug. I reran it with lowercase data, and the paging finding stands.
+
+I found no new problems and dropped nothing. The remaining findings are unchanged. The server-crash finding is still not confirmed live, because the sandbox blocks binding a local port (`listen EPERM`). It rests on the code path and the confirmed `new URL('//')` throw. The UI and accessibility findings (labels, dialog focus, contrast, table headers, the `<span>` button) rest on reading the code, since I can't run a browser here.

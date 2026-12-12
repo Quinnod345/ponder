@@ -1,0 +1,42 @@
+The library app shouldn't ship yet. I found 12 `must` problems, and 2 of them stop the app being used at all. The ponder session finished as converged after 3 passes, with all 43 files graded and 47 findings. I changed no source files; the session ledger is in `.ponder/library-app-before-ship-2026-12-11/` and the readable report is `report.md` in that folder.
+
+I read every file in the folder, including the ponder skill and lens files. I ran the real handlers to confirm nearly every `must` finding. I couldn't bind a local port in this sandbox, so the 404 on `/` and the two 500s for bad input are verified from the code and the error mapper, not over HTTP. Two of the browser-only findings (`book.html:18` and `modal.js:4-23`) rest on reading the code.
+
+## Must fix (12)
+
+**The app can't be used**
+- **UI never served:** the README says to open `http://localhost:8080/`, but the router only has `/api` routes, so `ui/` is unreachable (`README.md:10`, `server/app.js:68-81`).
+- **Holds never fulfilled:** a returned copy always goes back on the shelf and nothing ever sets `filledAt` (`server/routes/loans.js:41-49`).
+
+**Behaviour that contradicts SPEC.md**
+- **ISBN check:** the weights are inverted, so valid ISBNs like 9780131103627 are rejected (`server/util/validate.js:23`, spec 9).
+- **Hold queue:** it's sorted newest-first instead of first come, first served (`server/routes/holds.js:16`, spec 7).
+- **Pagination:** it skips the first page; page 1 of 25 books returned 5 items (`server/routes/books.js:12`, spec 2).
+- **Search:** it's case-sensitive on titles and authors (`server/services/search.js:7`, spec 1).
+- **Renewals:** the rule is inverted, so a loan can be renewed only when overdue (`server/routes/loans.js:31`, spec 5).
+- **Fines:** partial days round up, so 3 hours late costs 25¢ (`server/services/fines.js:8`, spec 6).
+- **Reminders:** the job always reports `sent: 0`, and a failing email can crash the process through an unhandled rejection (`server/services/notify.js:16-21`, spec 11).
+- **Opening hours:** weekday names start at Monday, so Sunday shows as Monday (`server/routes/branches.js:4`, spec 19).
+
+**Accessibility**
+- **Place hold:** it's a `<span>`, so keyboard users can't use it (`ui/book.html:18`, spec 14).
+- **Dialog:** it doesn't take focus, trap it, or close on Escape (`ui/modal.js:4-23`, spec 15).
+
+## Should fix (13)
+- **Events:** the list is sorted latest-first, not soonest-first (`server/routes/events.js:7`, spec 20). The same member can also register repeatedly and use up the capacity (`events.js:11-18`).
+- **Availability:** hold-shelf copies are counted as available (`server/services/availability.js:6`, spec 3).
+- **Bad requests:** malformed JSON and bad percent-encoding return 500 instead of 400 (`server/app.js:44`, `server/app.js:53`). Non-string `title`, `author` or `isbn` also return 500 (`server/services/catalog-import.js:14-16`).
+- **Request body:** it's read with no size limit, before authentication (`server/app.js:50-54`, `server/app.js:73`).
+- **Sign-in:** nothing in the code creates a session, member or seed data, so every guarded route answers 401 (`server/middleware/auth.js:4-9`). I'm only 0.6 confident here, since SPEC.md doesn't say how sign-in is provided.
+- **UI accessibility** (spec 12–18):
+  - Search input has no visible label (`ui/search.html:16`).
+  - Result count isn't announced to screen readers (`ui/search.html:19`).
+  - `--muted` text is 2.17:1 contrast against the required 4.5:1 (`ui/styles.css:7`).
+  - Overdue loans are marked by colour only, not the word "Overdue" (`ui/account.js:21-23`).
+  - Admin table headers are `<td>`, not `<th>` (`ui/admin.html:17`).
+- **Failed fetches:** the page scripts crash on non-OK API responses (`ui/search.js:13-15`, `ui/admin.js:10-13`, `ui/account.js:15-19`, `ui/events.js:10-13`).
+
+## Lower priority
+There are 6 `could` and 16 `note` findings in the report. They cover dead code (`formatCents`, `truncate`, `isBefore`), a missing branch page the footer points to (`ui/components/footer.js:6`), the unbounded rate-limit map, and no tests or `engines` field in `package.json`.
+
+The spec bugs are each a one-line fix, and every finding in the report carries one. The project has no tests, which is why none of them were caught. The ponder apply plan is available with `ponder apply --dry-run --severity must,should`.

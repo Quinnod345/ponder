@@ -1,0 +1,73 @@
+I read every file against SPEC.md and wrote 19 findings to `findings.json`: 11 must, 3 should and 5 could. I didn't edit any source files. The JSON parses, and each finding has all five fields.
+
+I ran the logic bugs through a read-only inline Node script that imported the originals. Writing a scratch copy to `$TMPDIR` was blocked by the sandbox. The UI and accessibility findings come from reading the code only, because I didn't render the page.
+
+**Correctness (SPEC 1–7)**
+- **Stock check:** `cart.js:20` checks only the quantity being added, not the line total. Adding 3 and then 3 of an item with stock 5 gives a line of 6.
+- **99 cap:** `cart.js:23` lets merged lines pass 99. Adding 99 twice gives 198.
+- **Quantity 0:** `cart.js:13` accepts it, and `removeOne` can then take the quantity to -1.
+- **Remove one:** `cart.js:34` lowers `qty` but not `lineTotal`, so prices and totals don't follow.
+- **Discount codes:** `discount.js:9` does no trimming or case folding, so `save10` and ` SAVE10 ` both fail.
+- **Free shipping:** `totals.js:18` tests the raw subtotal, not the discounted one. A $50.00 cart with SAVE10 ships free when it should pay $5.99.
+- **Tax base:** `totals.js:19` taxes shipping.
+- **Tax rounding:** `totals.js:19` floors a float multiply instead of rounding half-up in integer cents.
+- **Saved cart:** `storage.js:16` doesn't check the shape of the saved cart, so a corrupt entry crashes the page at load (`checkout.js:10`).
+
+**UI and accessibility (SPEC 8)**
+- **Email field:** `checkout.html:33` has only a placeholder and no label.
+- **Place order:** `checkout.html:38` is a `<div>`, so it can't be reached or activated by keyboard, and Enter doesn't submit the form.
+- **Errors:** `checkout.js:47` shows a red border only. There is no error text, no `aria-invalid` and no announcement.
+- **Focus:** `styles.css:44` removes the focus outline everywhere, so buttons show no focus at all.
+- **Focus after removing:** `checkout.js:23` rebuilds the list on "Remove one", so focus drops to the page body.
+- **Lower-severity items:** an empty cart can be submitted, the status message goes stale, and there's no discount-code feedback. The empty basket shows no message, and the email check is only an `@` test.
+
+The page has no way to add items to the cart. The cart can only be filled from `localStorage`, and nothing on the page writes to it. I didn't count that as a defect, since SPEC.md doesn't require an add flow.
+
+---
+
+I updated `findings.json`. It now has 22 findings (12 must, 4 should, 6 could), up from 19. I re-read every file first, and the JSON parses with no duplicate titles. I again didn't edit the source.
+
+**Corrected or dropped**
+- **Tax rounding:** I dropped the claim that float multiplication by 0.08 can misround. I tested 1–20000 and found no case where it differs from exact integer maths. The defect is the floor, and it's confirmed: 7 cents of taxable amount gives 0 tax where half-up gives 1. The finding now says so.
+- **Storage crash:** I had said any primitive entry throws. Only a non-array value (`{}`, `5`) or a `null` entry does, so I narrowed the wording.
+- **`aria-required` claim:** I removed it because native `required` already exposes that state, even with `novalidate`. The email finding now covers only the weak `@` check.
+
+**Added**
+- **Prototype-key SKUs (should):** `cart.js:18` accepts `'constructor'`, `'__proto__'` and `'toString'` as products. The line total becomes `NaN`, and every total in the UI shows `$NaN.NaN`. I confirmed this by running it.
+- **Order response (could):** `api.js:9` calls `res.json()` after the OK check. If the server returns an empty body, a placed order shows as failed, and a retry could create a duplicate.
+- **Saved cart lines (could):** `checkout.js:12` silently drops a saved line when stock has fallen below its quantity, instead of clamping it or telling the user.
+- **Totals announcements:** I added to the discount-feedback finding that totals change silently for screen-reader users.
+
+Everything else held up on re-check, and the other line references still match the code. The UI findings are based on reading the code, not on rendering the page.
+
+---
+
+I updated `findings.json`. It now has 21 findings: 12 must, 4 should and 5 could. The file parses, every finding has all five fields, each `file` is `path:line`, and there are no duplicate titles. I re-read every file and didn't edit any source.
+
+This pass found no new defects. I re-ran every logic claim and each one reproduced:
+- **Tax base:** a $10.00 cart gives tax 127, where the spec gives 80.
+- **Shipping:** a $50.00 cart with SAVE10 ships free when it should pay 599.
+- **Boundary check:** a cart of $55.56 with SAVE10 lands exactly on the $50.00 threshold, and the shipping rule behaves correctly there.
+- **NaN display:** a `NaN` total renders as `$NaN.NaN`.
+
+**Changes**
+- **Stock finding (cart.js:20):** I added a simpler reproduction. Adding 1 to a line already at stock 5 succeeds and gives 6, so the bug shows on a single add, not only on merged adds.
+- **Dropped:** the finding that `res.json()` in `api.js:9` could report a placed order as failed. It rested on an assumed server response shape that SPEC.md doesn't specify, so it wasn't a demonstrable defect.
+- **Reworded:** the finding about saved cart lines being dropped on load (now `checkout.js:12`). The code comment at `checkout.js:14` shows the skip is deliberate, and SPEC 6 is still met. It now says only that a partly-in-stock item vanishes without a message.
+
+Nothing else changed, and the line references still match the code. The UI and accessibility findings still come from reading the code, because I didn't render the page.
+
+---
+
+This third pass found nothing to add, correct or drop, so `findings.json` is unchanged at 21 findings (12 must, 4 should, 5 could).
+
+I re-read every file: SPEC.md, README.md, the eight `src/` modules, the HTML, JS and CSS in `ui/`, and the SVG. I checked each of the 21 findings against the code again. Every file reference points at the line it describes, and every example I quote is one I ran. The source files still carry their original 15:29:52 timestamps, so nothing was edited.
+
+I specifically looked for these and found nothing worth reporting:
+- **Discount rounding:** SPEC.md doesn't say how to round a 10% discount, so the current half-up rounding on the discount amount isn't a spec violation.
+- **Money handling:** `formatCents` is correct for integer cents. The only non-integer or `NaN` input I found comes from the prototype-key SKU bug, which is already covered by the finding on `cart.js:18`.
+- **Totals and shipping:** the empty-cart totals, the `FREESHIP` path and the `>= 5000` boundary are all correct. The only shipping fault is that the threshold uses the raw subtotal.
+- **Markup:** the decorative header icon (`alt=""`), `lang`, the viewport meta tag, the heading order and the existing `role="status"` region are fine.
+- **Colours:** the colour contrast of the accent, border and white-on-green values passes.
+
+The UI and accessibility findings still come from reading the code, because I didn't render the page.

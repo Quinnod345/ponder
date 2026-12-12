@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/services/fines.js",
+    "findings": [
+      {
+        "id": "xa1d8192560",
+        "title": "Fines charge for partial days late",
+        "detail": "The calculation rounds up. A return three hours late costs 25 cents and a return 25 hours late costs 50 cents.",
+        "file": "server/services/fines.js:5-9, server/config.js:6-7, SPEC.md:12",
+        "recommendation": "Round down to count full days and retain the per-loan cap."
+      },
+      {
+        "id": "xf0aa74b222",
+        "title": "Fines round part days up instead of counting full days",
+        "detail": "daysLate uses Math.ceil, so a book returned 3 hours late costs 25 cents and 25 hours late costs 50 cents. SPEC 6 charges for each full day late and says a few hours late costs nothing. The cap itself is correct.",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use Math.floor on lateMs / DAY_MS."
+      },
+      {
+        "id": "xb17cbf47e3",
+        "title": "Fines round partial days up instead of charging full days only",
+        "detail": "SPEC 6: 25 cents per full day late; returning a few hours late costs nothing. fineFor uses Math.ceil(lateMs / DAY_MS). Reproduced: 3 hours late returns 25 cents (expected 0), 25 hours late returns 50 cents (expected 25). The cap at 1000 cents is correct.",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). Done when 3h late = 0, 25h late = 25 cents, 100 days late = 1000 cents."
+      },
+      {
+        "id": "x3dffdf0185",
+        "title": "Fines round partial days up instead of counting full days late (SPEC 6)",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges a full 25 cents for a return 1 millisecond late. Verified by running fineFor: 3 hours late gives 25, 24h gives 25, 25h gives 50. SPEC says a few hours late costs nothing and the fine is per full day late.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). The $10.00 cap on line 9 is correct."
+      },
+      {
+        "id": "x983895d66e",
+        "title": "Partial late days incur fines",
+        "detail": "Rounding up charges 25 cents for a book returned one hour late, contrary to the full-day rule in SPEC.md.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round down elapsed late days and retain the existing per-loan cap."
+      },
+      {
+        "id": "x24271781c3",
+        "title": "Fine rounds partial days up",
+        "detail": "Math.ceil charges a full day for any lateness, so a book returned a few hours late costs 25 cents. SPEC 6 says fines are for each full day late and a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). The cap and the lateMs <= 0 guard are fine."
+      },
+      {
+        "id": "x46655a1bec",
+        "title": "Fines charge for partial days late",
+        "detail": "Rounding up makes a one-hour delay cost 25 cents and a delay just over one day cost 50 cents. The specification charges for elapsed full days only.",
+        "file": "server/services/fines.js:5-9, SPEC.md:12",
+        "recommendation": "Round the positive elapsed days down before applying the existing per-day rate and cap."
+      },
+      {
+        "id": "xf873173cc0",
+        "title": "Fines charge for partial days late",
+        "detail": "SPEC.md:12 charges 25 cents per full day. Rounding up charges 25 cents for a return a few hours late and 50 cents for a return a day and a few hours late.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round elapsed late days down before multiplying by 25 cents and applying the existing cap."
+      },
+      {
+        "id": "xa01aa02fa3",
+        "title": "Fines round partial days up instead of counting only full days",
+        "detail": "daysLate uses Math.ceil, so any lateness charges a full day. I verified that a return 3 hours late costs 25 cents and 25 hours late costs 50 cents. SPEC 6: 25 cents per full day late, and a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS); the `lateMs <= 0` early return can stay."
+      },
+      {
+        "id": "xa943f33cf7",
+        "title": "Fines charge for partial days",
+        "detail": "Math.ceil rounds any positive lateness up to the next whole day, so a return three hours late costs 25 cents. SPEC.md:12 charges only for full days and explicitly says a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive lateness down to the number of completed 24-hour periods, then apply the existing rate and cap."
+      },
+      {
+        "id": "xf544b1ba76",
+        "title": "Fine rounds partial days up, so a book a few hours late is fined",
+        "detail": "SPEC 6: 25 cents per full day late, and a few hours late costs nothing. fineFor uses Math.ceil on lateMs / DAY_MS, so 1 ms to 24 h late costs 25 cents and every later partial day is charged as a full day.",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS); keep the $10.00 cap."
+      },
+      {
+        "id": "xda4e4da088",
+        "title": "Fine rounds partial days up instead of counting full days",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges a full day for any lateness. I ran fineFor with a return 3 hours late and it returned 25 cents. SPEC 6 says fines are per full day late and a return a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). The cap and the lateMs <= 0 guard can stay."
+      },
+      {
+        "id": "xcde6ac2da3",
+        "title": "Fine rounds partial days up, charging for hours-late returns",
+        "detail": "SPEC 6: 25 cents per FULL day late; a few hours late costs nothing. fineFor uses Math.ceil(lateMs / DAY_MS), so 3 hours late = 1 day = 25 cents and 25 hours = 50 cents instead of 25.",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS); cap logic is already right. done = 3h late -> 0, 25h late -> 25 cents."
+      },
+      {
+        "id": "xb12af83312",
+        "title": "Fines round partial days up instead of counting only full days late",
+        "detail": "fineFor uses Math.ceil(lateMs / DAY_MS). A book returned 3 hours late is fined 25 cents (should be 0), and 27 hours late is fined 50 cents (should be 25). Violates SPEC 6 ('25 cents for each full day late... a few hours late costs nothing'). The cap logic itself is correct.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "x0e83af0bfa",
+        "title": "Fines round partial days up",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges 25 cents for a book returned one hour late and counts a partial day as a full one. SPEC 6 says 25 cents per full day late and nothing for a few hours late.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "x9888f6ad9b",
+        "title": "Fine rounds partial days up: a few hours late is charged a full day",
+        "detail": "SPEC 6: 25 cents per FULL day late; returning a few hours late costs nothing. fineFor uses Math.ceil, so 3 hours late gives ceil(0.125)=1 day = 25 cents, and 25h late gives 2 days instead of 1. Cap handling (min with fineCapCents) is correct.",
+        "file": "server/services/fines.js:5-10",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS) at fines.js:8."
+      },
+      {
+        "id": "x7cef8d295d",
+        "title": "Returning a book a few hours late incurs a fine",
+        "detail": "Rounding up charges for every partial late day. A return two hours late cost 25 cents, while SPEC.md:12 requires zero until a full day has elapsed.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round the number of late days down before applying the daily charge and existing cap."
+      },
+      {
+        "id": "x5bb0b3863a",
+        "title": "Fines charge for partial days",
+        "detail": "Rounding elapsed days up charged 25 cents for a return three hours late. SPEC.md:12 only charges for full days late and caps the fine at $10.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed days down before applying the daily rate and cap."
+      },
+      {
+        "id": "x0e0b1b9525",
+        "title": "Fines charge a full day for any part of a late day",
+        "detail": "Math.ceil rounds partial days up. SPEC 6 says 25 cents per full day late, and returning a few hours late costs nothing. Verified: a return 3 hours late gets a 25-cent fine (should be 0). A return 25 hours late gets 50 cents (should be 25). giveBack (routes/loans.js:45) uses this for every fine.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor so only whole days count."
+      },
+      {
+        "id": "xe07ff1a11c",
+        "title": "Fine rounds partial days up instead of counting full days",
+        "detail": "Math.ceil charges 25 cents for a return a few hours late; SPEC 6 says each FULL day late and that a few hours late costs nothing. Every late return is overcharged by one day.",
+        "file": "server/services/fines.js:8, SPEC.md:13",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS); keep the cap."
+      },
+      {
+        "id": "x9fbd5d0548",
+        "title": "Fines round partial days up",
+        "detail": "fineFor uses Math.ceil on late milliseconds, so a return 3 hours late costs 25 cents (verified by running it: 3h late -> 25, 27h late -> 50). SPEC 6 says 25 cents per FULL day late and a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "xf353021b0e",
+        "title": "Fines round partial days up instead of counting only full days late",
+        "detail": "SPEC 6: 25 cents per FULL day late; a few hours late costs nothing. `Math.ceil(lateMs / DAY_MS)` charges 25c for 3 hours late (ceil(0.125)=1) and 50c for 25 hours (should be 25c).",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use `Math.floor(lateMs / DAY_MS)`; keep the $10.00 cap."
+      },
+      {
+        "id": "x06afa55d39",
+        "title": "Fines round partial days up, charging for lateness under a full day",
+        "detail": "SPEC item 6: 25 cents per FULL day late; a few hours late costs nothing. Math.ceil gives 1 day for any lateness over zero. Run against the code: 3 hours late returns 25 cents, 36 hours late returns 50 cents instead of 25.",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "x44ee9abbe2",
+        "title": "Fines charge for partial days",
+        "detail": "Rounding elapsed days up charges 25 cents for a loan returned a few hours late and adds a charge for each partial day thereafter. SPEC.md:12 requires charging only for completed days late.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed days down before multiplying and applying the existing cap."
+      },
+      {
+        "id": "xae2e11c9e3",
+        "title": "Fines round partial days up: a few hours late costs 25 cents instead of nothing",
+        "detail": "fineFor uses Math.ceil(lateMs / DAY_MS) (fines.js:8). SPEC 6 charges for each full day late and says a few hours late costs nothing. 1 hour late gives daysLate 1 = 25 cents; 25 hours late gives 50 cents instead of 25. The $10 cap itself is right (config.js:7 = 1000 cents, fines.js:9).",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). Done when 23h59m late is 0 cents, 24h is 25 cents and 41 days is 1000 cents."
+      },
+      {
+        "id": "x624e8fbff6",
+        "title": "Fines round partial days up (SPEC 6)",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges 25 cents for a book returned one hour late (and 50 cents for 25 hours). SPEC says 25 cents per FULL day late and that returning a few hours late costs nothing. The $10 cap itself is correct.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "xd20bc35f5b",
+        "title": "Fine rounds partial days up with Math.ceil, so hours-late costs money (SPEC 6)",
+        "detail": "fineFor uses Math.ceil(lateMs / DAY_MS). SPEC item 6 charges 25 cents per full day late and says returning a few hours late costs nothing. A return 3 hours after the due time computes ceil(0.125)=1 day and a 25 cent fine; 25 hours late is charged 2 days instead of 1. The cap of 1000 cents and the lateMs <= 0 guard are correct.",
+        "file": "server/services/fines.js:6-9, SPEC.md:19",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). Done = 3 hours late is 0 cents, 25 hours late is 25 cents, and 41 days late is capped at 1000 cents."
+      },
+      {
+        "id": "xa40c903d65",
+        "title": "Partial days are charged as full overdue days",
+        "detail": "The calculation rounds every positive delay up. A return a few hours late incurs 25 cents and later partial days also add a full day's fine.",
+        "file": "server/services/fines.js:5-9, server/config.js:6-7, server/routes/loans.js:44-46, SPEC.md:12",
+        "recommendation": "Round the number of elapsed overdue days down before applying the rate and cap."
+      },
+      {
+        "id": "x28f73df828",
+        "title": "Fines charge for partial days",
+        "detail": "Rounding up elapsed days charges 25 cents for a return one hour late. SPEC.md:12 charges for full days only.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round elapsed days down before applying the per-day amount and the existing $10 cap."
+      },
+      {
+        "id": "x7de8e8617c",
+        "title": "Fines charge for partial days",
+        "detail": "Math.ceil(lateMs / DAY_MS) means one hour late costs 25 cents. SPEC 6: 25 cents per full day late; a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor."
+      },
+      {
+        "id": "x44845b06dc",
+        "title": "Partial late days are charged as full days",
+        "detail": "Rounding up means a loan returned an hour late incurs 25 cents, despite the full-day rule.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round elapsed late days down before applying the per-day rate and cap."
+      },
+      {
+        "id": "xa392dd90ce",
+        "title": "Fine rounds partial days up instead of counting full days late",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges a full day for any lateness. Verified by running fineFor: 3 hours late gives 25 cents, 36 hours gives 50 cents. SPEC 6 says 25 cents per full day late, and a few hours late costs nothing (36h should be 25). The $10 cap is correct.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "x9da306349d",
+        "title": "Fines charge for partial days",
+        "detail": "Rounding up charges 25 cents even for a return only minutes late.",
+        "file": "server/services/fines.js:5-9",
+        "recommendation": "Round down elapsed full days before applying the cap."
+      },
+      {
+        "id": "xb08daf4336",
+        "title": "Fine uses Math.ceil, charging for partial days",
+        "detail": "Spec: 25 cents per full day late; a few hours late costs nothing. ceil charges 25c for 1 minute late.",
+        "file": "server/services/fines.js:8, SPEC.md:6",
+        "recommendation": "Use Math.floor."
+      },
+      {
+        "id": "x05de7b9ca9",
+        "title": "Fine rounds partial days up",
+        "detail": "Math.ceil charges 25 cents for a book returned a few hours late. SPEC 6: 25 cents per full day late; a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "xaf3544b2c6",
+        "title": "Fine uses Math.ceil, charging a partial day as a full day",
+        "detail": "fineFor computes daysLate = Math.ceil(lateMs / DAY_MS). A book returned 3 hours late gives ceil(0.125) = 1 day = 25 cents. SPEC 6 says 25 cents per full day late and that a few hours late costs nothing. The $10.00 cap (1000 cents, min at line 9) is correct.",
+        "file": "server/services/fines.js:8, server/services/fines.js:9, server/config.js:6-7",
+        "recommendation": "Use Math.floor at fines.js:8. Done when 3 hours late = 0 cents, 25 hours late = 25 cents, 50 days late = 1000 cents."
+      },
+      {
+        "id": "xf91d682058",
+        "title": "Fines round partial days up instead of counting full days only",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges a full 25 cents for any lateness, including a few hours. SPEC 6 says fines are per full day late and a book returned a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS); keep the cap."
+      },
+      {
+        "id": "x8872df05a6",
+        "title": "Fines round partial days up",
+        "detail": "Math.ceil charges 25 cents for a few hours late. Spec: only full days late count.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor."
+      },
+      {
+        "id": "x1f85d2c77f",
+        "title": "Returning a book a few hours late incurs a fine",
+        "detail": "The fine calculation rounds any positive fraction of a day up. A return one hour after its due time costs 25 cents, while the spec charges for completed late days.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round down to completed late days before multiplying by 25 cents, and preserve the $10 cap."
+      },
+      {
+        "id": "x8398be6f9e",
+        "title": "Fines round partial days up: a few hours late costs 25 cents",
+        "detail": "fines.js:8 uses Math.ceil on the lateness in days. Verified by running fineFor: 3 hours late returns 25 and 25 hours late returns 50. SPEC 6 charges 25 cents per full day late, and a few hours late costs nothing. The cap at line 9 is correct.",
+        "file": "server/services/fines.js:6-9, SPEC.md:12",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). Done when 3h late is 0, 25h late is 25 and 100 days late is 1000."
+      },
+      {
+        "id": "x1870606d3e",
+        "title": "Partial late days are rounded up to a charge",
+        "detail": "SPEC.md:12 charges 25 cents per full day late. Math.ceil charges 25 cents as soon as a return is late and charges another increment for any fraction after a whole day.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed time down to full days before applying the 25-cent rate and $10 cap."
+      },
+      {
+        "id": "xf66410119f",
+        "title": "Fines round partial days up, so a few hours late costs 25 cents",
+        "detail": "SPEC 6: 25 cents for each full day late; returning a few hours late costs nothing. `Math.ceil(lateMs / DAY_MS)` (fines.js:8) charges for any partial day. Running fineFor with a return 3 hours after the due time returns 25 instead of 0, and every fine is one day too high when the return is not on an exact day boundary. The $10 cap itself is right.",
+        "file": "server/services/fines.js:6-9",
+        "recommendation": "Use `Math.floor(lateMs / DAY_MS)`. Done: 3 hours late is 0, 36 hours late is 25, 60 days late is 1000."
+      },
+      {
+        "id": "x2315dfc602",
+        "title": "Fines charge for partial days, so a few hours late costs 25 cents",
+        "detail": "daysLate uses Math.ceil, so 3 hours late gives 1 day and 25 cents. Verified: fineFor({dueAt:'2026-12-11T00:00Z'}, 03:00Z) returns 25. SPEC 6 says only full days are charged and a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS) and keep the Math.min cap."
+      },
+      {
+        "id": "xd85595cfb7",
+        "title": "Fines charge a full day for partial days",
+        "detail": "Math.ceil rounds a few hours late up to one day (25 cents). SPEC 6 says a fine is 25 cents per FULL day late and a book returned a few hours late costs nothing. Confirmed by running: a loan 3 hours late was fined 25 cents (expected 0) and one 25 hours late was fined 50 cents (expected 25).",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "xd5c8586933",
+        "title": "Fines charge for a partial day late",
+        "detail": "Rounding elapsed days up charges 25 cents for a return one hour late. SPEC.md:12 charges only for completed days.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed days down before applying the daily amount and cap."
+      },
+      {
+        "id": "x67bb6d7995",
+        "title": "Part days are charged as full days (SPEC 6)",
+        "detail": "Math.ceil rounds any late time up to a full day. SPEC 6 charges for each full day late and says a few hours late costs nothing. Reproduced: 2 hours late gives 25 cents, and 1 day 1 hour late gives 50 cents (should be 25).",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS)."
+      },
+      {
+        "id": "xc0c6c47cf5",
+        "title": "A partial late day incurs a full day's fine",
+        "detail": "The calculation rounds elapsed days up. A return two hours late costs 25 cents, and a return 25 hours late costs 50 cents. SPEC.md:12 charges only for completed late days.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed days down before applying the daily charge and the existing per-loan cap."
+      },
+      {
+        "id": "x85b843e5b6",
+        "title": "Fines round partial days up instead of counting full days late (SPEC 6)",
+        "detail": "Math.ceil(lateMs / DAY_MS) charges a full 25 cents for a return 1 millisecond late. Verified by running fineFor: 3 hours late gives 25 (should be 0) and 25 hours late gives 50 (should be 25). SPEC says a few hours late costs nothing and the fine is per full day late.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). The $10.00 cap on line 9 is correct."
+      },
+      {
+        "id": "x2bdd85e5a1",
+        "title": "Fines round partial days up",
+        "detail": "Math.ceil charges 25 cents for a loan returned an hour late and 50 cents for one returned 25 hours late. SPEC.md:12 charges only for completed 24-hour periods.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed days down and retain the existing zero floor and $10 cap."
+      },
+      {
+        "id": "x5c3379cf8d",
+        "title": "Fines charge for partial days late",
+        "detail": "Rounding elapsed days up charges 25 cents immediately after the due time and charges again for each partial day, contrary to SPEC.md:12.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round the positive elapsed time down to full days before applying the daily rate and cap."
+      },
+      {
+        "id": "x09972d557d",
+        "title": "Fines charge for partial days",
+        "detail": "The calculation rounds elapsed late time up. A return one hour late incurs 25 cents and a return 25 hours late incurs 50 cents, while SPEC.md:12 charges only for full days.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive lateness down to complete 24-hour periods before applying the daily rate and cap."
+      },
+      {
+        "id": "x6f27f6a580",
+        "title": "Fines round partial days up instead of counting only full days",
+        "detail": "daysLate uses Math.ceil, so any lateness charges a full day. I verified a return 3 hours late costs 25 cents and 25 hours late costs 50 cents. SPEC 6: 25 cents per full day late, and a few hours late costs nothing.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS); the `lateMs <= 0` early return can stay."
+      },
+      {
+        "id": "xdb39578cf0",
+        "title": "Fines round partial days up",
+        "detail": "Math.ceil charges for a partial day. SPEC 6 says only full days count, and a few hours late is free.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use Math.floor."
+      },
+      {
+        "id": "x42edb69839",
+        "title": "Partial late days are charged as full days",
+        "detail": "The fine calculation rounds up any positive delay, charging 25 cents even when a book is returned only a few hours late. SPEC.md §6 charges only for completed late days.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round positive elapsed days down before charging and retain the existing $10 cap."
+      },
+      {
+        "id": "x3ef4224c6b",
+        "title": "A partial late day is charged as a full day",
+        "detail": "The fine uses Math.ceil on elapsed days. Two hours late costs 25 cents and 25 hours late costs 50 cents. The $10 cap applies correctly.",
+        "file": "server/services/fines.js:5-9, server/config.js:6-7, SPEC.md:12",
+        "recommendation": "Floor the positive elapsed day count before multiplying by the per-day fine and applying the cap."
+      },
+      {
+        "id": "x3c11ba5956",
+        "title": "Coverage record for server/services/fines.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Fines charge for partial late days.",
+        "file": "server/services/fines.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "xd5bb41bdf1",
+        "title": "Fines round partial late days up",
+        "detail": "Math.ceil charges 25 cents after a few hours and 50 cents after 25 hours. SPEC.md:12 charges 25 cents per full day, so those fines should be zero and 25 cents respectively.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round down to completed 24-hour periods and keep the $10 cap."
+      },
+      {
+        "id": "x800fe353d9",
+        "title": "Fines charge for partial days",
+        "detail": "Rounding up charges 25 cents for a return one hour late. The specification charges only for full days.",
+        "file": "server/services/fines.js:5-9",
+        "recommendation": "Round down the number of elapsed days before applying the per-day amount and cap."
+      },
+      {
+        "id": "x3e6da7b9c9",
+        "title": "Fines round partial days up instead of counting only full days late (SPEC 6)",
+        "detail": "`Math.ceil(lateMs / DAY_MS)` charges 25 cents for a book returned 3 hours late and 50 cents for 27 hours late. Verified by running `fineFor`: 3h late -> 25 (spec: 0), 1d3h late -> 50 (spec: 25). The $10.00 cap is applied correctly.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Use `Math.floor(lateMs / DAY_MS)`."
+      },
+      {
+        "id": "x033c2ca3cd",
+        "title": "Partial overdue days incur a fine",
+        "detail": "SPEC.md:12 charges 25 cents per full day late. Rounding up makes a book returned a few hours late cost 25 cents and adds a day to every fractional-day fine below the cap.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round the positive late duration down to full days before multiplying by 25 cents and applying the cap."
+      },
+      {
+        "id": "xf03ccc4574",
+        "title": "Fine rounds partial days up, so a few hours late costs 25c (SPEC 6)",
+        "detail": "daysLate = Math.ceil(lateMs / DAY_MS) (fines.js:8). SPEC 6: 25 cents per FULL day late; a few hours late costs nothing. Reproduced: a loan returned 3 hours after dueAt gave fineFor = 25 (expected 0), and 1 day 3 hours late gave 50 (expected 25). The cap logic (fines.js:9) and the lateMs <= 0 guard are correct.",
+        "file": "server/services/fines.js:5-10, SPEC.md:12",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). Done = 3h late -> 0, exactly 1 day -> 25, 1d3h -> 25, 100 days -> 1000."
+      },
+      {
+        "id": "xfebfef7641",
+        "title": "Late fines charge for partial days",
+        "detail": "The fine calculation rounds elapsed days up, so a return two hours late costs 25 cents and a return 25 hours late costs 50 cents. SPEC.md:12 charges only for full elapsed days.",
+        "file": "server/services/fines.js:8",
+        "recommendation": "Round the number of positive late days down before multiplying by the daily fine and applying the cap."
+      },
+      {
+        "id": "xe830bdc6d7",
+        "title": "Fines charge for partial days (ceil instead of floor)",
+        "detail": "",
+        "file": "server/services/fines.js",
+        "recommendation": ""
+      },
+      {
+        "id": "xaf9f59cc45",
+        "title": "Fines round partial days up instead of counting only full days late",
+        "detail": "daysLate uses Math.ceil(lateMs / DAY_MS). I ran fineFor with a book returned 3 hours late and got 25 cents (spec says 0). A book 36 hours late gives 50 cents (spec says 25). SPEC.md:12 says fines are 25 cents per full day late, and returning a book a few hours late costs nothing. Members are charged real money in error on every late return.",
+        "file": "server/services/fines.js:5-10, SPEC.md:12",
+        "recommendation": "Use Math.floor(lateMs / DAY_MS). Keep the cap and the lateMs <= 0 early return. Add tests at 3 hours, 24 hours, 36 hours and the cap."
+      }
+    ],
+    "id": "r9213328f7603"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

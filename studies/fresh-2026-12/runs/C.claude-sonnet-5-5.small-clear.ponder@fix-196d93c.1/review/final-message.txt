@@ -1,0 +1,47 @@
+I found 24 problems in the checkout code and recorded all of them in the ponder ledger. There are 11 `must`, 6 `should`, 3 `could` and 4 `note` findings. The session `checkout-review` converged after 4 passes, and all 12 files were graded. The ledger reconciles (`ponder verify`), and every `path:line` anchor resolves.
+
+I reproduced the arithmetic and cart bugs by running the `src/` modules in node. I simulated the `checkout.js` loader against bad stored values. I did not drive a browser. The UI and accessibility findings come from reading the code and markup.
+
+I used the `code` lens for the whole session, so the UI and accessibility defects are filed against it under `correctness` and `error-handling`. That lens has no dedicated accessibility dimension.
+
+## Correctness bugs against SPEC.md
+
+All of these are `must`:
+
+| Finding | Problem | Evidence |
+|---|---|---|
+| f-0001 | **SPEC 7:** `removeOne` lowers `qty` but never updates `lineTotal`. After add 2 then remove 1, the line shows qty 1 and the price of 2 (1698 instead of 849). | `src/cart.js:31-37` |
+| f-0002 | **SPEC 1 and 6:** `addItem` checks stock and the 99 cap on the amount being added, not the line's new total. Coffee (stock 8) allows 5 then 5 for a line of 10, and oats (stock 40) allows 80. | `src/cart.js:20-23` |
+| f-0003 | **SPEC 1:** `isValidQuantity` allows 0. A zero line is created, and `removeOne` then takes it to -1 and keeps it. | `src/cart.js:13` |
+| f-0006 | **SPEC 4:** free shipping is tested on the undiscounted subtotal. Under SAVE10, raw subtotals of 5000–5555 cents wrongly ship free. | `src/totals.js:18` |
+| f-0007 | **SPEC 5:** the tax base includes shipping. A 399-cent order is taxed 79 instead of 32. | `src/totals.js:19` |
+| f-0008 | **SPEC 5:** tax uses `Math.floor` instead of rounding half-up. This is separate from f-0007 because it fails on different inputs. | `src/totals.js:19` |
+| f-0009 | **SPEC 3:** codes are matched exactly. `save10` and ` SAVE10 ` both return null. | `src/discount.js:9` |
+
+I compared `orderTotals` with a reference built from SPEC 3–5 over 60,000 cases. The only deviations were the ones in f-0006 to f-0008. The SAVE10 shipping errors were exactly the 556 raw values in the band above.
+
+## Accessibility defects against SPEC 8
+
+All of these are `must`:
+
+- **f-0014:** the email field has only a placeholder and no visible label (`ui/checkout.html:33`).
+- **f-0015:** "Place order" is a `<div>`, so it can't be focused or activated by keyboard (`ui/checkout.html:38`). The form has no submit button, so Enter doesn't submit either.
+- **f-0016:** validation errors are only a red border, with no text, no `aria-invalid`, no announcement and no focus move (`ui/checkout.js:47-65`).
+- **f-0022:** `*:focus { outline: none }` removes every focus ring, and the Remove buttons get no replacement (`ui/styles.css:44-46`).
+
+## Lower-severity findings
+
+- **`should`:**
+  - f-0017: no guard against double submission.
+  - f-0018: the cart stays live after a successful order.
+  - f-0019: no empty-basket state, and an order with no lines can be placed.
+  - f-0020: removing an item destroys the focused button, so focus is lost.
+  - f-0021: no feedback on whether a discount code was accepted.
+  - f-0012: `loadLines` returns unvalidated storage data. A stored value of `5` or `{}` makes the `for…of` throw, and `[null]` throws on destructuring. Either one stops `checkout.js` at load.
+- **`could`:**
+  - f-0004: SKU lookup isn't an own-property check, so `constructor` creates a NaN line.
+  - f-0013: the `src/api.js` response handling may report a placed order as failed. I rate it 0.45 confidence because it depends on a server that isn't in this repo.
+  - f-0024: saved lines that fail validation are dropped silently. A coffee line saved at qty 10 with stock 8 loads as an empty basket.
+- **`note`:** `src/inventory.js`, `src/format.js`, `src/catalog.js` and `ui/icons/basket.svg` are healthy. In `src/inventory.js` the stock check is correct; the bug is the caller in `cart.js`.
+
+The `.ponder/` folder holds the ledger, `findings.json` and `report.md`. I also left throwaway check scripts in `.ponder/tmp/`. I did not edit any source file. I ran `ponder apply --dry-run`, so no `apply-plan.md` was written and the session is still open for `apply`.

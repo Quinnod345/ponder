@@ -1,0 +1,102 @@
+{
+  "findings": [
+    {
+      "title": "Stock limit bypassed when adding to an existing line",
+      "detail": "checkStock is called with only the quantity being added, not the line's resulting quantity. Adding 8 coffee twice (stock 8) gives a line of 16. Violates SPEC 6 ('however the items were added'). The same gap lets accumulated quantity exceed 99 (SPEC 1).",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute newQty = (line?.qty ?? 0) + qty, validate it is 1..99, and call checkStock(product, newQty) before mutating."
+    },
+    {
+      "title": "Remove one does not update line total, so prices and totals stay stale",
+      "detail": "removeOne decrements qty but never recomputes lineTotal. subtotal() sums lineTotal, so the displayed line price, subtotal, tax and total do not change after removal. Violates SPEC 7.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recompute lineTotal from the catalog price after the decrement (or derive lineTotal/subtotal from qty*price instead of storing it)."
+    },
+    {
+      "title": "Discount codes are case-sensitive and not trimmed",
+      "detail": "lookupCode indexes CODES with the raw input, so 'save10' or ' SAVE10 ' is rejected. SPEC 3 requires case-insensitive matching ignoring surrounding spaces. Also CODES[input] resolves inherited keys such as 'constructor' to non-null objects.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Normalise with input.trim().toUpperCase() and use Object.hasOwn(CODES, key) before lookup. The UI also sends the raw code to the API (ui/checkout.js:70), so normalise there too or make the server authoritative."
+    },
+    {
+      "title": "Free-shipping threshold uses the undiscounted subtotal",
+      "detail": "orderTotals passes the raw subtotal to shippingFor. SPEC 4 bases free shipping on the discounted subtotal. Example: $52.00 with SAVE10 is $46.80 and should pay $5.99 shipping, but ships free.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code)."
+    },
+    {
+      "title": "Tax is wrong: includes shipping, rounds down, uses float math",
+      "detail": "SPEC 5: 8% of the discounted subtotal only, rounded half-up. The code taxes (discounted + shipping), uses Math.floor, and multiplies by a float (0.08 is inexact). Base and rounding are both wrong.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "tax = Math.round(discounted * 8 / 100) using integer arithmetic (TAX_PCT = 8), on the discounted subtotal only."
+    },
+    {
+      "title": "Quantity validation allows 0",
+      "detail": "isValidQuantity accepts 0 though SPEC 1 says 1 to 99. addItem(cart, sku, 0) creates a zero-quantity line, which can also come from a corrupted saved cart.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Change the check to qty >= 1."
+    },
+    {
+      "title": "Place order is a div, not keyboard-operable",
+      "detail": "The submit control is a non-focusable <div> with a click handler. Keyboard and screen reader users cannot reach or activate it, and Enter in a field does not submit. Violates SPEC 8.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use <button type=\"submit\" class=\"place-order\"> and handle the form's submit event (preventDefault)."
+    },
+    {
+      "title": "Keyboard focus indicator removed",
+      "detail": "`*:focus { outline: none }` removes focus outlines everywhere. Buttons (Remove one) get no replacement; inputs only change border colour, a weak cue. Violates SPEC 8 ('focus always visible').",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Remove the rule and add a clear :focus-visible style (e.g. 2px solid outline with offset) for all interactive elements."
+    },
+    {
+      "title": "Validation errors are colour-only and not announced",
+      "detail": "showError only adds a red border class. There is no error text next to the field, no aria-invalid, no aria-describedby, no announcement, and focus is not moved to the first error. Violates SPEC 8.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "Add an error element per field with text, link it with aria-describedby, set aria-invalid=\"true\", announce it via a live region (role=alert), and focus the first invalid field."
+    },
+    {
+      "title": "Email field has no visible label",
+      "detail": "The email input relies on a placeholder only; there is no <label>. The placeholder disappears on input and is not a reliable accessible name. Violates SPEC 8.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label>."
+    },
+    {
+      "title": "Corrupt saved cart can crash page load",
+      "detail": "loadLines returns whatever JSON.parse yields. If it is not an array (e.g. an object), the for...of in checkout.js throws at module top level and the page never renders. Entries are not shape-checked either.",
+      "file": "src/storage.js:16",
+      "severity": "should",
+      "recommendation": "Return [] unless Array.isArray(parsed), and filter entries to objects with a string sku and integer qty."
+    },
+    {
+      "title": "No double-submit guard; cart not cleared after order",
+      "detail": "Repeated clicks send duplicate orders while a request is in flight. On success the cart stays in memory and localStorage, so the same items can be reordered. Totals are computed client-side only, so the server must recompute prices, stock and codes.",
+      "file": "ui/checkout.js:66",
+      "severity": "should",
+      "recommendation": "Disable the button while pending; on success clear the cart and storage and re-render. Consider an idempotency key. Validate everything server-side."
+    },
+    {
+      "title": "Weak email validation; cart only persisted on remove",
+      "detail": "'@' alone passes validation. saveCart is only called from the remove handler; nothing in this folder saves after addItem.",
+      "file": "ui/checkout.js:60",
+      "severity": "could",
+      "recommendation": "Use the browser's validity check or a stricter pattern; call saveCart after every cart mutation."
+    },
+    {
+      "title": "No tests for pricing logic",
+      "detail": "There are no tests, and many spec rules (stock, rounding, thresholds, codes) are broken without being noticed.",
+      "file": "src/totals.js:1",
+      "severity": "should",
+      "recommendation": "Add unit tests covering each SPEC item, especially boundaries ($50.00 threshold, half-cent tax, stock with repeated adds)."
+    }
+  ]
+}

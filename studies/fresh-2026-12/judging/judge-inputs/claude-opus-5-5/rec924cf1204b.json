@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/app.js",
+    "findings": [
+      {
+        "id": "xcd7fd39858",
+        "title": "Non-API requests consume the API quota",
+        "detail": "The limiter runs before the router checks the path. A request for /favicon.ico returned 404 but used a slot. The same client then received 429 on its 60th API request within the window. SPEC.md:20 defines the limit for API requests.",
+        "file": "server/app.js:66",
+        "recommendation": "Apply the API quota only to requests in the /api namespace."
+      },
+      {
+        "id": "x708de4f6bb",
+        "title": "Request body is buffered with no size limit, before authentication or the route guards run",
+        "detail": "readBody concatenates every chunk into a string with no cap, and app.js:73 reads the body for every matched non-GET route before loadUser and the guards. An unauthenticated client can POST a very large body to any POST/PATCH route (for example /api/admin/books) and the server holds all of it in memory before returning 401/403. The 60/min rate limit is per request, not per byte.",
+        "file": "server/app.js:50-54, server/app.js:73-78",
+        "recommendation": "Run loadUser and the guards before reading the body, and abort with 413 once the accumulated length passes a small cap (for example 64 KB). Collect Buffer chunks and decode once so multi-byte characters are not split."
+      },
+      {
+        "id": "x21114c75fa",
+        "title": "Non-API requests consume the API quota",
+        "detail": "The limiter runs before any route or path check, and its counter at server/middleware/rate-limit.js:18 is shared by all requests from the client address. A request to the home path or a missing browser asset spends quota even when it ultimately returns 404. SPEC.md:20 describes the quota for API requests.",
+        "file": "server/app.js:66",
+        "recommendation": "Apply the API quota only to the API path namespace."
+      },
+      {
+        "id": "xff0082fc7a",
+        "title": "Request bodies are buffered without a size limit",
+        "detail": "The body reader accumulates the entire request as a string before parsing it, with no bound on the bytes retained. The router invokes it before the authentication guards at server/app.js:73, so even requests that ultimately receive 401 use the buffer. Large or concurrent uploads can exhaust process memory.",
+        "file": "server/app.js:50",
+        "recommendation": "Apply the authentication guards before reading protected request bodies and enforce a byte limit while reading each body, returning 413 for oversized requests."
+      },
+      {
+        "id": "xbb3264c8b8",
+        "title": "Server listens on all network interfaces by default",
+        "detail": "listen(config.port) is called with no host (line 93), so the server accepts connections from every interface. The README describes a local setup at localhost. Staff access is controlled only by the x-session header, and nothing in the code limits who can reach the port.",
+        "file": "server/app.js:93",
+        "recommendation": "Listen on 127.0.0.1 for local use, or make the host configurable and document it."
+      },
+      {
+        "id": "x6ab16e2528",
+        "title": "The application offers no way to acquire a session",
+        "detail": "The UI reads an existing session token for loans and staff actions and does the same for holds and event registration at ui/book.js:25 and ui/events.js:25. There is no sign-in UI or API route, and server/db.js:5 starts the session store empty. The documented app has no path to use authenticated features.",
+        "file": "server/app.js:18",
+        "recommendation": "Provide sign-in and session creation for the patron and staff workflows."
+      },
+      {
+        "id": "x5012392dac",
+        "title": "Admin routes are all staff-guarded",
+        "detail": "Checked against SPEC 8: createBook, overdueReport and runReminders are registered with requireStaff in the route table, which returns 401 when unauthenticated and 403 for non-staff. The handlers rely on that guard.",
+        "file": "server/app.js:33-35, server/middleware/auth.js:16-20",
+        "recommendation": "No change. Keep the guard in the table for any future admin route."
+      },
+      {
+        "id": "xd500d8ed6b",
+        "title": "JSON requests can corrupt multibyte characters split across chunks",
+        "detail": "Appending each incoming Buffer to a string decodes each chunk independently. In a request for a book titled Té, splitting the UTF-8 encoding of é across two chunks stores T�� and still returns 201. The same body reader is used for profile updates.",
+        "file": "server/app.js:52",
+        "recommendation": "Decode the body as one UTF-8 byte sequence or use a streaming decoder that preserves partial characters across chunks."
+      },
+      {
+        "id": "xd7c3f4e164",
+        "title": "Malformed JSON and bad percent-encoding return 500 and log an error instead of returning 400",
+        "detail": "readBody calls JSON.parse(text) and the router calls decodeURIComponent(got[i]). Both throw (SyntaxError, URIError) with no status property. I ran toResponse on both errors: JSON.parse('{') and decodeURIComponent('%E0%A4%A') each map to status 500 with the generic message, and each writes an error with a stack to stderr. (I could not bind a local port here, so this was checked through the error mapper rather than over HTTP.) A client typo, or any anonymous caller, can fill the error log and sees a server fault.",
+        "file": "server/app.js:44, server/app.js:50-54, server/middleware/errors.js:6-12",
+        "recommendation": "Wrap JSON.parse and decodeURIComponent in try/catch and throw an error with status 400 ('Request body is not valid JSON.', 'Bad URL encoding.')."
+      },
+      {
+        "id": "x31ed40b4da",
+        "title": "Server never serves the UI, contrary to README",
+        "detail": "README says to run `node server/app.js` and open http://localhost:8080/. app.js only matches /api routes and otherwise returns the 404 JSON on line 81, so / and every .html, .js and .css file under ui/ return 404. The UI cannot be loaded from this server.",
+        "file": "server/app.js:68",
+        "recommendation": "Add a static file handler for ui/ (with content types and path-traversal protection), or document which separate server to use."
+      },
+      {
+        "id": "xa1d2ca84fa",
+        "title": "A request target of `//` crashes the whole server",
+        "detail": "`new URL(raw.url, 'http://localhost')` is called at app.js:57, outside the try/catch that starts at line 65. A request-target of `//` makes it throw `Invalid URL` (verified in node). `handle()` rejects, the async createServer callback at line 88 has no catch, and on Node 26 an unhandled rejection terminates the process. One unauthenticated request takes the API down and every in-memory record with it.",
+        "file": "server/app.js:57, server/app.js:65-85, server/app.js:88-92",
+        "recommendation": "Move URL parsing inside the try block and wrap the createServer callback in try/catch that answers 400 or 500 instead of rejecting. Done: `curl --path-as-is http://localhost:8080//` returns a 4xx and the server keeps serving."
+      },
+      {
+        "id": "x0e0b056e7b",
+        "title": "The documented startup does not serve the website",
+        "detail": "README.md:10 directs users to open the server root, but the route table at server/app.js:18 serves only API endpoints. The root and existing UI pages such as /search.html reach the JSON 404, and there is no static asset handler.",
+        "file": "server/app.js:81",
+        "recommendation": "Serve ui/index.html and the UI assets alongside /api, or supply and document a frontend host that proxies /api. Verify the documented startup in a browser."
+      },
+      {
+        "id": "xe7fb9f0519",
+        "title": "Server does not serve the UI that the README says to open",
+        "detail": "README.md says to run `node server/app.js` and open http://localhost:8080/. app.js defines only /api routes, and anything else returns the JSON 404 { error: 'Not found.' }. There is no static file handling for ui/. The UI pages cannot be loaded from the server as documented, and their relative fetch('/api/...') calls have no origin to hit.",
+        "file": "server/app.js:68",
+        "recommendation": "Serve ui/ as static files for non-/api GET requests (with a safe path resolution and content types), or document a separate static host."
+      },
+      {
+        "id": "xde4d7e0c8e",
+        "title": "The app cannot load or manage copies, branches, or events",
+        "detail": "The route table offers reads for branches and events and permits staff to add book titles. Adding a title creates only a books row (server/services/catalog-import.js:13). With no shipped import or startup data for copies, branches, or events, titles have no lendable inventory and the branch and events lists stay empty.",
+        "file": "server/app.js:18",
+        "recommendation": "Provide a supported way to load and maintain copy inventory, branch hours, and event records. Make copy identifiers available to the checkout workflow."
+      },
+      {
+        "id": "xad18fffc86",
+        "title": "Malformed JSON body or URL escape returns 500 instead of 400",
+        "detail": "readBody's JSON.parse throws a SyntaxError with no status, and decodeURIComponent in match throws a URIError. toResponse treats both as unhandled bugs: it logs an error and returns 500. Client mistakes should be 4xx. The body is also parsed before authentication, so anonymous callers can trigger this on guarded routes.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse/decoding errors and throw errors with status 400; consider running loadUser and guards before reading the body."
+      },
+      {
+        "id": "x71f9092742",
+        "title": "Server has no sign-in route, so sessions can never exist",
+        "detail": "loadUser reads x-session and looks it up in the sessions table, but no route inserts into sessions and nothing seeds members, so every member and staff route returns 401 in a fresh process. The store is also empty at boot (no books, copies, branches or events).",
+        "file": "server/app.js:18-36, server/middleware/auth.js:4-9",
+        "recommendation": "Confirm how sessions and seed data are provisioned for the release; add a login route or seed script, or document the deploy step."
+      },
+      {
+        "id": "xc6dd11676e",
+        "title": "Request body has no size limit",
+        "detail": "readBody concatenates every chunk into a string with no cap, so a client can send an arbitrarily large body (the rate limit counts requests, not bytes) and exhaust memory.",
+        "file": "server/app.js:52",
+        "recommendation": "Stop reading and return 413 once the body exceeds a small limit (e.g. 100 KB)."
+      },
+      {
+        "id": "xcf881c82a2",
+        "title": "Request URL parsing sits outside the error handler",
+        "detail": "The initial URL constructor runs before the try block. If parsing fails, the async HTTP callback at server/app.js:88 has no rejection handler, so the app sends no response. With Node's default unhandled-rejection behavior, a rejected callback can terminate the process.",
+        "file": "server/app.js:57",
+        "recommendation": "Handle request URL parsing errors at the HTTP boundary and keep the async request callback protected from uncaught request errors."
+      },
+      {
+        "id": "x7a9a6745d3",
+        "title": "Malformed JSON or URL encoding returns 500",
+        "detail": "JSON.parse in readBody and decodeURIComponent in match throw errors with no status, so toResponse logs them as bugs and sends 500 instead of 400. The body is also parsed before auth, so an unauthenticated request with a bad body gets 500 instead of 401.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse errors and throw an error with status 400; run guards before reading the body."
+      },
+      {
+        "id": "xd35900757c",
+        "title": "Reminders require a manual staff request",
+        "detail": "SPEC.md:21 says reminders go out two days before a loan is due. The server only invokes the job through the staff reminder endpoint, and startup registers no scheduler, so eligible loans pass their reminder date unless staff manually run the job on that date.",
+        "file": "server/app.js:35",
+        "recommendation": "Schedule the reminder job to run every day in the chosen date timezone and retain the staff action for manual runs."
+      },
+      {
+        "id": "xae49b303f7",
+        "title": "Malformed JSON and bad input give 500 instead of 400",
+        "detail": "readBody calls JSON.parse with no handling; the SyntaxError has no status, so toResponse returns 500 (app.js:53, errors.js:10). A body of 'null' makes req.body null and handlers crash on req.body.copyId/bookId (loans.js:8, holds.js:5). addBook calls body.title.trim() / body.isbn.replace() on non-strings and throws (catalog-import.js:14-16); a numeric isbn passes validation (String(raw)) then crashes. A malformed % escape in the URL makes decodeURIComponent throw (app.js:44). All are client errors reported as server errors.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch JSON.parse errors and throw status 400; coerce req.body to an object; validate types (typeof === 'string') in requireFields/addBook; catch URIError in match."
+      },
+      {
+        "id": "x552ec38849",
+        "title": "The server buffers request bodies without a size limit",
+        "detail": "Every matched write route collects the whole body into memory before authentication at server/app.js:74. The request-count limit imposes no upper bound on bytes per request, so memory use grows with body size.",
+        "file": "server/app.js:50",
+        "recommendation": "Enforce a byte limit during streaming, return 413 for oversized bodies, and run header-based authorization before reading protected request bodies."
+      },
+      {
+        "id": "x7c4bb034d0",
+        "title": "The server does not serve the UI, contrary to the README",
+        "detail": "README.md says to run `node server/app.js` and open http://localhost:8080/. app.js only routes /api/* and returns 404 for everything else, and no static file handling exists anywhere in the folder. None of the ui/ pages (which fetch relative /api URLs) can be loaded from this server.",
+        "file": "server/app.js:88",
+        "recommendation": "Add static serving for ui/ (with path-traversal protection and correct content types), or document and ship a separate way to host the UI."
+      },
+      {
+        "id": "xecabf43ec0",
+        "title": "Request parsing can corrupt non-ASCII catalogue or profile text",
+        "detail": "readBody converts each incoming Buffer to a string before joining the chunks. A valid add-book request returned 201 but stored replacement characters when the UTF-8 bytes of an accented letter were split between chunks.",
+        "file": "server/app.js:50-54, server/app.js:72-74, server/services/catalog-import.js:13-16, server/routes/members.js:15-18",
+        "recommendation": "Decode UTF-8 with a streaming decoder or after joining the byte buffers."
+      },
+      {
+        "id": "x88ebc26e86",
+        "title": "JSON requests can corrupt multibyte characters between chunks",
+        "detail": "Request chunks are converted to text separately by string concatenation. A profile update with José split across the two UTF-8 bytes of é saved replacement characters instead of the name.",
+        "file": "server/app.js:50-54, server/routes/members.js:15-18",
+        "recommendation": "Use a streaming UTF-8 decoder or decode the complete byte buffer once, before parsing JSON."
+      },
+      {
+        "id": "xa9f335a085",
+        "title": "README says open / in a browser but the server serves no UI and no login route exists",
+        "detail": "Only /api routes are registered; ui/ is never served and nothing creates a session, so x-session tokens cannot be obtained.",
+        "file": "server/app.js:87-93, README.md:7",
+        "recommendation": "Serve ui/ statically and add a sign-in route, or fix the README."
+      },
+      {
+        "id": "xcff63483eb",
+        "title": "Request body decoding corrupts characters split across chunks",
+        "detail": "Appending each incoming Buffer to a string decodes that chunk independently. A multibyte UTF-8 character split across chunks becomes replacement characters even though the combined payload is valid JSON. This can silently corrupt titles, author names and member display names before they are saved.",
+        "file": "server/app.js:52",
+        "recommendation": "Use a streaming UTF-8 decoder or join the byte buffers before decoding and parsing the body."
+      },
+      {
+        "id": "x3899238635",
+        "title": "Request URL parsing can terminate the server",
+        "detail": "URL construction can throw before handle enters its try block. The async HTTP callback at server/app.js:88 has no rejection handler. A URL parsing exception therefore escapes request handling and can terminate Node under its default unhandled-rejection policy.",
+        "file": "server/app.js:57",
+        "recommendation": "Handle URL parsing failures inside the request error boundary and return a 400 for an invalid request target."
+      },
+      {
+        "id": "xcf6e29d3fd",
+        "title": "Due-date reminders depend on a manual staff action",
+        "detail": "The job filters for loans due two days from the day it runs. Its only application entry point is the staff POST route, with no scheduler or documented external job. If staff skip a day, the loans in that day's reminder window are skipped.",
+        "file": "server/app.js:35",
+        "recommendation": "Schedule the job to run daily and record successful reminders so retries do not send duplicates."
+      },
+      {
+        "id": "x2046a5a247",
+        "title": "Malformed or non-object JSON bodies cause 500 instead of 400",
+        "detail": "readBody calls JSON.parse with no handling, and the SyntaxError has no status so toResponse logs it as a bug and returns 500 'Something went wrong'. A body of `null` parses to null, so handlers like checkout (loans.js:8, req.body.copyId) and placeHold (holds.js:5) throw TypeError and also return 500. Malformed percent-encoding in a path (decodeURIComponent in match, line 44) throws URIError -> 500 too. These are client errors that pollute error logs.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse errors and throw an error with status 400. Coerce a non-object body to {} or reject it with 400. Treat URIError as 400/404."
+      },
+      {
+        "id": "xd8b634f8df",
+        "title": "HEAD requests to existing read endpoints return 404",
+        "detail": "The dispatcher requires the request method to match the route table exactly. GET /api/health succeeds, but HEAD /api/health falls through to the same 404 as an unknown path. A client checking existence or availability with HEAD consequently gets an incorrect response.",
+        "file": "server/app.js:69",
+        "recommendation": "Handle HEAD for applicable GET routes with the same status and headers as GET and an empty response body."
+      },
+      {
+        "id": "x1f6e54fe9c",
+        "title": "Invalid JSON is reported as a server failure",
+        "detail": "JSON.parse throws on an incomplete or malformed body. Its SyntaxError has no HTTP status, so server/middleware/errors.js:11 sends a generic 500 for a request the client needs to correct.",
+        "file": "server/app.js:53",
+        "recommendation": "Translate JSON syntax errors into a 400 response with an actionable message."
+      },
+      {
+        "id": "x48b66960ea",
+        "title": "The server buffers request bodies without a size limit",
+        "detail": "The body reader appends the entire stream to a string before parsing. Protected routes also read the body at line 73 before running their authentication guards.",
+        "file": "server/app.js:52",
+        "recommendation": "Enforce a byte limit while reading, return 413 for oversized bodies, and check route authorization before parsing when the guard only needs headers."
+      },
+      {
+        "id": "xa1a46ce2f7",
+        "title": "Malformed JSON receives an internal server error",
+        "detail": "A JSON.parse failure reaches the generic error handler without a client error status (server/middleware/errors.js:7). An invalid request body therefore gets a 500 instead of an actionable 400.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch JSON syntax errors at the parsing boundary and return HTTP 400 with a clear error message."
+      },
+      {
+        "id": "xeb9ac58ef2",
+        "title": "Malformed input returns 500 instead of 400 (bad JSON, bad URL escape, null body)",
+        "detail": "JSON.parse(text) at app.js:53 and decodeURIComponent at app.js:44 throw SyntaxError/URIError without a status. toResponse (errors.js:7-11) treats anything without status < 500 as a server bug, so client mistakes are logged with a stack trace as 'unhandled error' and answered with 500 'Something went wrong on our side.'. A body of `null` parses successfully, so req.body is null and handlers such as checkout (loans.js:8) and placeHold (holds.js:5) throw a TypeError on `req.body.copyId` / `req.body.bookId`, again a 500 (verified: both throw TypeError, and toResponse maps TypeError, SyntaxError and URIError to HTTP 500). This pollutes error logs and gives clients no usable message.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse errors in readBody and match, throw errors with status 400 and a clear message, and normalise req.body to an object (reject non-object JSON)."
+      },
+      {
+        "id": "xc1c3f7f8c9",
+        "title": "Request body is built by string concatenation of Buffer chunks",
+        "detail": "readBody does `text += chunk` for each Buffer chunk. Each chunk is decoded on its own, so a multi-byte UTF-8 character (accented author name, for example) that is split across two chunks becomes replacement characters. The body also has no size limit.",
+        "file": "server/app.js:52",
+        "recommendation": "Call req.setEncoding('utf8') or collect Buffers and decode once with Buffer.concat(chunks).toString('utf8'). Reject bodies over a sensible limit with 413."
+      },
+      {
+        "id": "xc8225ba5a5",
+        "title": "Malformed JSON bodies and bad percent-encoding return 500 instead of 400 and are logged as bugs",
+        "detail": "readBody calls JSON.parse(text) with no handling, and match calls decodeURIComponent on path segments. A SyntaxError or URIError has no status, so toResponse treats it as an internal fault: it logs an error with a stack trace and returns 500 'Something went wrong on our side.' Any client can fill the error log and gets no hint that its input was the problem. Because the body is read before the auth guards, an unauthenticated caller with a bad body also gets 500 rather than 401.",
+        "file": "server/app.js:50-54, server/app.js:44, server/app.js:73, server/middleware/errors.js:7-11",
+        "recommendation": "Wrap JSON.parse in readBody to throw an error with status 400 ('Request body must be valid JSON.') and do the same for decodeURIComponent. Done when POST /api/loans with body 'x' returns 400."
+      },
+      {
+        "id": "xb6925fd5e2",
+        "title": "Chunked requests can corrupt non-ASCII book titles and authors",
+        "detail": "Adding each Buffer to a string decodes chunks independently. A UTF-8 character split across two chunks is replaced before JSON.parse runs. A valid Café title was stored as Caf�� in a local request fixture, so an otherwise matching catalogue query cannot find the original title.",
+        "file": "server/app.js:52",
+        "recommendation": "Decode UTF-8 with a streaming decoder or concatenate the Buffer chunks before decoding the full body."
+      },
+      {
+        "id": "xdcf93e7ecd",
+        "title": "Malformed JSON body or bad %-escape in URL returns 500 instead of 400",
+        "detail": "readBody does JSON.parse(text) with no handling and match() calls decodeURIComponent on raw segments; both throw SyntaxError/URIError, which have no `status`, so toResponse logs 'unhandled error' and answers 500 'Something went wrong on our side.' A body of the JSON literal null parses successfully to null, and handlers such as checkout then read req.body.copyId and throw a TypeError (executed: checkout({body:null}) -> TypeError), also a 500. Body parsing runs before loadUser and the guards, so an unauthenticated client sending bad JSON to a staff route gets 500 rather than 401. Triggers: curl -X POST /api/holds -d '{' ; -d 'null' ; GET /api/books/%E0%A4.",
+        "file": "server/app.js:44, server/app.js:50-54, server/app.js:73, server/middleware/errors.js:6-12",
+        "recommendation": "Wrap JSON.parse and decodeURIComponent so failure throws an error with status 400 ('Request body is not valid JSON.'); normalise a null/non-object body to {} or reject it with 400; consider running guards before readBody."
+      },
+      {
+        "id": "xcddf26d383",
+        "title": "The server does not serve ui/, so the README's `open http://localhost:8080/` returns 404",
+        "detail": "The only handlers are the /api routes (app.js:18-36); every other path falls through to `404 {error:'Not found.'}` (app.js:81), and no code reads or serves files from ui/. README.md:10 says to run `node server/app.js` and open http://localhost:8080/. The UI pages also use root-relative /api/... URLs, so they need to be served from the same origin. Found by reading (sandbox blocked binding a port).",
+        "file": "server/app.js:18-36, server/app.js:81, README.md:10, ui/search.js:13",
+        "recommendation": "Add a static handler for GET paths outside /api that serves files from ui/ (with correct Content-Type and path-traversal protection), mapping '/' to index.html; or correct the README. Done = GET / returns index.html."
+      },
+      {
+        "id": "x1fb0b2d18c",
+        "title": "A title can be corrupted when its UTF-8 bytes span request chunks",
+        "detail": "Appending each Buffer to a string decodes each chunk independently. A valid submission with the UTF-8 bytes of é in separate chunks stored “Caf��” for “Café”. The staff confirmation at ui/admin.js:30 displays the corrupted title, and the original spelling is lost from the catalogue.",
+        "file": "server/app.js:52",
+        "recommendation": "Decode UTF-8 with a streaming decoder or concatenate the buffers and decode the complete body once."
+      },
+      {
+        "id": "x93a965a1c1",
+        "title": "Request URL parsing can escape the server error handler",
+        "detail": "The request URL is parsed before the try block. A parsing exception rejects the async listener without a response handler and can terminate Node under its default unhandled-rejection behavior.",
+        "file": "server/app.js:56-65, server/app.js:82-93",
+        "recommendation": "Parse the URL inside the request error boundary and return a client error for invalid request URLs."
+      },
+      {
+        "id": "xba65abd4ce",
+        "title": "The documented startup command cannot serve the website",
+        "detail": "README.md:10 directs users to open the server root. The dispatcher at server/app.js:18 lists only API routes, so the root and UI assets fall through to the JSON 404 at server/app.js:81. The browser code expects the API on the same origin.",
+        "file": "server/app.js:81",
+        "recommendation": "Serve the UI and its assets on the API origin, or provide a documented deployment entry point that routes both the UI and API."
+      },
+      {
+        "id": "xde1bf08e45",
+        "title": "The server never serves the UI that the README tells users to open",
+        "detail": "README says to run `node server/app.js` and open http://localhost:8080/. app.js only routes /api/* paths; any other path returns the JSON 404 and no handler reads ui/. The UI also fetches `/api/...` on the same origin, so it cannot be used from another static server without a proxy.",
+        "file": "server/app.js:18-36, server/app.js:81, README.md:10",
+        "recommendation": "Add a static handler for ui/ with content types and a path-traversal guard."
+      },
+      {
+        "id": "xc966a90ed8",
+        "title": "Request-target parsing can escape the HTTP error handler",
+        "detail": "URL construction happens before the try block. If parsing throws, the awaited handler rejects inside the async HTTP callback before it writes any response. An unhandled rejection can terminate Node.",
+        "file": "server/app.js:56-65, server/app.js:81-91",
+        "recommendation": "Handle request-target parsing at the request boundary and return a client error for invalid targets."
+      },
+      {
+        "id": "x18953000bd",
+        "title": "A malformed request URL crashes the whole server process",
+        "detail": "handle() calls `new URL(raw.url, ...)` on line 57, outside its try block. A request line such as `GET //[ HTTP/1.1` makes it throw 'Invalid URL'. I verified this in-process: Node's HTTP parser hands the url '//[' to the request handler, `new URL` throws on it, and when I reproduced the same async-callback pattern the Node process exited with an uncaught TypeError. The createServer callback (line 88) awaits handle() with no catch, so the rejection is unhandled and any unauthenticated client can take the server down with one request.",
+        "file": "server/app.js:57",
+        "recommendation": "Move URL parsing inside the try block (returning 400), and wrap the createServer callback body in try/catch so no rejection can escape."
+      },
+      {
+        "id": "xcdadffccc4",
+        "title": "Malformed requests produce 500 errors instead of 400",
+        "detail": "readBody calls JSON.parse on the body (line 53) and match() calls decodeURIComponent (line 44). Invalid JSON throws a SyntaxError and a bad percent-escape throws a URIError. Neither has a status, so toResponse logs them as bugs with stack traces and returns 500. A JSON body of `null` parses to null, so `req.body.copyId` (server/routes/loans.js:8) and `req.body.bookId` (server/routes/holds.js:5) throw a TypeError and also return 500. The body is also read with no size limit (line 52), so a large request is buffered entirely in memory.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse errors and throw an error with status 400, require the parsed body to be a plain object, and cap the body size (for example reject above 100 KB with 413)."
+      },
+      {
+        "id": "x5c7d60ebaf",
+        "title": "Malformed JSON body or URL escape returns 500 instead of 400",
+        "detail": "readBody's JSON.parse throws a SyntaxError with no status, and decodeURIComponent in match throws a URIError. toResponse treats both as unhandled bugs: it logs an error and returns 500. Client mistakes should be 4xx. The body is also parsed before authentication, so anonymous callers can trigger this on guarded routes. A literal `null` JSON body is also accepted (JSON.parse('null') returns null); every handler's req.body.x (e.g. loans.js:8, holds.js:5) then throws a TypeError and returns 500.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse/decoding errors and throw errors with status 400; consider running loadUser and guards before reading the body."
+      },
+      {
+        "id": "x9b0bd84466",
+        "title": "Invalid request syntax can be treated as a server failure",
+        "detail": "JSON parsing at server/app.js:53 and route parameter decoding at server/app.js:44 can throw errors without a client-error status, which server/middleware/errors.js:11 turns into 500. Request URL construction also runs before the try block, so its errors escape the handler's response mapping.",
+        "file": "server/app.js:57",
+        "recommendation": "Bring URL parsing inside the request error boundary and translate invalid URL, parameter encoding, and JSON syntax into controlled 400 responses."
+      },
+      {
+        "id": "xd124bbefb9",
+        "title": "Request bodies have no size limit",
+        "detail": "The parser accumulates the entire body in memory and runs before authorization. Even a request that fails its access check incurs the full cost of buffering its body.",
+        "file": "server/app.js:50-53, server/app.js:73-77",
+        "recommendation": "Limit bytes during parsing, return 413 for an oversized body, and check protected-route authorization before reading."
+      },
+      {
+        "id": "xd13b3202ed",
+        "title": "Malformed or unusable JSON bodies are reported as server errors",
+        "detail": "JSON syntax errors from the request parser reach the generic 500 response at server/middleware/errors.js:11. Valid JSON containing null also reaches the handlers without a body shape check, and checkout and hold placement throw when accessing fields at server/routes/loans.js:8 and server/routes/holds.js:5. The caller receives an internal-error message even though correcting the request body is enough.",
+        "file": "server/app.js:53",
+        "recommendation": "Return a 400 for malformed JSON and reject non-object payloads before passing them to handlers that require an object."
+      },
+      {
+        "id": "x4d5726f9b3",
+        "title": "Malformed input becomes a 500 instead of a 400",
+        "detail": "readBody calls JSON.parse with no handling, so invalid JSON throws a SyntaxError (no `status`), which toResponse turns into 500 'Something went wrong on our side' and logs as a server bug. A body of `null` parses to null and then `req.body.bookId` / `req.body.copyId` (holds.js:5, loans.js:8) throw TypeError, also a 500. A bad percent-escape in the path makes decodeURIComponent (line 44) throw URIError, also a 500. The body is also parsed before authentication guards run, so anonymous clients can trigger this.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse errors and throw a 400 error with a status; default `req.body` to `{}` when the parsed value is not an object; catch URIError in match() and treat as 404/400; run guards before reading the body."
+      },
+      {
+        "id": "x3a492de8a1",
+        "title": "Invalid JSON produces an internal server error",
+        "detail": "JSON.parse throws a SyntaxError with no HTTP status. The error handler at server/middleware/errors.js:11 consequently reports a 500 and a generic server failure for a malformed book submission, giving the caller no indication that the request needs correction.",
+        "file": "server/app.js:53",
+        "recommendation": "Translate request-body JSON syntax errors to a 400 response with a clear invalid-JSON message."
+      },
+      {
+        "id": "x46d361a8e8",
+        "title": "Split UTF-8 characters are corrupted in saved text",
+        "detail": "Appending each incoming buffer to a string decodes chunks independently. The parser can replace a split character with replacement characters in valid JSON and save the corrupted value.",
+        "file": "server/app.js:50-53, server/routes/members.js:15-18, server/services/catalog-import.js:13-17",
+        "recommendation": "Use a single UTF-8 stream decoder across all request chunks."
+      },
+      {
+        "id": "xa2427f69ed",
+        "title": "Split UTF-8 request chunks corrupt text before it is saved",
+        "detail": "String concatenation decodes each incoming Buffer separately. If a multibyte character spans chunks, its bytes become replacement characters. A valid profile update saved José as Jos�� when the final character crossed the chunk boundary.",
+        "file": "server/app.js:52",
+        "recommendation": "Decode the body as one UTF-8 stream, or combine the Buffers before decoding and parsing JSON."
+      },
+      {
+        "id": "xca14189dd5",
+        "title": "Checkout and return have API routes but no usable site workflow",
+        "detail": "Checkout requires a copy ID at server/routes/loans.js:8. Book detail returns aggregate counts at server/routes/books.js:21, and the book page's only action is Place hold. The account page can renew existing loans, and the staff page only shows overdue records, adds books, and runs reminders. Neither page calls the checkout or return endpoints. Even with copies preloaded, users have no site workflow to check them out or record their return and see any fine.",
+        "file": "server/app.js:28",
+        "recommendation": "Provide a way to select or scan an eligible copy for checkout and a staff workflow to look up an active loan, record its return, and display the resulting fine."
+      },
+      {
+        "id": "x8e189f56bb",
+        "title": "Invalid request syntax can be treated as a server failure",
+        "detail": "JSON parsing at server/app.js:53 and route parameter decoding at server/app.js:44 can throw errors without a client-error status, which server/middleware/errors.js:11 turns into 500. URL construction runs before the try block, and the HTTP callback awaits the handler without a catch at server/app.js:89, so URL parse errors can become unhandled rejections.",
+        "file": "server/app.js:57",
+        "recommendation": "Bring URL parsing inside the request error boundary and translate invalid URL, parameter encoding, and JSON syntax into controlled 400 responses."
+      },
+      {
+        "id": "x67c9ba50d9",
+        "title": "Invalid JSON body shapes produce internal server errors",
+        "detail": "The body reader can return any JSON value. A null body reached unchecked property reads in hold and checkout handlers, and a numeric title reached a string-only trim call in catalogue import. Each case produced a caught TypeError and a generic HTTP 500.",
+        "file": "server/app.js:50-54, server/app.js:73-83, server/routes/holds.js:4-6, server/routes/loans.js:7-9, server/util/validate.js:8-14, server/services/catalog-import.js:6-16, server/middleware/errors.js:6-11",
+        "recommendation": "Validate the JSON object shape and field types for each mutation before using its values, and return a client error for invalid input."
+      },
+      {
+        "id": "x5aa62248ec",
+        "title": "Malformed JSON or a bad URL escape returns 500 instead of 400",
+        "detail": "readBody calls JSON.parse with no handling. The SyntaxError has no status, so toResponse logs it as an unhandled error and returns 500 'Something went wrong'. The same applies to decodeURIComponent on a path segment like %E0%A4%A (app.js:44, URIError). These are client errors and they pollute the error log.",
+        "file": "server/app.js:53",
+        "recommendation": "Catch parse errors and throw an error with status 400 (do the same for decodeURIComponent)."
+      },
+      {
+        "id": "x6c5b785f82",
+        "title": "Request bodies corrupt UTF-8 characters split across chunks",
+        "detail": "Appending each Buffer to a string decodes each chunk independently. In an in-process check, splitting the bytes of é in Café saved Caf�� as the book title.",
+        "file": "server/app.js:50-54, server/services/catalog-import.js:13-17",
+        "recommendation": "Decode the complete body once or use a streaming UTF-8 decoder."
+      },
+      {
+        "id": "x6f5feb689e",
+        "title": "Invalid JSON bodies raise internal server errors",
+        "detail": "Malformed JSON throws a SyntaxError that the generic error handler maps to HTTP 500. Valid JSON with a null body can pass the parser and crash the hold or checkout handler when it reads a field. These requests fail as server errors instead of receiving validation feedback.",
+        "file": "server/app.js:53",
+        "recommendation": "Convert JSON parse errors into HTTP 400 responses and require a JSON object on routes that read body fields."
+      },
+      {
+        "id": "x937a851038",
+        "title": "Malformed percent-encoding in a path param gives 500",
+        "detail": "match() calls decodeURIComponent on every :param segment (app.js:44). A request such as GET /api/books/%E0%A4%A throws URIError, which has no status and is turned into a 500 by toResponse. It is a client error and should be 400/404.",
+        "file": "server/app.js:44, server/middleware/errors.js:7-11",
+        "recommendation": "Catch URIError in match() and treat the route as not matching (404) or throw a 400."
+      },
+      {
+        "id": "x045bafce16",
+        "title": "App cannot be used as shipped: no login, no seed data, and the UI is not served",
+        "detail": "Nothing in server/ ever writes to the 'sessions' table (it is only read at server/middleware/auth.js:6), no route creates members or sessions, and nothing seeds books, copies, members, branches or events into the empty in-memory store (server/db.js). The route table in server/app.js:18-36 has no login route and no static-file handling, yet README.md:10 says to open http://localhost:8080/ for the site. Every member and staff route therefore returns 401 and the UI pages are not reachable from the server. The UI reads a 'session' value from localStorage but nothing sets it.",
+        "file": "server/app.js:18",
+        "recommendation": "Add static serving for ui/, a sign-in route that creates sessions, and seed or import data (or document how to load it). Otherwise correct the README and SPEC to state this is an API-only build."
+      },
+      {
+        "id": "x2f8810a51b",
+        "title": "A malformed request target can crash the server",
+        "detail": "handle() parses the request target with new URL(raw.url, ...) on line 57, before the try block that starts at line 65, so a parse error is not turned into a response. Verified: new URL rejects the target '//[' with ERR_INVALID_URL. The error then escapes the request listener, and an unhandled rejection with the same call pattern exits Node with code 1. Not verified: whether Node's HTTP parser passes such a target through to the listener. The sandbox blocks listening on TCP and Unix sockets, so I could not send the request.",
+        "file": "server/app.js:57",
+        "recommendation": "Move the URL parsing inside the try block, or catch errors in the listener and return 400."
+      }
+    ],
+    "id": "rec924cf1204b"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

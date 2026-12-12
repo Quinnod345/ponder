@@ -1,0 +1,39 @@
+I read every file in the folder and wrote 26 findings to `findings.json`. I didn't edit any source files. I confirmed each finding against the code. For the ISBN check I also ran the validator. My first attempt hit a sandbox temp-file error, so I reran it inline from the project folder.
+
+I wouldn't ship this as it stands. 18 findings are rated must, 5 should and 3 could.
+
+**The app can't run end to end**
+- Nothing ever creates a session, so every member and staff route returns 401. `auth.js:6` only reads sessions.
+- The in-memory store has no seed data.
+- `app.js` doesn't serve `ui/`, so the README's "open `http://localhost:8080/`" doesn't work.
+
+**SPEC violations in the server**
+- **Pagination:** it skips the first page of results (`books.js:12`).
+- **Search:** it is case-sensitive (`search.js:7`).
+- **Availability:** it counts hold-shelf copies as available (`availability.js:6`).
+- **Renewals:** the rule is inverted (`loans.js:31`).
+- **Fines:** partial days round up (`fines.js:8`).
+- **Hold queue:** it is served last-in, first-out (`holds.js:16`).
+- **ISBN check:** the weights are backwards. The valid ISBN 9780131103627 is rejected (`validate.js:23`).
+- **Reminders:** the job always reports `sent: 0` because `forEach(async)` isn't awaited (`notify.js:16`).
+- **Branch hours:** the weekday names are shifted by one (`branches.js:4`).
+- **Events:** they are sorted latest-first (`events.js:7`).
+
+**SPEC violations in the interface**
+- The search input has no label.
+- The result count isn't announced to screen readers.
+- "Place hold" is a `<span>`, so the keyboard can't reach it.
+- The dialog doesn't manage focus or close on Escape.
+- The `--muted` colour is about 2.2:1 contrast.
+- Overdue loans are marked by colour only.
+- The admin table uses `<td>` where it needs header cells.
+
+**Should fix**
+- Holds are never fulfilled, because nothing sets `filledAt` or the hold-shelf state.
+- Malformed JSON returns a 500, and the request body has no size cap.
+- The account and admin pages throw when the API returns an error.
+- The footer points to branch pages that don't exist.
+
+The three "could" items are in the file too.
+
+The `dates.js` comment says UTC day arithmetic is deliberate, so I treated that as fine. I only flagged the mismatch between the member page, which shows UTC dates, and the admin page, which shows local dates.

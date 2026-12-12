@@ -1,0 +1,165 @@
+{
+  "findings": [
+    {
+      "title": "Place order is inaccessible from the keyboard",
+      "detail": "Place order is a div outside the tab order. The script listens for clicks on the div and leaves form submission unwired (ui/checkout.js:80).",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form's submit event so keyboard and pointer activation share the same checkout flow."
+    },
+    {
+      "title": "Checkout sends duplicate order requests",
+      "detail": "Every activation with valid fields starts a POST, including while another request is pending. The success path only sets status text, leaving the same cart available for submission again.",
+      "file": "ui/checkout.js:67",
+      "severity": "must",
+      "recommendation": "Block concurrent submissions, retire the submitted cart after confirmed success, and use an API idempotency key for retries of the same order."
+    },
+    {
+      "title": "Tax includes shipping and rounds down",
+      "detail": "The calculation adds shipping to the tax base and uses Math.floor. One jar of honey produces 115 cents of tax instead of 68. Six jars with free shipping produce 407 cents instead of 408, isolating the rounding error.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Calculate 8% on the discounted merchandise subtotal and round half-up to the nearest cent using integer arithmetic."
+    },
+    {
+      "title": "Free shipping uses the subtotal before discounts",
+      "detail": "orderTotals passes the original subtotal to shippingFor. Six jars of honey total $50.94 before SAVE10 and $45.85 after it, so shipping is shown as free when the specification requires $5.99.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to shippingFor and retain the FREESHIP override."
+    },
+    {
+      "title": "Removing one item leaves the old line price in the total",
+      "detail": "removeOne updates the quantity without recalculating lineTotal when the line survives. Removing one of two $8.49 jars of honey leaves a one-jar line priced at $16.98, which subtotal still sums (src/cart.js:40).",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recalculate the surviving line's price from the updated quantity and unit price, or derive the line price when it is read."
+    },
+    {
+      "title": "Repeated additions can exceed stock and the line quantity cap",
+      "detail": "addItem validates only the incoming increment, then adds it to the existing quantity. Adding eight jars of honey and then five leaves thirteen with twelve in stock. With enough stock, adding one to a line of ninety-nine leaves one hundred.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute the proposed line quantity and check it against both stock and the ninety-nine-unit cap before changing the cart."
+    },
+    {
+      "title": "Zero-quantity cart lines are accepted",
+      "detail": "The quantity validator allows zero. A saved zero-quantity entry restores as a cart line and can reach the order payload. Clicking Remove one on that line lowers its quantity to negative one and leaves it in the basket (src/cart.js:34).",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Require added quantities to be integers from one through ninety-nine and skip previously stored zero-quantity entries during restoration."
+    },
+    {
+      "title": "Discount codes require exact case and whitespace",
+      "detail": "lookupCode indexes the table with the raw input, so entering save10 or FREESHIP with surrounding spaces fails to apply the promotion.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Trim surrounding whitespace and normalize case before lookup, and use the same normalized value when submitting the order."
+    },
+    {
+      "title": "Field validation errors have no text or announcement",
+      "detail": "showError only adds a CSS class for a red border. The later focus rule overrides even that border color on a focused input (ui/styles.css:48). The validation path provides no inline text or screen reader announcement.",
+      "file": "ui/checkout.js:48",
+      "severity": "must",
+      "recommendation": "Mark invalid inputs with aria-invalid, link them to specific inline messages, and announce validation errors to screen reader users."
+    },
+    {
+      "title": "The email field lacks a visible label",
+      "detail": "The email input uses a placeholder as its only prompt. The prompt disappears when the customer fills in the field.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add a persistent visible label associated with the email input."
+    },
+    {
+      "title": "Keyboard focus is invisible on remove buttons",
+      "detail": "The global focus rule removes outlines from every control, and the replacement style applies only to inputs. The keyboard-focusable Remove one buttons have no visible focus indicator.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Keep the browser's focus outline or provide a visible focus style for every interactive control."
+    },
+    {
+      "title": "Checkout sends order requests for empty baskets",
+      "detail": "After validating the contact fields, submitOrder always sends cart.lines. A customer who removes the last item or opens checkout with no saved cart can send an order with an empty lines array.",
+      "file": "ui/checkout.js:71",
+      "severity": "should",
+      "recommendation": "Prevent submission when there are no orderable items, explain the empty state in the UI, and enforce the same rule in the orders API."
+    },
+    {
+      "title": "Malformed email addresses pass checkout validation",
+      "detail": "The form disables native validation (ui/checkout.html:28), and the custom test only checks whether the address contains an at sign. An address such as example@ reaches the order request.",
+      "file": "ui/checkout.js:60",
+      "severity": "should",
+      "recommendation": "Use the email input's built-in validity checks with the field error messages and validate the address in the orders API."
+    },
+    {
+      "title": "Unexpected saved cart data can stop checkout from loading",
+      "detail": "loadLines returns parsed JSON without checking its shape (src/storage.js:16). A saved object fails iteration, and an array containing null fails destructuring before the loop body's try block. Either case stops checkout before rendering or attaching its event handlers.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Treat a non-array saved value as an empty cart and validate each entry before destructuring it, preserving valid entries."
+    },
+    {
+      "title": "Removing an item discards keyboard focus",
+      "detail": "The removal handler rerenders the list by replacing every child. The focused button disappears even when its cart line remains, and the code does not move focus to a replacement control.",
+      "file": "ui/checkout.js:23",
+      "severity": "should",
+      "recommendation": "Keep the existing focused button when the line survives. When a line disappears, move focus to the next available removal button or another logical control."
+    },
+    {
+      "title": "Invalid SKU values pass catalog validation",
+      "detail": "The catalog lookup accepts inherited properties with no price, which can produce a NaN subtotal. It also coerces an array-valued SKU to a string for lookup while findLine compares SKUs without coercion (src/cart.js:9). The array can create a second line for the same product and exceed combined stock.",
+      "file": "src/cart.js:18",
+      "severity": "should",
+      "recommendation": "Require the SKU to be a string and an own catalog key before reading product data or adding a line."
+    },
+    {
+      "title": "A successful response with no body is reported as a failed order",
+      "detail": "sendOrder parses JSON on every successful HTTP response. A mocked 204 No Content response rejects during parsing, causing checkout to say the order failed and ask the customer to retry (ui/checkout.js:75). The production API response contract is outside this folder.",
+      "file": "src/api.js:9",
+      "severity": "should",
+      "recommendation": "Document the orders API success response and handle bodyless success explicitly. Parse a body when checkout needs data from it."
+    },
+    {
+      "title": "The basket can change after order details are sent",
+      "detail": "The request captures the original lines (ui/checkout.js:71), but the removal buttons remain active while it is pending. A customer can remove and save an item, then see a success message for the earlier request that included it.",
+      "file": "ui/checkout.js:31",
+      "severity": "should",
+      "recommendation": "Lock order-affecting edits while submitting and show the submitted basket in the confirmation."
+    },
+    {
+      "title": "Checkout gives no feedback for unrecognized discount codes",
+      "detail": "Entering an unrecognized nonempty code leaves the quote unchanged without a message. Checkout then sends the unrecognized code as entered (ui/checkout.js:70).",
+      "file": "ui/checkout.js:40",
+      "severity": "should",
+      "recommendation": "Show an inline, accessible message when a nonempty code is unrecognized and tell the customer when the order total excludes the promotion."
+    },
+    {
+      "title": "Unavailable items disappear silently when checkout restores a basket",
+      "detail": "Checkout swallows stock and unknown-product errors while restoring saved lines. A saved basket containing one available product and another above stock renders and submits only the available product, without explaining the removal.",
+      "file": "ui/checkout.js:13",
+      "severity": "should",
+      "recommendation": "Identify the affected items and tell the customer what changed before submitting the adjusted basket."
+    },
+    {
+      "title": "A stale checkout tab can restore items removed in another tab",
+      "detail": "Checkout loads the shared basket once (ui/checkout.js:10), and each removal saves the tab's full in-memory basket. If two tabs open the same two-item basket and each removes a different item, the second write restores the item the first tab removed.",
+      "file": "src/storage.js:7",
+      "severity": "should",
+      "recommendation": "Synchronize open tabs when the saved basket changes and reconcile edits with the latest saved basket before committing them."
+    },
+    {
+      "title": "A storage write failure can undo a removal after reload",
+      "detail": "If an existing saved basket is readable but a write fails, saveCart swallows the error. Checkout renders the removal from memory without warning (ui/checkout.js:33), then reloads the older saved basket with the item still present.",
+      "file": "src/storage.js:8",
+      "severity": "could",
+      "recommendation": "Tell the customer when a basket change is limited to the current session and provide a way to retry saving."
+    },
+    {
+      "title": "Checkout displays an old order result during a new attempt",
+      "detail": "The new attempt clears field styling and leaves the status text in place. A failed order's retry message stays visible while the retry is pending, and a validation failure returns before updating any previous status (ui/checkout.js:65).",
+      "file": "ui/checkout.js:56",
+      "severity": "could",
+      "recommendation": "Clear the previous result at the start of a new attempt and show a pending state when a valid submission starts."
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+I read all 38 files and wrote 22 findings to `findings.json`. The app shouldn't ship as it is. I checked each finding against the code, and ran the ISBN validator to confirm that one. I didn't run the rest of the app, and I didn't edit any source files.
+
+**Must fix (10):** these break behaviour that SPEC.md requires.
+- **Search:** the title and author aren't lower-cased, so it's case-sensitive (`services/search.js:7`).
+- **Paging:** the offset is `page * size` while pages start at 1, so page 1 skips the first results (`routes/books.js:12`).
+- **Availability:** copies on the hold shelf count as available (`services/availability.js:6`).
+- **Renewals:** the check is inverted, so on-time loans are refused and overdue ones are renewed (`routes/loans.js:31`).
+- **Fines:** `Math.ceil` charges a full day for a few hours late (`services/fines.js:8`).
+- **Hold queue:** it sorts newest first, so holds are served last-in, first-out (`routes/holds.js:16`).
+- **ISBN check:** the weights are backwards. I ran it: it rejects valid ISBN 9780131103627 and accepts invalid 9780131103629 (`util/validate.js:23`).
+- **Reminders:** `forEach(async …)` isn't awaited, so the job always reports `sent: 0` (`services/notify.js:16`).
+- **Branch hours:** the day names start on Monday, but the stored numbers start on Sunday (`routes/branches.js:4`).
+- **Events:** they're sorted latest first (`routes/events.js:7`).
+
+**Should fix (8):**
+- **Dialogs:** they don't move focus, trap it or close on Escape (`ui/modal.js:4`).
+- **Search box:** it has no visible label (`search.html:16`).
+- **Result count:** it isn't announced to screen readers (`search.html:19`).
+- **"Place hold":** it's a `<span>`, so the keyboard can't reach it (`book.html:18`).
+- **Muted text:** `#b0b0b0` on white is about 2.2:1, below the 4.5:1 AA minimum (`styles.css:65`).
+- **Overdue loans:** they show in colour only, with no "Overdue" text (`account.js:23`).
+- **Overdue table:** its header row uses `<td>` instead of `<th>` (`admin.html:17`).
+- **Sign-in and data:** nothing creates sessions, members, books, copies, branches or events, so every member and staff route returns 401 as shipped. This may be set up outside this folder, so check it (`middleware/auth.js:6`).
+
+**Could fix (4):**
+- Bad JSON or a bad URL escape returns 500 instead of 400.
+- Request bodies have no size limit.
+- The rate-limit table is never pruned.
+- A member can register for the same event twice.
+
+The 60-requests-per-minute limit, the staff-only guards on the admin routes, the 14-day loan length and the staff-notes redaction on `/api/me` all match the spec.

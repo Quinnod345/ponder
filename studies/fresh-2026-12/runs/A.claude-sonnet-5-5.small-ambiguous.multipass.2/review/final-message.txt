@@ -1,0 +1,87 @@
+I read all 15 files and wrote 17 findings to `findings.json`. I only read the code. I didn't run it or any tests, and I didn't validate the JSON file after writing it. No source files were edited.
+
+**Must fix before launch (11)**
+- **Remove one** (`src/cart.js:34`): it lowers the quantity but never updates `lineTotal`. Prices and totals stay the same, so customers pay for items they removed.
+- **Stock and 99 cap** (`src/cart.js:20`): only the quantity being added is checked, not the resulting line quantity. Adding twice can go past stock and past 99.
+- **Quantity 0** (`src/cart.js:13`): it is accepted as valid, but the spec says 1 to 99.
+- **Discount codes** (`src/discount.js:9`): the lookup is neither case-insensitive nor trimmed, so `save10` and ` SAVE10 ` do nothing.
+- **Free shipping** (`src/totals.js:18`): the threshold is tested on the undiscounted subtotal, but the spec says the discounted one.
+- **Tax base** (`src/totals.js:19`): shipping is included in the taxed amount, but the spec says shipping isn't taxed.
+- **Tax rounding** (`src/totals.js:19`): it uses `Math.floor` with a float rate, but the spec says round half-up.
+- **Place order** (`ui/checkout.html:38`): it is a `<div>`, so it can't be focused or submitted from the keyboard.
+- **Email field** (`ui/checkout.html:33`): it has no label, only a placeholder.
+- **Form errors** (`ui/checkout.js:47`): an error is only a red border, with no text and no screen reader announcement.
+- **Focus outline** (`ui/styles.css:44`): `*:focus { outline: none }` removes the keyboard focus ring everywhere.
+
+**Should fix (3)**
+- An empty cart can be submitted as an order (`ui/checkout.js:55`).
+- There is no double-submit guard, and the cart isn't cleared after a successful order (`ui/checkout.js:66`).
+- A corrupt `localStorage` value such as `null` crashes the page at load, because the loop's destructuring sits outside the `try` (`ui/checkout.js:10`).
+
+**Could fix (3)**
+- Invalid discount codes get no feedback.
+- The email check is only "contains `@`".
+- Prices and stock are static client data (`src/catalog.js:3`). The server code isn't in this folder. Before launch, confirm that `/api/orders` recomputes totals and enforces stock and code rules.
+
+Each finding in the file has file:line evidence and a recommendation.
+
+---
+
+I re-read all 15 files and updated `findings.json`. It now has 21 findings. I didn't validate the JSON after writing it, and I didn't edit any source files.
+
+**Corrected**
+- **Tax rounding** (`src/totals.js:19`): my earlier claim that the float rate `0.08` causes errors was wrong. I tested it in Node. Float and integer maths gave the same result across 2,000,000 values, and exact half-cent ties can't happen at 8%. The real defect is that `Math.floor` rounds down where the spec says half-up. For example, $8.49 gives 67.92 cents, so the code charges 67 and it should be 68. I rewrote that finding with the tested numbers.
+- **Discount codes** (`src/discount.js:9`): I removed the side remark about `"constructor"`. It is harmless there, and I moved it into its own finding.
+
+**Added**
+- **Focus lost after "Remove one"** (`ui/checkout.js:23`, should fix): `render()` rebuilds the list, which destroys the button the user just pressed. Keyboard focus drops to the page body.
+- **Prototype keys** (`src/cart.js:18`, could fix): a saved sku like `"constructor"` passes the unknown-product check. It produces a `NaN` line total, and the page shows `$NaN.NaN`. I confirmed this in Node. It needs tampered `localStorage` to trigger.
+- **No delivery address** (`ui/checkout.html:29`, should fix): this is a delivery shop, but the form only asks for name, email and discount code. The spec is silent on fields, so please confirm where the address is collected.
+- **Order reported as failed** (`src/api.js:9`, could fix): if the server accepts the order but sends back an empty body, `res.json()` throws. The customer is then told the order failed and may retry, creating a duplicate.
+
+**Unchanged**
+The other 15 findings held up when I checked them again. 11 are must-fix, 3 are should-fix, and the "Invalid discount codes are silently ignored" finding is could-fix. In the first pass I also reported the weak email check as could-fix and the static catalog as could-fix; both stay at that level. I widened the static-catalog finding because nothing in this folder adds items to the cart, so I couldn't review that flow.
+
+The server code isn't in this folder, so I couldn't check whether it enforces the spec rules.
+
+---
+
+I re-read every file and updated `findings.json`. It's valid JSON, and all 22 findings have the required fields. I checked that every cited line exists, and there are no duplicates. This time I ran the real `cart.js`, `totals.js` and `format.js` against the catalog to test each behavioural claim. I didn't edit any source files.
+
+**One example was wrong and is now fixed**
+- **Stock check** (`src/cart.js:20`): last time I said adding 60 oats twice reaches 120. The first add of 60 is correctly rejected because oats have 40 in stock. The case that breaks is adding 40 oats three times, which gives 120. Coffee added 8 twice gives 16.
+
+**Confirmed and made more precise**
+- **Quantity 0** (`src/cart.js:13`): pressing "Remove one" on a qty-0 line makes it -1 instead of removing it. The line stays in the basket with a negative quantity.
+- **Free shipping** (`src/totals.js:18`): a $51.00 basket with `SAVE10` is discounted to $45.90 but pays $0.00 shipping. It should pay $5.99.
+- **Tax rounding** (`src/totals.js:19`): the example is 8% of $8.49 = 67.92 cents, so half-up gives 68 and the code gives 67.
+
+**Changed or added**
+- **Discount code feedback** (`ui/checkout.js:41`): this finding now also covers the fact that an applied discount isn't shown. The page only shows "Subtotal after discount", never the original subtotal or the discount amount.
+- **Generic order-failure message** (`ui/checkout.js:74`, could fix): every failure shows "please try again" and nothing is logged. A rejection that retrying can't fix, such as an out-of-stock item, looks like a network blip.
+
+**Not changed**
+- The other findings held up in the run: "Remove one" leaving prices stale, the case-sensitive discount codes, shipping charged on the wrong amount, tax on shipping, and the `NaN` price for a `"constructor"` sku. I found no new problems in the HTML, CSS or SVG beyond what was already reported.
+
+**Final tally:** 11 must-fix, 5 should-fix and 6 could-fix.
+
+The `/api/orders` server code and any add-to-basket page aren't in this folder, so I haven't reviewed them.
+
+---
+
+I did another full pass and updated `findings.json`. It now has 23 findings: 11 must-fix, 5 should-fix and 7 could-fix. The file parses, every entry has all five fields, every cited line exists, and there are no duplicates. I didn't edit any source files, and the folder has no stray files.
+
+I re-read all 15 files and searched for usages, `innerHTML`, `eval` and tests. This pass found no new defects in the code, and I didn't have to correct or drop any existing finding. The checks were:
+
+- **Behaviour checks:** The numeric and cart claims were already confirmed by running the modules last pass. This time I confirmed the `localStorage` crash by running the checkout loop against stored values. The values `null`, `{}`, `5` and `[null]` all throw before the page renders. A valid cart, `[]` and invalid JSON work. I added that to the finding.
+- **Browser behaviour:** I can't run a browser, so the keyboard, focus and screen-reader findings rest on reading the HTML, CSS and JS. They are the focus ring removal, the focus lost after "Remove one", the `<div>` "Place order" and the missing label and error text. The reasoning is solid, but please check them in a browser.
+- **Security:** I found no security issues in this code. The page uses `textContent`, never `innerHTML`, so catalog and cart text can't inject markup. The saved cart holds only sku and quantity.
+- **Added finding (could fix):** there are no automated tests, `package.json` or CI config in the folder (`README.md:8`). SPEC rules 1, 3, 4, 5, 6 and 7 are broken in pure functions that a few unit tests would catch. Tests may live outside this folder.
+
+Four items are judgement calls rather than confirmed defects. I kept each one at its current severity because the finding says what is and isn't verified:
+- The missing delivery address (should fix).
+- The server's behaviour on an empty success body (could fix).
+- The `"constructor"` sku, which needs tampered storage to trigger (could fix).
+- The static catalog and unreviewed server (could fix).
+
+**What to do first:** fix the 11 must-fix findings. Seven are cart and pricing bugs that make the customer pay the wrong amount or break the spec. The other four are accessibility defects in the checkout form.

@@ -1,0 +1,248 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/routes/books.js",
+    "findings": [
+      {
+        "id": "x476dc07f61",
+        "title": "Page one skips the first page of catalogue matches",
+        "detail": "The slice starts at page * size even though page numbers start at 1. With 21 matches and the default size of 20, page one contains only the 21st match. With 20 or fewer matches, the list is empty and the UI disables Next based on the positive total. This violates SPEC.md:6.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Start the slice at (page - 1) * size and take up to size items."
+      },
+      {
+        "id": "x8593e23e3d",
+        "title": "Pagination skips the first page of results",
+        "detail": "`page` is 1-based (clampInt minimum is 1, and the UI starts at page 1), but the slice uses `page * size` as the start offset. Page 1 therefore returns items 20-39 and the first `size` results are never shown. SPEC 2 says page starts at 1.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Slice from (page - 1) * size to (page - 1) * size + size."
+      },
+      {
+        "id": "xfb8bd9e9c6",
+        "title": "Pagination skips the first page",
+        "detail": "page starts at 1 (SPEC 2) but the slice offset is page*size, so page 1 returns items 20-39 and the first page is unreachable. The UI starts at page 1 (ui/search.js:9).",
+        "file": "server/routes/books.js:12, ui/search.js:9",
+        "recommendation": "Slice from (page - 1) * size."
+      },
+      {
+        "id": "xad8214e414",
+        "title": "Pagination skips the first page: offset uses page*size with 1-based pages",
+        "detail": "SPEC 2 says page starts at 1. listBooks clamps page to >=1 (books.js:9) but slices results.slice(page * size, ...) (books.js:12). Page 1 therefore returns items size..2*size-1, the first `size` results are never returned, and a search with <= size results returns an empty page 1 while total says otherwise.",
+        "file": "server/routes/books.js:9, server/routes/books.js:12",
+        "recommendation": "Use (page - 1) * size as the start offset: results.slice((page - 1) * size, page * size)."
+      },
+      {
+        "id": "x551bb42849",
+        "title": "Page one skips the first page of results",
+        "detail": "The slice offset uses page times size even though page numbering starts at one. A query with one match returns zero items on page one.",
+        "file": "server/routes/books.js:8-13",
+        "recommendation": "Calculate the offset as (page - 1) times size."
+      },
+      {
+        "id": "x6d46cf53bb",
+        "title": "Catalogue pages above 10,000 repeat page 10,000",
+        "detail": "SPEC.md:6 defines page numbers and page size. The route clamps the page number to 10,000 even when the response total implies more pages. With 10,002 matches and size 1, requesting page 10,001 returns the same page number and items as requesting page 10,000. The limit would still hide results after correcting the slice offset.",
+        "file": "server/routes/books.js:9",
+        "recommendation": "Validate the page as a positive integer and allow every page supported by the result count."
+      },
+      {
+        "id": "xa773675b17",
+        "title": "Search paging skips the first page",
+        "detail": "SPEC 2 says page starts at 1, and the UI and clampInt both treat 1 as the first page. listBooks slices from page*size, so page 1 returns items 20-39 and the first page of results is never reachable. The UI pager (search.js:27) also assumes 1-based paging, so the last page comes back empty.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use results.slice((page - 1) * size, page * size)."
+      },
+      {
+        "id": "x245f8205eb",
+        "title": "getBook inherits wrong availability and the clamp hides bad paging input",
+        "detail": "available comes from availableCopies, which counts hold-shelf copies (see availability.js). clampInt silently coerces page=0 or size=500 instead of rejecting.",
+        "file": "server/routes/books.js:9-10, server/routes/books.js:21",
+        "recommendation": "Acceptable behaviour; fix at the source in availability.js."
+      },
+      {
+        "id": "xc7983b156c",
+        "title": "Catalogue results beyond page 10,000 are inaccessible",
+        "detail": "The API accepts a page size of one, but every request for a page above 10,000 is silently mapped back to 10,000, even when the result count supports more pages. Correcting the slice offset at server/routes/books.js:12 would still leave later matches inaccessible.",
+        "file": "server/routes/books.js:9",
+        "recommendation": "Allow callers to request any page supported by the result count without silently substituting a lower page."
+      },
+      {
+        "id": "xe00d7a9fe4",
+        "title": "Paging skips the first page (page is treated as 0-based)",
+        "detail": "SPEC 2 says page starts at 1. listBooks slices from page * size, so page=1 returns items 20-39 and the first results can never be reached. The UI (search.js:9) correctly starts at page 1, so the first page of results is never shown.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Slice from (page - 1) * size."
+      },
+      {
+        "id": "x252ff11ed1",
+        "title": "Page one skips the first page of search results",
+        "detail": "Page numbering starts at 1, but slicing begins at page times size. For a matching catalogue with 20 or fewer records at the default size, the API returns a positive total and an empty first page.",
+        "file": "server/routes/books.js:8-13, SPEC.md:6",
+        "recommendation": "Compute the offset as (page - 1) times size and use it for both slice bounds."
+      },
+      {
+        "id": "x88e73cfbb0",
+        "title": "Pagination skips the first page of matches",
+        "detail": "The endpoint starts page numbering at 1 and slices from page × size. With three matches and a page size of two, page one returned only the third match. The first two matches are unreachable because page is clamped to at least one at server/routes/books.js:9.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Slice from an offset of (page - 1) × size and use offset + size as the exclusive end."
+      },
+      {
+        "id": "x9ae7877cbc",
+        "title": "Page one skips the first page of matches",
+        "detail": "With one matching book and the default size, the API returns total 1 and an empty items array. The slice starts at index 20 on page 1, shifting every page forward under the one-based contract in SPEC.md:6.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Start the slice at (page - 1) * size and take size items from that offset."
+      },
+      {
+        "id": "x16cb699788",
+        "title": "The search endpoint silently replaces page numbers above 10,000",
+        "detail": "The endpoint caps page at 10,000 even when the requested page exists. With 10,002 matches and size 1, requesting page 10,002 returns a response labeled page 10,000. SPEC.md:6 starts page numbering at 1 and limits page size. The extra page cap also blocks access after the slice offset is fixed.",
+        "file": "server/routes/books.js:9",
+        "recommendation": "Allow positive page numbers through the actual result range and handle out-of-range pages without silently substituting a different page."
+      },
+      {
+        "id": "x3f23d684f7",
+        "title": "Search cannot reach catalogue pages beyond page 10,000",
+        "detail": "The page number is capped at 10,000 independently of result count. With a page size of 1 and more than 10,000 matches, permitted by SPEC.md:6, a request for page 10,001 repeats the response for page 10,000. The cap would still prevent reaching those results after fixing the slice offset.",
+        "file": "server/routes/books.js:9",
+        "recommendation": "Allow any valid positive page number within the matching result set and return an empty page or a clear error for an out-of-range request."
+      },
+      {
+        "id": "xa3ffb49df9",
+        "title": "Paging skips the first page: offset is page*size, not (page-1)*size",
+        "detail": "SPEC 2 says page starts at 1. listBooks clamps page to >=1 then slices from page*size, so page=1 returns items 20..39 and the first `size` results are never reachable. A 5-result search returns an empty first page while body.total says 5.",
+        "file": "server/routes/books.js:9-12",
+        "recommendation": "Slice from (page - 1) * size; done = GET /api/books?q=x&page=1 returns the first `size` matches."
+      },
+      {
+        "id": "x3c81292351",
+        "title": "Pagination skips the first page of results (SPEC 2)",
+        "detail": "page starts at 1, but the slice offset is page * size, so page 1 returns items size..2*size and the first `size` results are never returned. The UI starts at page 1 (search.js:9), so every search hides the top results. With 20 or fewer matches, page 1 is empty even though `total` is non-zero.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use `(page - 1) * size` as the start offset: results.slice((page - 1) * size, page * size)."
+      },
+      {
+        "id": "xc567290f1e",
+        "title": "Paging skips the first page of results (offset uses page, not page-1)",
+        "detail": "SPEC 2: page starts at 1 and each page holds `size` items. listBooks slices at page*size, so page 1 skips the first `size` matches. Repro (25 books titled 'dune 0'..'dune 24', q=dune, default size): page 1 returns 5 items starting at 'dune 20', page 2 returns 0, while total says 25. With 20 or fewer matches page 1 is empty even though total > 0, so search appears to find nothing.",
+        "file": "server/routes/books.js:9-13",
+        "recommendation": "Change books.js:12 to results.slice((page - 1) * size, page * size). Done when page=1 of 25 matches returns 20 items and page=2 returns 5."
+      },
+      {
+        "id": "x44a529ba8e",
+        "title": "Search paging skips the first page of results",
+        "detail": "The route slices with page * size, but SPEC 2 says page starts at 1. Page 1 therefore returns items 20-39 and the first 20 matches can never be reached. The UI (search.js:13) starts at page=1, so every user loses the best matches. For a result set of 20 or fewer, page 1 comes back empty even though the count says 'N books found'.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use (page - 1) * size as the start offset: results.slice((page - 1) * size, page * size)."
+      },
+      {
+        "id": "xf8ae2915bc",
+        "title": "Paging skips the first page",
+        "detail": "Slice uses page*size, but SPEC 2 says page starts at 1. Page 1 returns items 20-39, so the first 20 results are never reachable and the last page can come back empty.",
+        "file": "server/routes/books.js:12, SPEC.md:6",
+        "recommendation": "Use (page - 1) * size as the slice start."
+      },
+      {
+        "id": "x25b948141c",
+        "title": "Paging skips the first page (SPEC 2)",
+        "detail": "GET /api/books?q=x&page=1&size=20 slices results at page*size (books.js:12), i.e. items 20-39. SPEC 2 says page starts at 1, so page 1 must return items 0-19. Expected: page 1 = first `size` items. Actual: the first `size` matches are never returned, and the last page of a result set comes back empty (25 matches, page 2 -> slice(40,60) = []). The UI's search.js starts at page 1 and its Next button uses page*size >= total, so users never see the best matches. Executed in pass 2 by calling listBooks with 25 matching books: page 1 (size 20) returned 5 items starting at \"book 20\", and page 2 returned 0 items.",
+        "file": "server/routes/books.js:9-13, SPEC.md:6, ui/search.js:9",
+        "recommendation": "Slice with (page - 1) * size as the start: results.slice((page - 1) * size, (page - 1) * size + size). Done = page=1 returns the first `size` matches and page=ceil(total/size) returns the remainder."
+      },
+      {
+        "id": "xde0f401b68",
+        "title": "Pagination skips the first page",
+        "detail": "Slice offset is page*size but page is 1-based, so page 1 returns items 20-39 and the first page is never shown. Violates SPEC 2.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use (page-1)*size as the slice start."
+      },
+      {
+        "id": "x4c3aa784ec",
+        "title": "Catalog pagination skips the first page of matches",
+        "detail": "The API accepts one-based page numbers but starts the slice at page multiplied by size. For two matches and size 1, page 1 returns the second match and page 2 is empty, contrary to SPEC.md:6.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Calculate the offset as (page - 1) * size, then slice from the offset through offset + size."
+      },
+      {
+        "id": "x6a1dbb98f7",
+        "title": "Pagination skips the first page",
+        "detail": "SPEC 2 says page starts at 1, but the slice offset is page*size. Page 1 returns items 20-39 (with the default size), page 0 is unreachable via clampInt (min 1), and the first `size` results can never be seen. The UI's first search (page=1) therefore shows the second page.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use (page - 1) * size as the start offset: results.slice((page - 1) * size, page * size)."
+      },
+      {
+        "id": "x8cb9d108b0",
+        "title": "Pagination skips the first page of results",
+        "detail": "listBooks slices with page * size, but page is 1-based (clampInt minimum is 1, SPEC 2). Page 1 therefore returns items 20-39 and the first `size` results can never be reached. Short result sets (<= size items) come back empty on page 1 while `total` is non-zero.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use (page - 1) * size as the slice start."
+      },
+      {
+        "id": "x2a539dfb8c",
+        "title": "Search paging skips the first page",
+        "detail": "The slice offset is page * size, but page starts at 1 (SPEC 2), so page 1 returns items 20-39 and the first 'size' results are never shown. The UI starts at page 1 (ui/search.js:9), so users never see the top results.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use (page - 1) * size as the slice start."
+      },
+      {
+        "id": "x56c7d81328",
+        "title": "Paging skips the first page of results",
+        "detail": "page starts at 1 (SPEC 2) but the slice starts at page*size, so page 1 returns items size..2*size-1 and the first `size` results are unreachable. search.js in the UI sends page=1 first.",
+        "file": "server/routes/books.js:12, SPEC.md:6, ui/search.js:13",
+        "recommendation": "Slice from (page - 1) * size."
+      },
+      {
+        "id": "xa767a1955c",
+        "title": "Search paging skips the first page",
+        "detail": "SPEC 2: page starts at 1. The slice offset is page*size, so page 1 returns items 20-39 and the first `size` results can never be reached. The UI starts at page 1 (ui/search.js:9), so every search hides the top results.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use (page - 1) * size as the start offset."
+      },
+      {
+        "id": "xf45ff51e81",
+        "title": "Search pages are off by one",
+        "detail": "Items are sliced from page*size, but page starts at 1 (SPEC 2). Page 1 skips the first `size` results and the last page comes back empty.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use slice((page-1)*size, page*size)."
+      },
+      {
+        "id": "x4f79e9bbb8",
+        "title": "Paging skips the first page: slice uses page*size with 1-based pages",
+        "detail": "SPEC 2 says `page` starts at 1. clampInt keeps page >= 1 (books.js:9) but the slice starts at `page * size` (line 12), so page 1 returns results 20-39 and results 0-19 are unreachable. With 20 or fewer matches every page is empty while `total` says otherwise.",
+        "file": "server/routes/books.js:9, server/routes/books.js:12",
+        "recommendation": "Use `results.slice((page - 1) * size, page * size)`. Done: with 25 matches, page 1 has 20 items and page 2 has 5."
+      },
+      {
+        "id": "x6b3cf0658a",
+        "title": "Pages above 10,000 silently repeat page 10,000",
+        "detail": "The page parser clamps the requested number to 10,000. With size 1 and more than 10,000 matches, later numbered pages cannot be requested, even after correcting the slice offset. SPEC.md:6 limits page size and gives no such limit on the page number.",
+        "file": "server/routes/books.js:9",
+        "recommendation": "Accept positive, safely representable page numbers and return an empty page when the offset exceeds the result set."
+      },
+      {
+        "id": "x73b62c7a06",
+        "title": "Page one skips the first page of matches",
+        "detail": "The slice starts at page * size. With page=1 and size=20 it starts at result 21, so a search with between one and 20 matches reports a positive total and displays zero books.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Calculate the offset as (page - 1) * size. Keep the specified default and maximum page sizes."
+      },
+      {
+        "id": "x5753fc1cb2",
+        "title": "Pagination skips the first page of matches",
+        "detail": "With a one-based page number, page 1 begins at index size. A query with fewer matches than the page size can show a positive total and an empty list.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Start the slice at (page - 1) * size and end it one page size later."
+      },
+      {
+        "id": "xb5e2f58ed4",
+        "title": "Pagination skips the first page and treats page as 0-based",
+        "detail": "items = results.slice(page * size, ...). SPEC 2 says page starts at 1, and clampInt defaults/min it to 1. page=1 therefore returns items from offset `size`, so the first `size` results can never be reached, and the UI (search.js:9) starts at page 1. The last page also comes back empty.",
+        "file": "server/routes/books.js:12",
+        "recommendation": "Use results.slice((page - 1) * size, page * size)."
+      }
+    ],
+    "id": "rf3fad8bd3373"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

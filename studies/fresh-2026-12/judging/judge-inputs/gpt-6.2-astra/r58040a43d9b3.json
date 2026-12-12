@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "src/totals.js",
+    "findings": [
+      {
+        "id": "xf80017e44f",
+        "title": "Tax is floored instead of rounded half-up, through a float multiply",
+        "detail": "`Math.floor(x * 0.08)` truncates, so 1199 * 8% = 95.92 becomes 95 where half-up gives 96. The 0.08 float constant can also land a hair under or over an exact cent boundary before the floor.",
+        "file": "src/totals.js:7, src/totals.js:19, SPEC.md:8",
+        "recommendation": "Replace totals.js:19 with `const tax = Math.floor((discounted * 8 + 50) / 100);` and delete TAX_RATE at line 7 (this also fixes f-0007's tax base). Done when a lone 1199 coffee yields tax 96."
+      },
+      {
+        "id": "x4a8ea34a35",
+        "title": "Tax base includes shipping (SPEC 5: shipping is not taxed)",
+        "detail": "tax = floor((discounted + shipping) * TAX_RATE) (totals.js:19). SPEC 5: 8% of the discounted subtotal; shipping is not taxed. Repro: coffee x1, no code: discounted 1199, shipping 599, code tax 143, expected round(95.92) = 96, total 1941 vs expected 1894. Every order that pays shipping is over-taxed by about 8% of $5.99.",
+        "file": "src/totals.js:19",
+        "recommendation": "Base the tax on `discounted` only: `tax = Math.round(discounted * 8 / 100)`. Done when coffee x1 without a code returns tax 96 and total 1894."
+      },
+      {
+        "id": "xd3bf004aaa",
+        "title": "Tax is floored, not rounded half-up to the cent (SPEC 5)",
+        "detail": "Math.floor drops the fraction instead of rounding half-up. For a 399-cent discounted subtotal with FREESHIP, 8% is 31.92 cents, which rounds to 32; Math.floor yields 31. Floating-point error is not the cause: Math.floor(d*0.08) equals Math.floor(d*8/100) for every d from 0 to 200000 cents, so the defect is the choice of Math.floor itself. Reported separately from the tax base because it is a different line of logic and fails on its own inputs.",
+        "file": "src/totals.js:19, src/totals.js:7",
+        "recommendation": "Use Math.round(discounted * 8 / 100) (integer arithmetic before the single rounding step). Done: discounted 399 gives tax 32, discounted 1250 gives tax 100."
+      },
+      {
+        "id": "xf7735f0390",
+        "title": "Tax is charged on shipping",
+        "detail": "The tax base is (discounted + shipping). SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Any order that pays the $5.99 shipping is over-taxed.",
+        "file": "src/totals.js:19",
+        "recommendation": "Compute tax from discounted only."
+      },
+      {
+        "id": "x796a198310",
+        "title": "Shipping eligibility uses the pre-discount subtotal",
+        "detail": "Six $8.49 jars with SAVE10 produce a discounted subtotal of $45.85. Checkout waives the required $5.99 because it checks $50.94 instead.",
+        "file": "src/totals.js:9-19, src/catalog.js:4, SPEC.md:7",
+        "recommendation": "Pass the discounted subtotal to shippingFor and preserve the free-shipping code override."
+      },
+      {
+        "id": "x34c8ef8ee4",
+        "title": "Tax rounds down when it should round up",
+        "detail": "With FREESHIP, a $3.99 bag of oats incurs 31.92 cents of tax before rounding. Checkout displays $0.31. SPEC.md:8 requires $0.32. Shipping is zero in this example, isolating the rounding error.",
+        "file": "src/totals.js:19",
+        "recommendation": "Round the tax to the nearest cent, half-up. For nonnegative integer subtotals, Math.floor((discounted * 8 + 50) / 100) implements that rule."
+      },
+      {
+        "id": "x669679d13b",
+        "title": "Tax includes the shipping charge",
+        "detail": "The tax base adds shipping to the discounted subtotal. One $2.75 bag of lentils with $5.99 shipping is charged $0.69 in tax, while SPEC.md:8 calls for $0.22 on the merchandise alone.",
+        "file": "src/totals.js:19",
+        "recommendation": "Calculate tax solely on the discounted merchandise subtotal."
+      },
+      {
+        "id": "x90c07c6b40",
+        "title": "Free-shipping threshold is checked against the undiscounted subtotal",
+        "detail": "SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. orderTotals computes `discounted` on line 17 but passes `raw` to shippingFor on line 18. A $55.00 basket with SAVE10 has a discounted subtotal of $49.50, so the spec requires $5.99 shipping. The code charges $0.",
+        "file": "src/totals.js:18",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "x91c5a9b5b1",
+        "title": "Free-shipping threshold is tested against the undiscounted subtotal",
+        "detail": "orderTotals passes raw (line 16) to shippingFor (line 18), but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Verified: a cart of $54.70 with SAVE10 has discounted subtotal $49.23 and shipping 0. It must be $5.99.",
+        "file": "src/totals.js:18",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "x475af563e1",
+        "title": "Tax is rounded down instead of half-up",
+        "detail": "Math.floor truncates the tax instead of rounding it. Example, with shipping out of the way: honey plus lentils ($11.24) with FREESHIP gives 89.92¢ of tax, which is charged as 89¢ instead of 90¢. SPEC 5 requires rounding half-up to the cent, so any amount with a fractional part of .5 or more is undercharged by 1¢. This is separate from the shipping-taxed bug on the same line.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use integer arithmetic: `Math.round((discounted * 8) / 100)` (or `Math.floor((discounted * 8 + 50) / 100)`). This rounds half-up for non-negative cents and avoids multiplying by the float 0.08."
+      },
+      {
+        "id": "x74d42fed20",
+        "title": "Tax is charged on shipping",
+        "detail": "Tax is computed as `(discounted + shipping) * TAX_RATE`, so shipping is taxed. SPEC 5 says tax is 8% of the discounted subtotal and that shipping is not taxed. Example: a $10.00 basket is taxed $1.27 instead of $0.80.",
+        "file": "src/totals.js:19",
+        "recommendation": "Base tax on `discounted` only."
+      },
+      {
+        "id": "x134f3adc49",
+        "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+        "detail": "orderTotals computes discounted but passes raw to shippingFor. Confirmed by running it: 13 x oats = $51.87, SAVE10 gives a discounted subtotal of $46.68, and shipping comes out $0.00 when SPEC.md requirement 4 says free shipping needs the discounted subtotal to be $50.00 or more, so it should be $5.99. A SAVE10 order between $50.00 and $55.55 ships free by mistake.",
+        "file": "src/totals.js:9-12, src/totals.js:16-18",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "x61be3b54a2",
+        "title": "Free shipping threshold uses the undiscounted subtotal",
+        "detail": "shippingFor(raw, code) is passed the raw subtotal; spec 4 says discounted subtotal. A 10% code taking 55.00 to 49.50 still ships free.",
+        "file": "src/totals.js:18, src/totals.js:9-12",
+        "recommendation": "Pass `discounted` to shippingFor."
+      },
+      {
+        "id": "x964ee7acd1",
+        "title": "Tax is rounded down when the fraction should round up",
+        "detail": "With FREESHIP, one $3.99 oats incurs 31.92 cents of tax. Checkout reports 31 cents instead of 32, even with shipping entirely removed.",
+        "file": "src/totals.js:7-7, src/totals.js:19-19, SPEC.md:8-8",
+        "recommendation": "Round the tax half-up to the nearest cent."
+      },
+      {
+        "id": "xaca996d83a",
+        "title": "Tax is floored via a float multiply instead of rounded half-up in integer math",
+        "detail": "SPEC 5 says tax is rounded half-up to the cent. The code uses Math.floor, so fractional cents always round down: a discounted subtotal of $8.49 with FREESHIP gives 67c (849*0.08 = 67.92) where half-up requires 68c. Reproduced in node: orderTotals with one honey-340 and FREESHIP returns tax 67.",
+        "file": "src/totals.js:7, src/totals.js:19",
+        "recommendation": "Compute tax in integer math: Math.floor((discounted * 8 + 50) / 100), with the base being discounted only (see the tax-base finding)."
+      },
+      {
+        "id": "xfbcc1be14f",
+        "title": "Tax is rounded down",
+        "detail": "Math.floor truncates fractional cents. One $3.99 bag of oats with FREESHIP isolates the rounding error. Checkout returns $0.31 in tax on 31.92 cents, which SPEC.md:8 requires rounding to $0.32.",
+        "file": "src/totals.js:19",
+        "recommendation": "Round 8% of the discounted subtotal half-up to whole cents."
+      },
+      {
+        "id": "x74c04a353b",
+        "title": "Tax rounds down with floating-point math instead of half-up on integer cents",
+        "detail": "Math.floor(x * 0.08) truncates instead of rounding half-up, so a tax of 12.6 cents becomes 12 instead of 13. Multiplying by the float 0.08 can also land just below an exact half-cent boundary. SPEC 5 requires half-up rounding to the cent, and SPEC 2 prefers integer arithmetic.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use integer math: tax = Math.floor((discounted * 8 + 50) / 100), or define TAX_RATE_PERCENT = 8 and round half-up on integers."
+      },
+      {
+        "id": "x6aee9d6ca2",
+        "title": "Tax includes shipping and is floored with a float multiply instead of rounded half-up",
+        "detail": "tax = Math.floor((discounted + shipping) * 0.08). SPEC 5 says tax is 8% of the discounted subtotal only, with shipping not taxed, rounded half-up. The code taxes shipping, so a $10.00 subtotal with $5.99 shipping gives 127 cents instead of 80. It also floors, so 0.5 cent and above rounds down. It multiplies by the float 0.08, which can land just below a .5 boundary and give the wrong cent.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use integer math on the discounted subtotal only: tax = Math.floor((discounted * 8 + 50) / 100). Drop the float TAX_RATE, or express it as a percent integer."
+      },
+      {
+        "id": "x87d11bf768",
+        "title": "Tax is charged on shipping",
+        "detail": "SPEC.md item 5 says tax is 8% of the discounted subtotal and shipping is not taxed. The code computes tax on (discounted + shipping) at src/totals.js:19. Verified: a 1299-cent subtotal with no code gives shipping 599 and tax 151. The spec gives tax 104 (8% of 1299, rounded half-up).",
+        "file": "src/totals.js:19",
+        "recommendation": "Base the tax only on discounted: tax = roundHalfUp(discounted * 8 / 100) in integer arithmetic. Keep shipping out of the tax base."
+      },
+      {
+        "id": "x2215c67337",
+        "title": "Tax is charged on shipping as well as the subtotal",
+        "detail": "The tax base is (discounted + shipping) at totals.js:19; SPEC 5 says tax is 8% of the discounted subtotal and that shipping is not taxed. Reproduced: a single 399-cent oats order gives tax 79 (8% of 998) where the spec gives 32. Customers are over-taxed on every order that pays shipping.",
+        "file": "src/totals.js:19, SPEC.md:8",
+        "recommendation": "Compute tax from discounted only."
+      },
+      {
+        "id": "x10a9ef31e5",
+        "title": "Free-shipping threshold is tested against the undiscounted subtotal",
+        "detail": "orderTotals passes `raw` to shippingFor; SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Verified: a 5549-cent cart with SAVE10 has discounted 4994 (below 5000) but gets shipping 0 instead of 599, so the customer is undercharged $5.99.",
+        "file": "src/totals.js:18",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "x836412b558",
+        "title": "Tax is charged on shipping",
+        "detail": "The tax base is (discounted + shipping) * TAX_RATE. SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Example: discounted 1000 plus 599 shipping gives tax 127, but it should be 80.",
+        "file": "src/totals.js:19",
+        "recommendation": "Compute tax from `discounted` only."
+      },
+      {
+        "id": "x199c8d63b4",
+        "title": "Tax is rounded down instead of half-up",
+        "detail": "Math.floor(x * TAX_RATE) always rounds down, but SPEC 5 requires half-up to the cent. Example: discounted $8.49 (honey) is 849 cents, and 8% is 67.92 cents, so the correct tax is 68 cents but the code gives 67. I tested floor against half-up for 0 to 99,999 cents: they differ in 48,000 of those cases. Corrected from my earlier pass: the float rate 0.08 does not itself change the floor result (I found no differences from integer maths), and exact half-cent ties cannot occur at 8%. The defect is the floor, not float error.",
+        "file": "src/totals.js:19",
+        "recommendation": "Round half-up using integer maths, e.g. Math.floor((discounted * 8 + 50) / 100), keeping the rate as an integer percentage."
+      },
+      {
+        "id": "xebd24c58cd",
+        "title": "Tax is rounded down and computed with a float rate",
+        "detail": "Math.floor(x * 0.08) rounds down, but SPEC 5 requires half-up to the cent. For example, a discounted subtotal of $1.56 gives 12.48 cents, which rounds to 12 either way, but $1.57 gives 12.56 cents, which should round to 13 and floors to 12. Multiplying by the float 0.08 can also put exact half-cent cases on the wrong side, which conflicts with SPEC 2's no-floats intent.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use integer maths, e.g. tax = Math.floor((discounted * 8 + 50) / 100), with the rate stored as an integer percentage."
+      },
+      {
+        "id": "xde5de7a368",
+        "title": "Tax is charged on shipping and rounded down, not half-up",
+        "detail": "SPEC 5 says tax is 8% of the discounted subtotal, rounded half-up, and shipping is not taxed. Line 19 uses (discounted + shipping), so shipping is taxed. It also uses Math.floor rather than half-up rounding. It multiplies by the float 0.08, which can land just under a half-cent boundary and round the wrong way. Example: a $10.00 discounted subtotal gives 1000*0.08 = 80 and shipping adds 599*0.08 = 47.9, floored to 127. The spec says 80.",
+        "file": "src/totals.js:19",
+        "recommendation": "Compute tax as Math.round(discounted * 8 / 100), or use integer arithmetic such as Math.floor((discounted * 8 + 50) / 100). Do not include shipping."
+      },
+      {
+        "id": "x293ef6738b",
+        "title": "Free-shipping threshold is tested against the undiscounted subtotal",
+        "detail": "orderTotals calls shippingFor(raw, code) with the pre-discount subtotal. SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Example: a $55.00 basket with SAVE10 discounts to $49.50, so shipping should be $5.99, but the code charges $0.00. Confirmed by running orderTotals on a $54.50 basket with SAVE10: discounted 4905, shipping 0.",
+        "file": "src/totals.js:18",
+        "recommendation": "Pass `discounted` to shippingFor."
+      },
+      {
+        "id": "x6b64d7fbf7",
+        "title": "Free-shipping threshold uses the undiscounted subtotal",
+        "detail": "orderTotals calls shippingFor(raw, code) with the pre-discount subtotal. SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Verified: a 5500 cent cart with SAVE10 has discounted 4950 but shipping 0; it should be 599. Any cart between 5000 and 5555 cents with SAVE10 is affected, so the customer is undercharged.",
+        "file": "src/totals.js:18, src/totals.js:9-12, SPEC.md:4",
+        "recommendation": "Call shippingFor(discounted, code). Done when 5555 with SAVE10 returns 599, 5556 with SAVE10 returns 0, and 5000 with no code returns 0."
+      },
+      {
+        "id": "xb40c5df5ef",
+        "title": "Shipping is included in the taxable amount",
+        "detail": "SPEC.md:8 taxes only the discounted subtotal. The calculation adds shipping to that amount. One $2.75 bag of lentils with $5.99 shipping shows $0.69 tax when the tax should be $0.22.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use the discounted subtotal as the entire taxable base."
+      },
+      {
+        "id": "xa5dd1be299",
+        "title": "Tax is rounded down rather than half-up, and uses float multiplication",
+        "detail": "Math.floor(x * 0.08) truncates. For example, 8% of 849 is 67.92, which should round to 68 cents but floors to 67. SPEC 5 requires rounding half-up to the cent. Multiplying cents by the float 0.08 also goes against SPEC 2, which asks for integer cent arithmetic.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use integer arithmetic with half-up rounding, e.g. tax = Math.floor((discounted * 8 + 50) / 100). Optionally store the rate as basis points or a percentage instead of 0.08."
+      },
+      {
+        "id": "x4f9ddf1c5e",
+        "title": "Tax is charged on shipping",
+        "detail": "Tax is worked out on (discounted + shipping). For one honey jar (849 cents) and no code, tax comes out as 115 cents. The correct figure is 8% of 849, which rounds to 68. SPEC 5 says shipping is not taxed.",
+        "file": "src/totals.js:19",
+        "recommendation": "Work out tax on the discounted subtotal only."
+      },
+      {
+        "id": "x10f2eff020",
+        "title": "Tax is floored, not rounded half-up, and uses a float rate",
+        "detail": "Math.floor(x * 0.08) truncates, but SPEC 5 requires half-up rounding. A discounted subtotal of $11.99 gives 95.92 cents, which floors to 95 but should round to 96. Multiplying by the float 0.08 can also land just below a .5 boundary, so rounding is unreliable even with Math.round. This also goes against SPEC 2 (integer money math).",
+        "file": "src/totals.js:19",
+        "recommendation": "Use integer arithmetic: tax = Math.floor((discounted * 8 + 50) / 100). Replace the float TAX_RATE with an integer percent or basis-point constant."
+      },
+      {
+        "id": "xb3e69a917c",
+        "title": "Free shipping uses the subtotal before discounts",
+        "detail": "orderTotals passes the original subtotal to shippingFor. Six jars of honey total $50.94 before SAVE10 and $45.85 after it, so shipping is shown as free when the specification requires $5.99.",
+        "file": "src/totals.js:18",
+        "recommendation": "Pass the discounted subtotal to shippingFor and retain the FREESHIP override."
+      },
+      {
+        "id": "xc08b95e25e",
+        "title": "Free-shipping threshold tests the undiscounted subtotal",
+        "detail": "SPEC 4 says shipping is free when the DISCOUNTED subtotal is $50.00 or more. orderTotals passes raw to shippingFor. With SAVE10 and a $52.00 basket the discounted subtotal is $46.80, shipping should be $5.99, but raw 5200 >= 5000 gives $0.00.",
+        "file": "src/totals.js:17-18, src/totals.js:9-12",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "x21746a1473",
+        "title": "The tax quote includes shipping",
+        "detail": "For one $2.75 bag of lentils with $5.99 shipping, the summary shows $0.69 in tax. Tax on the merchandise alone is exactly $0.22, as required by SPEC.md:8.",
+        "file": "src/totals.js:19",
+        "recommendation": "Apply the 8% rate only to the discounted merchandise subtotal."
+      },
+      {
+        "id": "x6972e26312",
+        "title": "Free shipping is decided on the undiscounted subtotal",
+        "detail": "orderTotals passes raw to shippingFor (totals.js:18) instead of discounted. SPEC.md item 4 says shipping is free when the discounted subtotal is $50.00 or more. Run against the real modules: 5 honey (849) + 3 oats (399) = $54.42; with SAVE10 the discounted subtotal is $48.98, so $5.99 shipping is due, but orderTotals returns shipping 0 and total $52.89, undercharging by $5.99 plus tax.",
+        "file": "src/totals.js:9-12, src/totals.js:16-18",
+        "recommendation": "Call shippingFor(discounted, code) at totals.js:18."
+      },
+      {
+        "id": "xc148665f3a",
+        "title": "Tax includes shipping and rounds down",
+        "detail": "The calculation adds shipping to the tax base and uses Math.floor. One jar of honey produces 115 cents of tax instead of 68. Six jars with free shipping produce 407 cents instead of 408, isolating the rounding error.",
+        "file": "src/totals.js:19",
+        "recommendation": "Calculate 8% on the discounted merchandise subtotal and round half-up to the nearest cent using integer arithmetic."
+      },
+      {
+        "id": "xba47bc8006",
+        "title": "Shipping is included in the taxable amount",
+        "detail": "One $3.99 oats with $5.99 shipping shows $0.79 tax. Tax on the merchandise alone is $0.32.",
+        "file": "src/totals.js:18-20, SPEC.md:8-8",
+        "recommendation": "Compute tax from the discounted merchandise subtotal alone."
+      },
+      {
+        "id": "x4fc5121de7",
+        "title": "Free-shipping threshold is checked against the pre-discount subtotal",
+        "detail": "SPEC.md item 4 says shipping is free when the discounted subtotal is $50.00 or more. shippingFor() is called with the raw subtotal (src/totals.js:18), and the threshold comparison at src/totals.js:11 uses that same raw value. Verified: a raw subtotal of 5000 with SAVE10 gives discounted 4500 and shipping 0, but the spec requires shipping of 599.",
+        "file": "src/totals.js:18",
+        "recommendation": "Compute discounted = applyDiscount(raw, code) first, then call shippingFor(discounted, code). Keep the FREESHIP check inside shippingFor."
+      },
+      {
+        "id": "x37775ac04e",
+        "title": "Tax is charged on shipping",
+        "detail": "The tax base is (discounted + shipping), but SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Verified: one coffee (1199 cents, shipping 599) gives tax 143, computed on 1798 cents, where 8% of 1199 is 96.",
+        "file": "src/totals.js:19",
+        "recommendation": "Compute tax from discounted only."
+      },
+      {
+        "id": "xe28b300840",
+        "title": "Tax is charged on shipping",
+        "detail": "The tax base is discounted + shipping. SPEC rule 5 says tax is 8% of the discounted subtotal and shipping is not taxed. For one honey jar the code reports tax 115 against a spec value of 68.",
+        "file": "src/totals.js:19, SPEC.md:8",
+        "recommendation": "Base tax on discounted only, then add shipping to the total."
+      },
+      {
+        "id": "x7c3aa44fd2",
+        "title": "Free shipping uses the pre-discount subtotal",
+        "detail": "Four coffees and one bag of lentils total $50.71. SAVE10 reduces that to $45.64, yet the checkout still waives shipping. Requirement 4 bases the threshold on the discounted subtotal.",
+        "file": "src/totals.js:9-11, src/totals.js:16-18, src/catalog.js:6-8, SPEC.md:7",
+        "recommendation": "Pass the discounted subtotal to shippingFor."
+      },
+      {
+        "id": "xfd50cf2493",
+        "title": "Empty carts bypass the shipping threshold",
+        "detail": "The early return makes shipping zero for a discounted subtotal of zero, even when no shipping waiver was entered. The checkout displays that result, and SPEC.md sets shipping to $5.99 below $50.00 unless FREESHIP applies.",
+        "file": "src/totals.js:15",
+        "recommendation": "Apply the shipping rule to the zero-cent subtotal when calculating empty-cart totals."
+      },
+      {
+        "id": "x2a0fd2a3bf",
+        "title": "Tax includes shipping and rounds down",
+        "detail": "For $11.99 of coffee, expected tax is $0.96. The implementation produces $1.43 with $5.99 shipping and $0.95 with FREESHIP, isolating the taxable base and rounding problems.",
+        "file": "src/totals.js:7, src/totals.js:16-20, SPEC.md:8",
+        "recommendation": "Compute tax from the discounted merchandise cents and round half-up to the nearest cent."
+      },
+      {
+        "id": "xfbd21bf972",
+        "title": "Free-shipping threshold is checked against the undiscounted subtotal",
+        "detail": "shippingFor(raw, code) is called with the pre-discount subtotal. SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. For example, a $52.00 cart with SAVE10 has a discounted subtotal of $46.80, so shipping should be $5.99, but the code gives free shipping.",
+        "file": "src/totals.js:18",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "xab794dffb7",
+        "title": "Free shipping threshold uses the undiscounted subtotal",
+        "detail": "orderTotals passes `raw` to shippingFor, but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Example: a $52.00 cart with SAVE10 is discounted to $46.80 and should be charged $5.99 shipping. The code gives free shipping.",
+        "file": "src/totals.js:18",
+        "recommendation": "Call shippingFor(discounted, code)."
+      },
+      {
+        "id": "xa44bee6f10",
+        "title": "Tax is rounded down instead of half-up",
+        "detail": "Math.floor truncates the tax, but SPEC 5 requires half-up rounding to the cent. For example, a discounted subtotal of 1194 has exact tax 95.52, and the code gives 95 where half-up gives 96. (8% of an integer number of cents never lands exactly on a half cent, so the floating-point 0.08 itself is not the problem. Rounding to nearest is.)",
+        "file": "src/totals.js:19",
+        "recommendation": "Round to nearest, for example Math.round(discounted * TAX_RATE) or the integer form Math.floor((discounted * 8 + 50) / 100). Keep it separate from the shipping fix above."
+      },
+      {
+        "id": "x1a75d7508c",
+        "title": "Tax includes shipping and floors instead of rounding half-up, using a float rate (SPEC 2, 5)",
+        "detail": "tax = Math.floor((discounted + shipping) * 0.08). SPEC 5: 8% of the discounted subtotal only, rounded half-up; shipping is not taxed. Run: a 2973c cart with SAVE10 has discounted 2676 and shipping 599, giving tax 262; SPEC gives round(2676*0.08) = 214. Math.floor also truncates (98.72 -> 98 instead of 99), and the float rate can land just under a cent boundary.",
+        "file": "src/totals.js:7, src/totals.js:19",
+        "recommendation": "Use integer maths on the discounted subtotal: tax = Math.round(discounted * 8 / 100), with the rate kept as an integer percent."
+      },
+      {
+        "id": "x2cfff0d458",
+        "title": "The empty basket offers to place an order",
+        "detail": "With no saved items or after removing the last item, the summary shows only zero totals and no empty-basket message. Place order still accepts valid delivery fields and posts an empty lines array.",
+        "file": "src/totals.js:15, ui/checkout.html:17-25, ui/checkout.html:38-39, ui/checkout.js:21-44, ui/checkout.js:55-72",
+        "recommendation": "Render an explicit empty-basket message and prevent submission until the basket contains an item."
+      },
+      {
+        "id": "x7f8fdaaee8",
+        "title": "Tax is floored instead of rounded half-up, and includes shipping",
+        "detail": "tax = Math.floor((discounted + shipping) * 0.08): spec 5 says 8% of the discounted subtotal only, rounded half-up. Float multiplication can also land just below a half-cent boundary.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use Math.floor((discounted * 8 + 50) / 100) in integer arithmetic, on the discounted subtotal alone."
+      },
+      {
+        "id": "x7fae986ca9",
+        "title": "Free shipping uses the subtotal before discount",
+        "detail": "The shipping function receives the original subtotal. Six jars of honey cost $50.94 and drop to $45.85 with SAVE10, but checkout still shows free shipping. SPEC.md item 4 requires a $5.99 charge in this case.",
+        "file": "src/totals.js:18",
+        "recommendation": "Pass the discounted subtotal to the shipping calculation."
+      },
+      {
+        "id": "xc977276e5c",
+        "title": "Tax includes shipping and rounds down",
+        "detail": "The formula adds shipping to the taxable base and floors the result. One $2.75 bag of lentils displays $0.69 in tax instead of $0.22. With FREESHIP, one $8.49 jar of honey displays $0.67 instead of $0.68, isolating the rounding bug.",
+        "file": "src/totals.js:7, src/totals.js:19-20, src/catalog.js:4, src/catalog.js:8, SPEC.md:8",
+        "recommendation": "Compute 8% of the discounted subtotal alone and round half-up using integer cents."
+      },
+      {
+        "id": "xaad117fb56",
+        "title": "Tax is rounded down instead of half-up",
+        "detail": "The tax calculation floors fractional cents, contrary to SPEC.md:8. One $3.99 bag of oats with FREESHIP has 31.92 cents of tax before rounding, but checkout shows $0.31 instead of $0.32 even with shipping already zero.",
+        "file": "src/totals.js:19",
+        "recommendation": "Round the 8% tax to the nearest cent with explicit half-up arithmetic on integer cents."
+      },
+      {
+        "id": "x2e0814229b",
+        "title": "Tax is charged on shipping as well as the discounted subtotal",
+        "detail": "The tax base is (discounted + shipping) * TAX_RATE. SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Every order that pays shipping is over-taxed by 8% of 599 cents (about 48 cents).",
+        "file": "src/totals.js:19",
+        "recommendation": "Compute tax from `discounted` only."
+      },
+      {
+        "id": "xd3b5148ba1",
+        "title": "Free shipping uses the subtotal before discount",
+        "detail": "Six honey jars cost $50.94 before SAVE10 and $45.85 after it. Shipping comes out free. The discounted subtotal is below $50.00, so shipping should cost $5.99.",
+        "file": "src/totals.js:9-11, src/totals.js:16-18, SPEC.md:7",
+        "recommendation": "Pass the discounted subtotal into shippingFor and preserve the FREESHIP override."
+      },
+      {
+        "id": "x783951d0e4",
+        "title": "Tax is charged on shipping as well as the discounted subtotal",
+        "detail": "The tax base is `(discounted + shipping)` (totals.js:19). SPEC says tax is 8% of the discounted subtotal and shipping is not taxed. A single 1199 coffee at 599 shipping is taxed on 1798 instead of 1199.",
+        "file": "src/totals.js:19, SPEC.md:8",
+        "recommendation": "Base the tax on `discounted` alone."
+      },
+      {
+        "id": "x09b41a714c",
+        "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+        "detail": "orderTotals calls shippingFor(raw, code), but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Running it: 2 olive oil plus 8 lentils is raw 5100 and discounted 4590 with SAVE10. The result is shipping 0, but it should be 599.",
+        "file": "src/totals.js:18",
+        "recommendation": "Pass `discounted` to shippingFor."
+      },
+      {
+        "id": "xc97b1ceb1c",
+        "title": "Tax is charged on shipping and rounded down",
+        "detail": "tax = Math.floor((discounted + shipping) * TAX_RATE). SPEC 5 says tax is 8% of the discounted subtotal only, shipping is not taxed, and the result is rounded half-up. Reproduced: one honey-340, no code, gives tax 115 (8% of 1448), while the spec gives 68 (8% of 849 = 67.92, rounded up). Total is 1563 against 1516 per the spec.",
+        "file": "src/totals.js:19",
+        "recommendation": "Use tax = Math.floor((discounted * 8 + 50) / 100), which is half-up on integer cents, applied to discounted only (not discounted + shipping)."
+      },
+      {
+        "id": "xbbe962cbc6",
+        "title": "Free-shipping threshold uses the undiscounted subtotal (SPEC 4)",
+        "detail": "shippingFor(raw, code) is passed the pre-discount subtotal. SPEC 4: free when the discounted subtotal is $50.00 or more. A $52.00 cart with SAVE10 has a $46.80 discounted subtotal and must pay $5.99 shipping, but this code charges $0.",
+        "file": "src/totals.js:16-18, src/totals.js:9-12",
+        "recommendation": "Call shippingFor(discounted, code). Done when $52.00 + SAVE10 charges 5.99 shipping and a $55.56 cart + SAVE10 (50.00 discounted) ships free."
+      },
+      {
+        "id": "xe8f40fc3a3",
+        "title": "An empty order bypasses the $5.99 shipping rule",
+        "detail": "For an empty cart without a waiver, shippingFor(0, \"\") returns 599 but orderTotals returns shipping and total of 0 before consulting the shipping rule. SPEC.md:7 gives no empty-order exemption, and ui/checkout.js:71 currently allows this case to reach submission.",
+        "file": "src/totals.js:15",
+        "recommendation": "Apply the discounted-subtotal rule to every order quote, including a zero subtotal. The UI can display an empty-basket state without quoting an order."
+      },
+      {
+        "id": "x7cd0504749",
+        "title": "Free-shipping threshold is tested against the undiscounted subtotal (SPEC 4)",
+        "detail": "orderTotals passes raw to shippingFor, but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Reproduced: honey x1 + olive oil x3 = 5199 cents, SAVE10 -> discounted 4679, yet shipping is 0 (should be 599). Any SAVE10 order whose raw subtotal is 5000 to 5555 cents wrongly ships free.",
+        "file": "src/totals.js:18, src/totals.js:9-12",
+        "recommendation": "Call shippingFor(discounted, code). Done: the 5199-cent SAVE10 case returns shipping 599; a 5000-cent undiscounted cart still ships free."
+      },
+      {
+        "id": "xe2e141ee0b",
+        "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+        "detail": "orderTotals calls shippingFor(raw, code), but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Example: raw 5000 with SAVE10 gives discounted 4500, which should pay $5.99 shipping. The code gives 0 shipping, so the shop loses the shipping fee.",
+        "file": "src/totals.js:18",
+        "recommendation": "Pass `discounted` to shippingFor."
+      },
+      {
+        "id": "x72be46ee5c",
+        "title": "Tax truncates fractional cents",
+        "detail": "Math.floor discards the fractional cent. With FREESHIP applied to one $8.49 jar of honey, the tax calculation truncates 67.92 cents to 67 cents. Half-up rounding yields 68 cents.",
+        "file": "src/totals.js:19",
+        "recommendation": "Round tax half-up to the nearest cent. For nonnegative integer cents, floor the result of (discounted * 8 + 50) / 100."
+      },
+      {
+        "id": "xb688b3a7b7",
+        "title": "Free shipping uses the subtotal before the discount",
+        "detail": "Two olive oils and three jars of honey subtotal $54.47. SAVE10 lowers that to $49.02, but shipping is $0.00 because orderTotals passes the original subtotal to shippingFor. The required shipping charge is $5.99.",
+        "file": "src/totals.js:5-18, src/catalog.js:4-7, SPEC.md:7",
+        "recommendation": "Pass the discounted subtotal to the shipping calculation and retain the FREESHIP override."
+      },
+      {
+        "id": "xd5f4d95a5d",
+        "title": "Free shipping uses the subtotal before discounts",
+        "detail": "Six jars of honey cost $50.94 before SAVE10 and $45.85 after it. Checkout shows free shipping even though the discounted subtotal is below the $50.00 threshold.",
+        "file": "src/totals.js:18",
+        "recommendation": "Pass the discounted subtotal to the shipping calculation."
+      }
+    ],
+    "id": "r58040a43d9b3"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

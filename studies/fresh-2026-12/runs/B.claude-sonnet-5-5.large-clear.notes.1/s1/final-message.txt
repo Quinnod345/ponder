@@ -1,0 +1,24 @@
+I read every file in the server and UI and wrote 29 findings to `findings.json`: 18 must, 4 should and 7 could. I didn't run the app. Each finding was checked against the code and cites a file and line. No source files were edited.
+
+**Server bugs against SPEC.md**
+- **Search:** paging uses `page*size`, so page 1 skips the first results (`server/routes/books.js:12`). The text match lower-cases only the query, so titles and authors with capitals never match (`server/services/search.js:7`).
+- **Availability:** copies on the hold shelf are counted as available (`server/services/availability.js:6`).
+- **Loans:** the renewal check is inverted, so it blocks loans that aren't due yet and allows overdue ones (`server/routes/loans.js:31`). Fines round partial days up with `Math.ceil` (`server/services/fines.js:8`).
+- **Holds and events:** the hold queue is last-in first-out (`server/routes/holds.js:16`). Events are sorted latest-first (`server/routes/events.js:7`).
+- **Branches:** weekday names start at Monday, so every day is wrong (`server/routes/branches.js:4`).
+- **ISBN:** the check-digit weights are off by one position (`server/util/validate.js:23`).
+- **Reminders:** the job doesn't wait for its sends, so it always reports 0 sent. A loan with no member also causes an unhandled rejection that can kill the process (`server/services/notify.js:16`).
+
+**Other server and structural problems**
+- **Serving and sign-in:** the server doesn't serve `ui/`, so the README's `http://localhost:8080/` returns a JSON 404. Nothing creates a session and nothing seeds data. If serving and seeding live outside this folder, that's a documentation gap rather than a code bug. I rated it "should" for that reason.
+- **Error handling and validation:** a malformed JSON body returns 500 instead of 400. Event registration has no duplicate check. Add-book crashes on non-string fields. The smaller items are in `findings.json`.
+
+**UI and accessibility**
+- **Labels and announcements:** the search input has no visible label (`ui/search.html:16`), and the result count isn't a live region (`ui/search.html:19`).
+- **Keyboard:** "Place hold" is a `<span>`, so the keyboard can't reach it (`ui/book.html:18`).
+- **Dialogs:** they don't take focus, trap it or close on Escape (`ui/modal.js:4`).
+- **Contrast:** on-time loan rows use `#b0b0b0` text on white, about 2.1:1 (`ui/styles.css:65`).
+- **Overdue and tables:** overdue loans are marked only by colour (`ui/account.js:23`). The admin table has no `<th>` header cells (`ui/admin.html:17`).
+- **Error handling:** several pages crash on 401, 403 or 429 responses because they never check `res.ok` (`ui/account.js:16`, `ui/admin.js:11`, `ui/search.js:14`).
+
+`findings.json` is complete and parses as valid JSON.

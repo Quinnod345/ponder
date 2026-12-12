@@ -1,0 +1,45 @@
+The review is complete and the ponder session is closed as converged after 3 passes. I did not edit any source files. All 42 files were read and graded (coverage 1.00). The ledger holds 53 findings, of which 52 are open and 1 was retracted. Of the open ones, 18 are `must` and 10 are `should`.
+
+I couldn't start the server to probe it over HTTP, because the sandbox blocks port binding (EPERM). So f-0014 (no static serving) and f-0015 (bad JSON gives 500) rest on reading the code. I confirmed the rest by calling the functions directly in node. The ledger is in `.ponder/library-app-server-and-ui-vs-spec-md-2026-12-11/`, and `ponder report` wrote the full readable report there.
+
+## Spec breaks, server (all `must`)
+
+| Finding | SPEC | Evidence |
+|---|---|---|
+| f-0001 ISBN-13 weights are inverted, so valid ISBNs like 9780132350884 are rejected | 9 | `server/util/validate.js:23` |
+| f-0002 Paging offset is `page * size` but pages start at 1, so page 1 is skipped | 2 | `server/routes/books.js:12` |
+| f-0003 Search lowercases the query but not the stored titles and authors | 1 | `server/services/search.js:5-7` |
+| f-0004 Availability counts hold-shelf copies | 3 | `server/services/availability.js:6` |
+| f-0005 Fines use `Math.ceil`, so 3 hours late costs 25¢ | 6 | `server/services/fines.js:8` |
+| f-0006 The renew check is inverted: on-time loans are refused and overdue loans are renewed | 5 | `server/routes/loans.js:31` |
+| f-0008 The hold queue is sorted newest first | 7 | `server/routes/holds.js:16` |
+| f-0009 Weekday names start on Monday but day 0 is Sunday | 19 | `server/routes/branches.js:4` |
+| f-0010 Events are sorted latest first | 20 | `server/routes/events.js:7` |
+| f-0012 The reminder job counts inside an un-awaited `forEach(async)`, so it always reports 0 and an email failure can crash the process | 11 | `server/services/notify.js:16-21` |
+| f-0014 The server never serves `ui/`, so the README's `http://localhost:8080/` returns 404 | README | `server/app.js:18-36,81` |
+
+## Spec breaks, UI (all `must`)
+
+- **f-0031 Dialog:** it doesn't move focus, trap it, close on Escape or return focus (`ui/modal.js:4-23`, SPEC 15).
+- **f-0032 Search label:** the search input has only a placeholder, no visible label (`ui/search.html:16`, SPEC 12).
+- **f-0033 Result count:** it isn't in a live region, so it isn't announced (`ui/search.html:19`, SPEC 13).
+- **f-0036 Place hold:** it is a `<span>`, so the keyboard can't reach it (`ui/book.html:18`, SPEC 14).
+- **f-0038 Overdue loans:** they are marked by colour only, with no "Overdue" text (`ui/account.js:21-23`, SPEC 17).
+- **f-0041 Muted text:** `#b0b0b0` on white measures 2.17:1 (`ui/styles.css:7,63-66`, SPEC 16).
+- **f-0043 Overdue table:** the header row uses `<td>` and there is no `<thead>` (`ui/admin.html:17`, SPEC 18).
+
+## Other defects (`should`)
+
+- **f-0007:** returned loans can still be renewed (`loans.js:23-33`).
+- **f-0051:** returned copies go straight to `shelf`, and nothing ever sets `filledAt` or `hold-shelf`. Queued holds are never served, and a walk-in can borrow a returned copy ahead of the queue (`loans.js:47`).
+- **f-0013:** a non-string title or ISBN throws a TypeError, which surfaces as a 500 (`catalog-import.js:14-16`).
+- **f-0015:** malformed JSON or bad percent-encoding returns 500 instead of 400, and the body is parsed before the auth check (`app.js:44,50-54,73`).
+- **f-0016:** nothing creates members, sessions, copies, branches or events, and there is no sign-in route (`db.js`, `auth.js:6`). I put this at 0.65 confidence because a seed or login may live outside this folder.
+- **f-0034, f-0039, f-0044, f-0046:** `search.js`, `account.js`, `admin.js` and `events.js` don't check `res.ok`. A 401, 403 or 429 throws a TypeError and the page goes blank or stale.
+- **f-0048:** the footer points to a branch page that doesn't exist, and only the home page renders it (`footer.js:6`).
+
+## Lower-severity notes
+
+There are 9 `could` findings. They cover rate-limit table growth, duplicate event registrations, whitespace-only display names, split UTF-8 request bodies, paging that uses the edited input rather than the submitted query, the missing disabled-button style, no empty states, the raw member id in the admin table, and the Home link at `/`. The notes (4 or 5 per file, `note` severity) cover the files that were sound or only had dead code.
+
+One thing for the record: pass 2 flagged a thrash reversal because I added a `state-and-concurrency` finding on `search.js` after retracting an earlier speculative race there. They are different problems, so I overrode the engine's advice to escalate. The reason is in the report under Overrides.

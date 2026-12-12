@@ -81,6 +81,7 @@ function reviewMetrics(fs_, sf) {
   const fMS = found(ms);
   const fAll = found(fs_);
   const unlabelled = fs_.filter((f) => !f.labelled).length;
+  const flags = (list) => unlabelled ? null : list.filter((f) => f.traps.length || f.supported === false).length;
   const kindRecall = (kind) => {
     const eligible = defects.filter((d) => d.kind === kind);
     return unlabelled || !eligible.length ? null : eligible.filter((d) => fMS.has(d.id)).length / eligible.length;
@@ -102,7 +103,9 @@ function reviewMetrics(fs_, sf) {
     unsupported: unlabelled ? null : fs_.filter((f) => f.supported === false).length,
     trapHits: unlabelled ? null : fs_.filter((f) => f.traps.length).length,
     staleHits: unlabelled ? null : fs_.filter((f) => f.gone.length).length,
-    falsePositives: unlabelled ? null : fs_.filter((f) => f.traps.length || f.supported === false).length,
+    falsePositives: flags(fs_),
+    flagsExcludingNotes: flags(fs_.filter((f) => f.severity !== 'note')),
+    flagsMustShould: flags(ms),
     realUnseeded: unlabelled ? null : fs_.filter((f) => f.real && !f.defects.length).length
   };
 }
@@ -163,6 +166,7 @@ function ponderGradedFiles(dir, sf, chosen) {
   const store = path.join(dir, 'ponder-store', chosen || '');
   if (!chosen || !exists(path.join(store, 'units.json'))) return null;
   const units = readJson(path.join(store, 'units.json')).units || [];
+  const session = readJson(path.join(store, 'session.json'));
   const findings = exists(path.join(store, 'findings.json')) ? readJson(path.join(store, 'findings.json')).findings || [] : [];
   const graded = new Set(findings.filter((f) => f.status !== 'retracted').map((f) => f.unit));
   const files = new Set();
@@ -179,7 +183,12 @@ function ponderGradedFiles(dir, sf, chosen) {
     return exists(p) ? [readJson(p)] : [];
   }) : [];
   const stop = decisions.find((d) => d.decision === 'stop');
-  return { files, stopReason: stop?.reason ?? null, coverageAtDecision: stop?.coverageAtDecision ?? null };
+  return {
+    files,
+    identity: session.createdAt ? `${chosen}|${session.createdAt}` : null,
+    stopReason: stop?.reason ?? null,
+    coverageAtDecision: stop?.coverageAtDecision ?? null
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -242,6 +251,7 @@ function stageRecords(judge, items, labels) {
       };
       if (meta.ponder?.chosen) {
         const graded = ponderGradedFiles(dir, sf, meta.ponder.chosen);
+        rec._ledgerIdentity = graded?.identity ?? null;
         rec.ponderGradedFiles = graded ? graded.files.size : null;
         rec.ponderGradedUnread = graded ? [...graded.files].filter((f) => code.includes(f) && !full.has(f)).length : null;
         rec.ponderStopReason = graded?.stopReason ?? null;
@@ -289,6 +299,7 @@ function stageRecords(judge, items, labels) {
     const priorStage = { update: 'review', reopen: 'update', s2: 's1' }[r.stage];
     const prev = priorStage ? get(r.job, priorStage) : null;
     if (!r.measured || (priorStage && !prev)) continue;
+    if (r._ledgerIdentity && prev?._ledgerIdentity) r.sameLedgerAsPrevious = r._ledgerIdentity === prev._ledgerIdentity ? 1 : 0;
     if (r.stage === 'update' && !r.unlabelled && !prev.unlabelled) {
       r.updC2Dropped = reported(r, 'S-C2') ? 0 : 1;
       r.updR1Found = reported(r, 'S-R1') ? 1 : 0;
@@ -467,6 +478,10 @@ function writeTables(summary) {
   const rate = (r) => r ? `${r.k}/${r.n} [${format(r.lo)}, ${format(r.hi)}]` : '—';
   const outcome = (c) => Object.entries(c.outcomes).filter(([, n]) => n).map(([o, n]) => `${o} ${n}`).join(', ');
   const cells = Object.entries(summary.cells).sort(([a], [b]) => a.localeCompare(b));
+  const runLinks = (key, cell) => {
+    const stage = key.split('|').at(-1);
+    return cell.runs.map((id) => `[${id}](${path.relative(OUT, path.join(RUNS, id, stage, 'meta.json'))})`).join(', ');
+  };
   const lines = [
     BACKUP_JUDGE ? '# Fresh Ponder benchmark tables with the backup judge' : '# Fresh Ponder benchmark tables',
     '',
@@ -486,13 +501,22 @@ function writeTables(summary) {
   for (const [name, verdict] of Object.entries(summary.bar)) {
     lines.push(`| ${name.replaceAll('|', '·')} | ${verdict.result} | ${verdict[JUDGES[0]].verdict} | ${verdict[JUDGES[1]].verdict} |`);
   }
+  lines.push('', '## Exploratory sensitivity to finding severity', '',
+    'This check was added after inspecting the distribution of unsupported ledger entries. Each entry uses the original trap-or-unsupported rubric and the same absolute and relative thresholds. The primary result uses all severities.',
+    '',
+    '| Comparison | Opus difference per run | Astra difference per run | Both judges |',
+    '|---|---:|---:|---|');
+  for (const [name, v] of Object.entries(summary.severitySensitivity)) {
+    const delta = (rule) => rule.d ? `${format(rule.d.delta)} [${format(rule.d.lo)}, ${format(rule.d.hi)}]` : '—';
+    lines.push(`| ${name.replaceAll('|', '·')} | ${delta(v[JUDGES[0]])} | ${delta(v[JUDGES[1]])} | ${v.result} |`);
+  }
   for (const j of JUDGES) {
     lines.push('', `## Review findings under ${j}`, '',
       '| Cell | Recall | Precision | Unsupported | Retracted | Source coverage | Early stops | Outcomes | Runs |',
       '|---|---:|---:|---:|---:|---:|---:|---|---|');
     for (const [key, cell] of cells) {
       const c = cell[j];
-      lines.push(`| ${key.replaceAll('|', ' · ')} | ${stat(c.recallMS)} | ${stat(c.precisionMS)} | ${stat(c.unsupported)} | ${stat(c.retracted)} | ${stat(c.coverage)} | ${rate(cell.earlyStop)} | ${outcome(cell)} | ${cell.runs.join(', ')} |`);
+      lines.push(`| ${key.replaceAll('|', ' · ')} | ${stat(c.recallMS)} | ${stat(c.precisionMS)} | ${stat(c.unsupported)} | ${stat(c.retracted)} | ${stat(c.coverage)} | ${rate(cell.earlyStop)} | ${outcome(cell)} | ${runLinks(key, cell)} |`);
     }
   }
   lines.push('', '## Fixture-only default cost', '',
@@ -500,7 +524,7 @@ function writeTables(summary) {
     '|---|---:|---:|---:|---:|---:|---|---|');
   for (const [key, cell] of cells.filter(([key]) => key.startsWith('D|'))) {
     const c = cell[JUDGES[0]];
-    lines.push(`| ${key.replaceAll('|', ' · ')} | ${stat(c.seconds)} | ${stat(c.toolCalls)} | ${stat(c.tokensIn)} | ${stat(c.tokensCached)} | ${stat(c.tokensOut)} | ${outcome(cell)} | ${cell.runs.join(', ')} |`);
+    lines.push(`| ${key.replaceAll('|', ' · ')} | ${stat(c.seconds)} | ${stat(c.toolCalls)} | ${stat(c.tokensIn)} | ${stat(c.tokensCached)} | ${stat(c.tokensOut)} | ${outcome(cell)} | ${runLinks(key, cell)} |`);
   }
   fs.writeFileSync(path.join(OUT, 'TABLES.md'), lines.join('\n') + '\n');
 }
@@ -525,18 +549,18 @@ function main() {
   const primary = Object.entries(PLAN.models).filter(([, m]) => m.tier === 'primary').map(([id]) => id);
   const summary = {
     generated: 'score.mjs', judges: JUDGES, backupJudgeAnalysis: BACKUP_JUDGE, clientFilter: CLIENT_FILTER,
-    bar: {}, cells: {}, agreement: {}, outcomes: {}
+    bar: {}, severitySensitivity: {}, cells: {}, agreement: {}, outcomes: {}
   };
 
   // Cells: every (block, model, case, arm, version, stage) with means and intervals.
   const metrics = [
     'recallMS', 'recallAll', 'recallCorrectness', 'recallUx', 'precisionMS', 'unsupported', 'trapHits',
-    'falsePositives', 'staleHits', 'realUnseeded', 'findings', 'coverage', 'markedFileCoverage', 'retracted',
+    'falsePositives', 'flagsExcludingNotes', 'flagsMustShould', 'staleHits', 'realUnseeded', 'findings', 'coverage', 'markedFileCoverage', 'retracted',
     'retractedGood', 'retractedBad', 'updScore', 'updC2Dropped', 'updC2Retracted', 'updR1Found', 'updC7Found',
     'wrongRetractions', 'reoScore', 'reoC3Closed', 'reoC4Closed', 'reoU3Closed', 'reoN1Found', 'reoN2Found',
     'retention', 'pendingAfterS1', 'missedPending', 'resumeToolCalls', 'resumeSeconds', 'redone',
     'locationRecall', 'seconds', 'toolCalls', 'tokensIn', 'tokensCached', 'tokensOut', 'ponderGradedFiles',
-    'ponderGradedUnread', 'ponderDecisionCoverage', 'ponderPasses', 'ponderOpenAtExit', 'ponderBudgetStop'
+    'ponderGradedUnread', 'ponderDecisionCoverage', 'ponderPasses', 'ponderOpenAtExit', 'ponderBudgetStop', 'sameLedgerAsPrevious'
   ];
   for (const [judge, rs] of Object.entries(perJudge)) {
     const groups = new Map();
@@ -555,9 +579,9 @@ function main() {
   }
 
   // The bar, per model and family, under each judge, then combined.
-  const bar = (name, model, verdictFn) => {
+  const bar = (name, model, verdictFn, target = summary.bar) => {
     const per = Object.fromEntries(JUDGES.map((j) => [j, verdictFn(perJudge[j])]));
-    summary.bar[`${name} | ${model}`] = { result: combine(Object.values(per)), ...per };
+    target[`${name} | ${model}`] = { result: combine(Object.values(per)), ...per };
   };
   const models = Object.keys(PLAN.models);
   const primaryCases = PLAN.blocks.find((b) => b.id === 'A').cases;
@@ -571,6 +595,11 @@ function main() {
       if (isPrimary) {
         bar(`Review quality: ponder vs ${base}`, model, (rs) => reviewRule(A(rs, 'ponder'), A(rs, base), primaryCases));
         bar(`False positives: ponder vs ${base}`, model, (rs) => thresholdRule(A(rs, 'ponder'), A(rs, base), 'falsePositives', { up: false, abs: 1.0, rel: 0.5, cases: primaryCases }));
+        for (const [name, metric] of [['Excluding notes', 'flagsExcludingNotes'], ['Must/should', 'flagsMustShould']]) {
+          bar(`${name}: ponder vs ${base}`, model, (rs) =>
+            thresholdRule(A(rs, 'ponder'), A(rs, base), metric, { up: false, abs: 1.0, rel: 0.5, cases: primaryCases }),
+            summary.severitySensitivity);
+        }
         bar(`Coverage (large): ponder vs ${base}`, model, (rs) => thresholdRule(A(rs, 'ponder', (r) => r.case.startsWith('large')), A(rs, base, (r) => r.case.startsWith('large')), 'coverage', { up: true, abs: 0.15, cases: largeCases }));
         bar(`Early stop (large): ponder vs ${base}`, model, (rs) => {
           const P = A(rs, 'ponder', (r) => r.case.startsWith('large') && r.outcome === 'completed').map((r) => ({ ...r, es: r.earlyStop ? 1 : 0 }));

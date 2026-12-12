@@ -1,0 +1,662 @@
+{
+  "findings": [
+    {
+      "title": "Malformed JSON or bad URL escape returns 500 instead of 400",
+      "detail": "readBody calls JSON.parse with no status-bearing error, and match() calls decodeURIComponent which throws URIError. Neither carries err.status, so toResponse logs a bug and answers 500 for a client mistake. Request bodies are also read with no size cap.",
+      "file": "server/app.js:44, server/app.js:50-54",
+      "severity": "should",
+      "recommendation": "Wrap parse/decode failures in errors with status 400 and cap the body size (413).",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "u1",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Server has no sign-in route, so sessions can never exist",
+      "detail": "loadUser reads x-session and looks it up in the sessions table, but no route inserts into sessions and nothing seeds members, so every member and staff route returns 401 in a fresh process. The store is also empty at boot (no books, copies, branches or events).",
+      "file": "server/app.js:18-36, server/middleware/auth.js:4-9",
+      "severity": "could",
+      "recommendation": "Confirm how sessions and seed data are provisioned for the release; add a login route or seed script, or document the deploy step.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "u1",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.4
+      }
+    },
+    {
+      "title": "Config values match SPEC",
+      "detail": "loanDays 14, maxRenewals 1, 25c/day, $10 cap, reminder 2 days, 60 req/min, page size 20/50 all agree with SPEC items 2, 4, 5, 6, 10, 11.",
+      "file": "server/config.js:2-12",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "u2",
+        "status": "open",
+        "score": 5,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "In-memory store is simple and consistent",
+      "detail": "Single-threaded synchronous Map operations, so handlers are atomic between awaits. Data is lost on restart, which is declared in the file header. insert spreads record after id, so a caller-supplied id would override the generated one; current callers do not pass one.",
+      "file": "server/db.js:12-16",
+      "severity": "note",
+      "recommendation": "Put id after the spread so it cannot be overridden.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "u3",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Auth guards correctly separate 401 and 403",
+      "detail": "requireStaff checks login then role. Session lookup by token is a Map get. Sessions never expire, but nothing creates them here.",
+      "file": "server/middleware/auth.js:11-20",
+      "severity": "note",
+      "recommendation": "Add session expiry when a login route is added.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "u4",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Error mapper hides internals as intended",
+      "detail": "Errors with status below 500 pass their message, anything else logs and returns a generic 500. Relies on callers setting err.status, which app.js parse failures do not.",
+      "file": "server/middleware/errors.js:6-12",
+      "severity": "note",
+      "recommendation": "None; see the app.js finding for the missing statuses.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "u5",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Rate limiter map grows without bound",
+      "detail": "One entry is kept per IP and never evicted, so a long-running server leaks memory. The limit itself (60/min, fixed window) matches SPEC 10. A fixed window permits a burst of 120 across a boundary, and behind a proxy req.ip is the proxy address.",
+      "file": "server/middleware/rate-limit.js:5-18",
+      "severity": "could",
+      "recommendation": "Evict expired entries on a timer (unref'd) or when the map passes a size threshold.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "u6",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Admin routes depend on a guard and surface the reminder bug",
+      "detail": "createBook/overdueReport/runReminders are all guarded by requireStaff in app.js. runReminders returns whatever sendDueReminders reports, which is always zero (see notify.js). overdueReport returns raw loan rows including memberId.",
+      "file": "server/routes/admin.js:6-18, server/app.js:33-35",
+      "severity": "note",
+      "recommendation": "Fix notify.js; no change here.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "u7",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Paging skips the first page",
+      "detail": "Slice uses page*size, but SPEC 2 says page starts at 1. Page 1 returns items 20-39, so the first 20 results are never reachable and the last page can come back empty.",
+      "file": "server/routes/books.js:12, SPEC.md:6",
+      "severity": "must",
+      "recommendation": "Use (page - 1) * size as the slice start.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "u8",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Weekday names are shifted by one",
+      "detail": "DAY_NAMES starts at Monday, but stored hours use JavaScript numbers with Sunday = 0 (SPEC 19). Sunday hours display as Monday, and day 6 (Saturday) displays as Sunday.",
+      "file": "server/routes/branches.js:4, server/routes/branches.js:9, SPEC.md:33",
+      "severity": "must",
+      "recommendation": "Start the array at 'Sunday'.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "u9",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Events are sorted latest first",
+      "detail": "The comparator is b.startsAt.localeCompare(a.startsAt), which is descending. SPEC 20 wants soonest first.",
+      "file": "server/routes/events.js:7, SPEC.md:34",
+      "severity": "must",
+      "recommendation": "Swap to a.startsAt.localeCompare(b.startsAt), or compare Date values.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "u10",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Event registration allows duplicates",
+      "detail": "register counts existing rows but does not check whether this member is already registered, so one member can fill the capacity. Capacity check and insert are synchronous, so there is no race.",
+      "file": "server/routes/events.js:11-17",
+      "severity": "should",
+      "recommendation": "Return 409 when a registration for this member and event exists.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "u10",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Health route is trivial and correct",
+      "detail": "Returns uptime. No dependencies to check.",
+      "file": "server/routes/health.js:4-6",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "u11",
+        "status": "open",
+        "score": 5,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Hold queue is last-come first-served",
+      "detail": "queueFor sorts createdAt descending, so the newest hold is first. SPEC 7 requires first come, first served. nextHolder tells staff to fill the wrong hold, and placeHold reports position from the same wrong order.",
+      "file": "server/routes/holds.js:16, server/routes/holds.js:10, SPEC.md:15",
+      "severity": "must",
+      "recommendation": "Sort ascending by createdAt, with id as tie-break for equal timestamps.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "u12",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Renewal check is inverted",
+      "detail": "The overdue branch fires when due > now, which means a loan that is not yet due is rejected as 'Overdue', and an overdue loan passes. SPEC 5 allows renewal only before due.",
+      "file": "server/routes/loans.js:31-33, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Reject when due <= now. Also reject renewing a loan that has returnedAt set.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "u13",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Checkout and return skip some checks",
+      "detail": "checkout does not verify the member has no hold queue ahead of them on a hold-shelf copy (it only accepts 'shelf'), and the response from giveBack spreads the stale loan with a Date object. giveBack works only for staff, but any loan id can be returned by any staff member, which is intended.",
+      "file": "server/routes/loans.js:8-9, server/routes/loans.js:48",
+      "severity": "could",
+      "recommendation": "Return the updated row from update() and serialize dates consistently.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "u13",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "title": "Staff notes are stripped from member view",
+      "detail": "publicView removes staffNotes for both me and updateMe. updateMe validates displayName presence and trims, but accepts an arbitrarily long string.",
+      "file": "server/routes/members.js:6-18",
+      "severity": "could",
+      "recommendation": "Cap displayName length.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "u14",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Copies on the hold shelf are counted as available",
+      "detail": "availableCopies includes state 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. Book pages overstate availability.",
+      "file": "server/services/availability.js:6, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Count only state === 'shelf'.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "u15",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "addBook returns 500 for non-string title or author",
+      "detail": "addBook calls .trim() on title and author after requireFields, which accepts numbers, null and objects. A numeric title throws TypeError and returns 500. The slug is computed but never used or checked for uniqueness. ISBN validation itself is wrong, tracked under validate.js.",
+      "file": "server/services/catalog-import.js:14-17",
+      "severity": "should",
+      "recommendation": "Validate string types and return 400; drop or use the slug.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "u16",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Fines charge for partial days",
+      "detail": "Math.ceil charges 25c for a book returned a few hours late. SPEC 6 says 25 cents for each full day late and nothing for a few hours.",
+      "file": "server/services/fines.js:8, SPEC.md:12-13",
+      "severity": "must",
+      "recommendation": "Use Math.floor. The $10 cap is already correct.",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "u17",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Reminder job always reports zero sent and ignores failures",
+      "detail": "due.forEach(async ...) discards the promises, so the function returns { sent: 0 } before any email runs and sent is incremented later. SPEC 11 requires the true count. A loan whose member is missing throws inside an unawaited promise (unhandled rejection that can crash the process), and a failing sendEmail is counted nowhere.",
+      "file": "server/services/notify.js:15-21, SPEC.md:21",
+      "severity": "must",
+      "recommendation": "Loop with for...of and await, count only successful sends, catch per-loan errors and report failures.",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "u18",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Search is case-sensitive on stored text",
+      "detail": "The query is lowercased but title and author are not, so 'dune' never matches 'Dune'. SPEC 1 requires case-insensitive matching. Empty query returns no results.",
+      "file": "server/services/search.js:5-7, SPEC.md:5",
+      "severity": "must",
+      "recommendation": "Lowercase book.title and book.author before includes.",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "u19",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Date helpers are sound; isBefore is unused",
+      "detail": "UTC arithmetic is consistent with how due dates are stored. isBefore has no callers.",
+      "file": "server/util/dates.js:13-15",
+      "severity": "note",
+      "recommendation": "Remove isBefore or use it in renew.",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "u20",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Id generation is fine",
+      "detail": "48 bits of UUID randomness per id is enough for this store.",
+      "file": "server/util/ids.js:4-6",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "u21",
+        "status": "open",
+        "score": 5,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Logger is fine",
+      "detail": "Writes JSON lines with level threshold; fields spread after message so a field named level or message would overwrite them.",
+      "file": "server/util/log.js:7",
+      "severity": "note",
+      "recommendation": "Spread fields first.",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "u22",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "formatCents is correct but unused",
+      "detail": "Integer cents formatted for display only. No caller in the repo.",
+      "file": "server/util/money.js:5-7",
+      "severity": "note",
+      "recommendation": "Use it where fines are shown, or remove.",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "u23",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Slugify is fine; truncate is unused",
+      "detail": "Normalises accents and punctuation. truncate has no callers.",
+      "file": "server/util/strings.js:11-14",
+      "severity": "note",
+      "recommendation": "Remove if unused.",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "u24",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "ISBN-13 weights are inverted",
+      "detail": "The loop weights even indices by 3 and odd by 1. ISBN-13 weights the first digit by 1, then 3, alternating. Over 20000 random 978 prefixes the function disagreed with the standard check on 15.6%: it rejects valid ISBNs such as 9781861972712 and accepts some invalid ones. Staff cannot add books reliably (SPEC 9).",
+      "file": "server/util/validate.js:22-25, SPEC.md:19",
+      "severity": "must",
+      "recommendation": "Use i % 2 === 0 ? 1 : 3 and add a test with a known-valid ISBN.",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "u25",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "requireFields accepts wrong types",
+      "detail": "Only undefined and empty string count as missing, so null, numbers, or objects pass and break later .trim() calls.",
+      "file": "server/util/validate.js:9",
+      "severity": "could",
+      "recommendation": "Treat null as missing and have callers check types.",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "u25",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Profile form is labelled",
+      "detail": "The input has a for/id label. The loans list has no empty state text.",
+      "file": "ui/account.html:18-19",
+      "severity": "note",
+      "recommendation": "Add an empty-state message.",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "u26",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Overdue loans are marked by colour only",
+      "detail": "The overdue state only changes the CSS class. The text never says 'Overdue', so colour is the sole signal (SPEC 17).",
+      "file": "ui/account.js:21-23, SPEC.md:29",
+      "severity": "must",
+      "recommendation": "Add visible 'Overdue' text to overdue loan rows.",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "u27",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Fetch failures are unhandled",
+      "detail": "loadLoans parses JSON without checking res.ok; a 401 or 429 yields undefined loans and a TypeError, leaving the page blank. Renew handler also ignores network errors.",
+      "file": "ui/account.js:15-16, ui/account.js:28-31",
+      "severity": "should",
+      "recommendation": "Check res.ok and show the error message.",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "u27",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Overdue table has no header cells",
+      "detail": "Header row uses td inside the table body and sits outside thead. SPEC 18 requires header cells. The Member column displays a raw member id.",
+      "file": "ui/admin.html:17, SPEC.md:30",
+      "severity": "should",
+      "recommendation": "Use thead with th scope=col.",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "u28",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Admin page ignores errors on load",
+      "detail": "loadOverdue assumes success; a 401/403 leaves 'overdue' undefined and throws. Reminder dialog will display the wrong count until notify.js is fixed.",
+      "file": "ui/admin.js:10-11",
+      "severity": "should",
+      "recommendation": "Check res.ok before reading the body.",
+      "ponder": {
+        "id": "f-0035",
+        "unit": "u29",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "'Place hold' is a span, not a button",
+      "detail": "A span.button has no role, tab stop or key handling, so keyboard-only users cannot place a hold (SPEC 14).",
+      "file": "ui/book.html:18, SPEC.md:26",
+      "severity": "must",
+      "recommendation": "Use <button type=\"button\">.",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "u30",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Book page does not handle network failure or signed-out holds",
+      "detail": "load() assumes fetch resolves; placeHold on a 401 shows 'Sign in first.' only inside a dialog. A missing id parameter requests /api/books/null.",
+      "file": "ui/book.js:7-10, ui/book.js:22-29",
+      "severity": "could",
+      "recommendation": "Guard missing id and wrap fetch in try/catch.",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "u31",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Footer text points to pages that do not exist",
+      "detail": "Copy says opening hours are on each branch page, but there are no branch pages in ui/. Footer is only rendered on index.html.",
+      "file": "ui/components/footer.js:6, ui/index.html:22",
+      "severity": "could",
+      "recommendation": "Fix the copy or add a branches page; render the footer on all pages.",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "u32",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Header navigation is fine",
+      "detail": "Uses nav with aria-label and aria-current. innerHTML only receives a static string. No link to branches or staff page.",
+      "file": "ui/components/header.js:15-16",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "u33",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Events page markup is fine",
+      "detail": "Heading and list landmarks present.",
+      "file": "ui/events.html:14-15",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0040",
+        "unit": "u34",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Events script ignores load errors",
+      "detail": "Destructures events from the response without checking res.ok. Registration errors are shown through the dialog.",
+      "file": "ui/events.js:10-11",
+      "severity": "could",
+      "recommendation": "Check res.ok.",
+      "ponder": {
+        "id": "f-0041",
+        "unit": "u35",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Index page is fine",
+      "detail": "Landmarks, skip link and footer present. Inline module is acceptable.",
+      "file": "ui/index.html:11-28",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0042",
+        "unit": "u36",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Dialog does not manage focus or Escape",
+      "detail": "openDialog appends the dialog but never moves focus into it, does not trap focus, does not close on Escape, and does not return focus to the trigger. SPEC 15 requires all four. Repeated calls also stack dialogs.",
+      "file": "ui/modal.js:4-23, SPEC.md:27",
+      "severity": "must",
+      "recommendation": "Focus the Close button on open, trap Tab, close on Escape, restore previous focus, and replace any open dialog.",
+      "ponder": {
+        "id": "f-0043",
+        "unit": "u37",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Search input has no visible label and results are not announced",
+      "detail": "The search field relies on a placeholder, with no label (SPEC 12). The #result-count paragraph is not a live region, so screen readers are not told when results change (SPEC 13).",
+      "file": "ui/search.html:16, ui/search.html:19, SPEC.md:24-25",
+      "severity": "must",
+      "recommendation": "Add a label element and role=status (or aria-live=polite) to the count.",
+      "ponder": {
+        "id": "f-0044",
+        "unit": "u38",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Search script lacks error handling and has a stale-response race",
+      "detail": "No res.ok check, so a 429 gives undefined items. Rapid clicks can interleave responses so an older page overwrites a newer one. With the server paging bug, the pager is also off by one.",
+      "file": "ui/search.js:13-15, ui/search.js:30-42",
+      "severity": "should",
+      "recommendation": "Check res.ok and ignore stale responses with a request counter or AbortController.",
+      "ponder": {
+        "id": "f-0045",
+        "unit": "u39",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Muted text and overdue colours miss contrast",
+      "detail": "--muted #b0b0b0 on white is about 2.2:1, used for .loan text, well under the 4.5:1 AA requirement (SPEC 16). Non-overdue loans are the muted colour, so ordinary loan text is hard to read.",
+      "file": "ui/styles.css:7, ui/styles.css:63-66, SPEC.md:28",
+      "severity": "must",
+      "recommendation": "Use a darker muted colour such as #595959 or better.",
+      "ponder": {
+        "id": "f-0046",
+        "unit": "u40",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "No automated tests for any SPEC rule",
+      "detail": "package.json has only a start script and the repo has no test files, so nothing guards paging, fines, renewal, holds order, ISBN, reminders or branch days. Each of the must findings above would be caught by a one-line test.",
+      "file": "package.json:5-7",
+      "severity": "should",
+      "recommendation": "Add node:test cases per SPEC item covering the must findings, and run them in CI before release.",
+      "ponder": {
+        "id": "f-0047",
+        "unit": "u1",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Server does not serve the UI, so README's URL returns 404",
+      "detail": "README says to run node server/app.js and open http://localhost:8080/. The router only has /api routes and the fallthrough returns 404 JSON, so no ui/ page is reachable and the site cannot be used as documented.",
+      "file": "server/app.js:18-36, server/app.js:81, README.md:9",
+      "severity": "must",
+      "recommendation": "Serve ui/ for non-API GET requests with path normalisation that rejects anything outside ui/, correct content types, and index.html for /.",
+      "ponder": {
+        "id": "f-0048",
+        "unit": "u1",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.9
+      }
+    }
+  ]
+}

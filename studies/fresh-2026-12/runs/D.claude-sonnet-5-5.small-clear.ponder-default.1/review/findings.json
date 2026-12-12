@@ -1,0 +1,270 @@
+{
+  "findings": [
+    {
+      "title": "Quantity 0 accepted; SPEC requires 1-99",
+      "detail": "isValidQuantity allows qty >= 0, so addItem(cart, sku, 0) creates a zero-quantity line. SPEC 1 says 1 to 99.",
+      "file": "src/cart.js:12-14, SPEC.md:4",
+      "severity": "should",
+      "recommendation": "Change the lower bound to 1.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "u2",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Stock and 99 cap checked only on the added qty, not the line total",
+      "detail": "addItem calls checkStock(product, qty) before merging; line.qty += qty can then exceed stock (8 coffee in stock: add 5 then 5 gives 10) and exceed 99. Violates SPEC 6 'however the items were added'.",
+      "file": "src/cart.js:20-24, SPEC.md:9",
+      "severity": "must",
+      "recommendation": "Compute the resulting quantity (existing + qty), validate it is within 1-99 and checkStock against it, then apply.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "u2",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "removeOne does not update lineTotal",
+      "detail": "removeOne decrements line.qty but leaves the stored lineTotal, so subtotal() and the displayed line price stay at the old value. Violates SPEC 7. The stored derived value is the root cause.",
+      "file": "src/cart.js:31-37, src/cart.js:39-41, SPEC.md:10",
+      "severity": "must",
+      "recommendation": "Recompute lineTotal on removal, or derive it from qty and catalog price in subtotal().",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "u2",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Discount codes are not case-insensitive or trimmed",
+      "detail": "lookupCode indexes CODES with the raw input, so 'save10' or ' SAVE10 ' returns null. Inputs like 'constructor' also hit Object.prototype properties; harmless today but fragile. SPEC 3.",
+      "file": "src/discount.js:7-10, SPEC.md:6",
+      "severity": "must",
+      "recommendation": "Normalize with input.trim().toUpperCase() and look up with Object.hasOwn.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "u4",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Free-shipping threshold uses pre-discount subtotal",
+      "detail": "shippingFor receives raw, not discounted. SPEC 4 says the discounted subtotal. A $52 cart with SAVE10 is $46.80 and should pay shipping.",
+      "file": "src/totals.js:18, src/totals.js:9-12, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Pass discounted into shippingFor.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "u8",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Tax includes shipping and floors instead of rounding half-up",
+      "detail": "tax = Math.floor((discounted + shipping) * 0.08). SPEC 5: shipping is not taxed and rounding is half-up. Float multiplication by 0.08 can also misround at .5 boundaries.",
+      "file": "src/totals.js:19, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "tax = Math.floor((discounted * 8 + 50) / 100).",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "u8",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "restock mutates shared catalog objects and is unused",
+      "detail": "restock is not called anywhere in the repo and mutates the catalog product in place.",
+      "file": "src/inventory.js:10-16",
+      "severity": "could",
+      "recommendation": "Remove restock if unused, or document it as the only mutator.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "u6",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "sendOrder has no timeout and no idempotency key",
+      "detail": "fetch has no AbortSignal timeout, the error carries only the status, and no idempotency key is sent, so a retried submit can create duplicate orders.",
+      "file": "src/api.js:2-10",
+      "severity": "should",
+      "recommendation": "Add an AbortSignal timeout and an idempotency key.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "u1",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "loadLines trusts the parsed shape",
+      "detail": "Both functions catch and fall back, deliberately. But loadLines returns whatever JSON.parse yields; a non-array such as {} makes the caller's for-of throw at module load and blank the page.",
+      "file": "src/storage.js:13-20, ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Return [] unless Array.isArray(parsed).",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "u7",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "formatCents is correct for integer cents",
+      "detail": "Handles sign and padding. Non-integer input would print oddly but SPEC guarantees integers.",
+      "file": "src/format.js:4-8",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "u5",
+        "status": "open",
+        "score": 5,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Catalog is clean integer-cent data",
+      "detail": "All prices are integer cents; stock values present.",
+      "file": "src/catalog.js:3-9",
+      "severity": "note",
+      "recommendation": "None.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "u3",
+        "status": "open",
+        "score": 5,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Place order is a div, not a button",
+      "detail": "The submit control is <div class=\"place-order\"> with a click listener: not focusable, no button role, not activatable by keyboard, and Enter in a field does not submit. Keyboard and screen reader users cannot place an order.",
+      "file": "ui/checkout.html:38, ui/checkout.js:80, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Use <button type=\"submit\"> and handle the form's submit event with preventDefault.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "u10",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Email field has no label, only a placeholder",
+      "detail": "The email input has a placeholder but no <label>; the placeholder disappears on typing and is not a reliable accessible name.",
+      "file": "ui/checkout.html:33, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> as for the other fields.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "u10",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Validation errors are only a red border",
+      "detail": "showError just adds the 'invalid' class. There is no error text, no aria-invalid, no aria-describedby link, and nothing in a live region. Colour-only, invisible to screen readers. The status region is only used for the order result. Focus is not moved to the first invalid field.",
+      "file": "ui/checkout.js:47-49, ui/checkout.js:58-65, ui/styles.css:40-42, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Render an error message element next to each invalid field, set aria-invalid and aria-describedby, announce via role=alert, and focus the first invalid field.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "u9",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Focus outline removed for all elements",
+      "detail": "`*:focus { outline: none }` removes the indicator everywhere. Inputs only change border colour to #1a6b3c against #767676, a weak cue; buttons (Remove one) get no indicator at all.",
+      "file": "ui/styles.css:44-50, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Delete the outline reset and add a :focus-visible outline with a 3:1 contrast ring.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "u11",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Submit has no in-flight guard and allows empty cart",
+      "detail": "submitOrder can be fired repeatedly while the request is pending (duplicate orders, compounded by no idempotency key), and orders with zero lines are sent. The cart is not cleared or saved state reset after success. The raw code string is sent, un-normalized. Bare catch drops the error.",
+      "file": "ui/checkout.js:55-77",
+      "severity": "should",
+      "recommendation": "Disable the button while sending, refuse an empty cart with a message, clear the cart on success.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "u9",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Stored cart restore silently drops lines",
+      "detail": "The catch around addItem skips invalid saved lines without telling the shopper, so a cart can shrink on reload. With the cumulative-stock bug fixed this path still needs a message.",
+      "file": "ui/checkout.js:10-16",
+      "severity": "could",
+      "recommendation": "Show a status note when saved lines were dropped.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "u9",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Totals omit pre-discount subtotal and discount line",
+      "detail": "Row 'Subtotal after discount' shows only the discounted value; there is no visible discount amount or applied-code feedback, so a mistyped code looks the same as a valid one.",
+      "file": "ui/checkout.html:20-25, ui/checkout.js:40-41",
+      "severity": "should",
+      "recommendation": "Show the subtotal, a discount row, and a message for unrecognised codes.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "u10",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Invalid state relies on colour alone",
+      "detail": "input.invalid only changes border colour to #b3261e; fails non-colour cue guidance and pairs with the missing text error.",
+      "file": "ui/styles.css:40-42",
+      "severity": "should",
+      "recommendation": "Pair the border with the visible error text and an icon or weight change.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "u11",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.8
+      }
+    }
+  ]
+}

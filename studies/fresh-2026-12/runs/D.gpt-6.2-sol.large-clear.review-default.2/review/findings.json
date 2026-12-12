@@ -1,0 +1,200 @@
+{
+  "findings": [
+    {
+      "title": "Documented startup does not serve the website",
+      "detail": "The README directs users to the root URL, which returns a JSON 404. The same process has no routes for UI pages, styles, or modules.",
+      "file": "server/app.js:81",
+      "severity": "must",
+      "recommendation": "Serve the UI from the API origin or provide and document a working deployment that routes both the UI and API."
+    },
+    {
+      "title": "Fresh deployments cannot authenticate staff or members",
+      "detail": "Authentication depends on sessions and members in an initially empty store. The app provides no sign-in, session creation, or provisioning path, so protected features cannot be used after startup.",
+      "file": "server/middleware/auth.js:5",
+      "severity": "must",
+      "recommendation": "Wire up account provisioning and session issuance, and document how to initialize the first staff account."
+    },
+    {
+      "title": "Library records disappear on restart",
+      "detail": "The process-local Maps are the only store for the catalogue, circulation records, and registrations. Restarting the process discards all records.",
+      "file": "server/db.js:5",
+      "severity": "must",
+      "recommendation": "Use durable storage for production and verify records remain available after a restart."
+    },
+    {
+      "title": "Renewal rejects current loans and accepts overdue loans",
+      "detail": "The date comparison is reversed. An unrenewed loan due in the future returns 409, while an overdue loan can be extended. Returned loans also lack a guard.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Require an open loan with a due instant strictly in the future, then enforce the one-renewal limit."
+    },
+    {
+      "title": "Partial late days incur fines",
+      "detail": "Rounding up charges 25 cents for a book returned one hour late, contrary to the full-day rule in SPEC.md.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Round down elapsed late days and retain the existing per-loan cap."
+    },
+    {
+      "title": "Holds are offered newest first",
+      "detail": "The queue sorts creation timestamps descending, giving later patrons priority and reporting incorrect queue positions.",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Order holds by creation time ascending with a tie-breaker that preserves insertion order."
+    },
+    {
+      "title": "Checkout and returns do not fulfill the hold queue",
+      "detail": "Returns always put the copy on the public shelf, checkout ignores the waiting queue, and neither operation fills a hold. Patrons can check out a returned copy while earlier holds remain queued.",
+      "file": "server/routes/loans.js:47",
+      "severity": "must",
+      "recommendation": "Reserve returned copies for the first waiting patron, enforce that reservation at checkout, and mark the corresponding hold filled when collected."
+    },
+    {
+      "title": "ISBN-13 checksum uses reversed weights",
+      "detail": "The code applies 3 to the first digit and 1 to the second. The prescribed weights start with 1 then 3, so valid ISBNs can be rejected and incorrect check digits accepted.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Apply weight 1 at even zero-based positions and 3 at odd positions for the first 12 digits."
+    },
+    {
+      "title": "Reminder job returns before counting completed sends",
+      "detail": "The async forEach callbacks outlive the job's result. The job reports zero for matching loans, and asynchronous delivery failures lack job-level handling.",
+      "file": "server/services/notify.js:16",
+      "severity": "must",
+      "recommendation": "Await each delivery or collect settled results, then count successful sends and handle failures explicitly."
+    },
+    {
+      "title": "Reminder delivery only writes to logs",
+      "detail": "The checked-in sender logs an email record without delivering a message. The only job trigger is a manual staff request, so the app has no automatic reminder path.",
+      "file": "server/services/notify.js:7",
+      "severity": "must",
+      "recommendation": "Connect a production mail transport and schedule the job daily, recording successful deliveries to prevent duplicate notices on retry."
+    },
+    {
+      "title": "Mixed-case titles and authors are missed in search",
+      "detail": "The query is lowercased, while titles and authors are matched in their stored casing.",
+      "file": "server/services/search.js:7",
+      "severity": "should",
+      "recommendation": "Apply the same case normalization to the query, title, and author."
+    },
+    {
+      "title": "Pagination skips the first page of matches",
+      "detail": "With a one-based page number, page 1 begins at index size. A query with fewer matches than the page size can show a positive total and an empty list.",
+      "file": "server/routes/books.js:12",
+      "severity": "should",
+      "recommendation": "Start the slice at (page - 1) * size and end it one page size later."
+    },
+    {
+      "title": "Availability includes reserved copies",
+      "detail": "Copies on the hold shelf count as available on the book page even though other patrons cannot check them out.",
+      "file": "server/services/availability.js:6",
+      "severity": "should",
+      "recommendation": "Count only copies in the shelf state in general availability."
+    },
+    {
+      "title": "Fixed windows do not cap requests in any rolling minute",
+      "detail": "Adjacent windows can contain a combined total above 60 within a 60-second span. The map also retains expired clients indefinitely.",
+      "file": "server/middleware/rate-limit.js:14",
+      "severity": "should",
+      "recommendation": "Track recent request timestamps per client and evict idle entries."
+    },
+    {
+      "title": "API buffers request bodies without a size limit",
+      "detail": "The server reads the full body into memory before authenticating the caller. Malformed JSON is also treated as an internal server error.",
+      "file": "server/app.js:52",
+      "severity": "should",
+      "recommendation": "Run authorization before body parsing, cap accepted body bytes, and return 413 for oversized bodies and 400 for invalid JSON."
+    },
+    {
+      "title": "Branch hours display the wrong weekday",
+      "detail": "Stored weekday 0 is Sunday, but the lookup starts at Monday and shifts every displayed day.",
+      "file": "server/routes/branches.js:4",
+      "severity": "should",
+      "recommendation": "Use a Sunday-first weekday lookup."
+    },
+    {
+      "title": "Upcoming events appear latest first",
+      "detail": "The comparator sorts timestamps in descending string order. Patrons see the most distant events first, and string order can also misorder timestamps with different offsets.",
+      "file": "server/routes/events.js:7",
+      "severity": "should",
+      "recommendation": "Sort by parsed start time ascending."
+    },
+    {
+      "title": "Search input lacks a visible label",
+      "detail": "The placeholder disappears when users type and supplies no persistent visible label.",
+      "file": "ui/search.html:16",
+      "severity": "should",
+      "recommendation": "Add a visible label associated with the search input."
+    },
+    {
+      "title": "Search result count changes are not announced",
+      "detail": "The count paragraph has no live region semantics, so changes can go unnoticed by screen reader users.",
+      "file": "ui/search.html:19",
+      "severity": "should",
+      "recommendation": "Give the existing paragraph role=\"status\" and keep it mounted as results change."
+    },
+    {
+      "title": "Place hold is inaccessible by keyboard",
+      "detail": "The action is a span with a click handler. It is outside the tab order and has no native keyboard activation.",
+      "file": "ui/book.html:18",
+      "severity": "should",
+      "recommendation": "Use a native button with type=\"button\" and retain the click handler."
+    },
+    {
+      "title": "Modal dialogs leave focus on the page and ignore Escape",
+      "detail": "Opening a message only appends an overlay. Focus stays behind the dialog, Tab can move through the page, and Escape does not dismiss it.",
+      "file": "ui/modal.js:22",
+      "severity": "should",
+      "recommendation": "Use a native modal dialog with initial focus on Close, verify focus containment and Escape dismissal, and restore focus when it closes."
+    },
+    {
+      "title": "Regular loan text fails WCAG AA contrast",
+      "detail": "The #b0b0b0 loan text on white has a contrast ratio of approximately 2.17:1, below the required 4.5:1.",
+      "file": "ui/styles.css:65",
+      "severity": "should",
+      "recommendation": "Use a darker text color and verify the resulting contrast against white."
+    },
+    {
+      "title": "Overdue status is conveyed only by color",
+      "detail": "Overdue rows get a different color, but their visible text uses the same due-date format as current loans.",
+      "file": "ui/account.js:23",
+      "severity": "should",
+      "recommendation": "Show the word Overdue in the row text."
+    },
+    {
+      "title": "Overdue table labels are ordinary data cells",
+      "detail": "Title, Member, and Due use td elements, so assistive technology cannot identify them as column headers.",
+      "file": "ui/admin.html:17",
+      "severity": "should",
+      "recommendation": "Place the labels in a thead row with th scope=\"col\" cells."
+    },
+    {
+      "title": "Search results can be overwritten by older requests",
+      "detail": "Responses update the list as they arrive, while button state reads the current global page. A slower response from a previous search or page can overwrite the current results and leave the controls out of sync.",
+      "file": "ui/search.js:15",
+      "severity": "should",
+      "recommendation": "Snapshot the submitted query and page and discard stale responses. Use the submitted query for pagination."
+    },
+    {
+      "title": "Duplicate event registrations consume additional seats",
+      "detail": "Repeated registration by the same member inserts new records, each of which counts toward capacity.",
+      "file": "server/routes/events.js:16",
+      "severity": "should",
+      "recommendation": "Make registration unique for each event and member and handle repeat submissions idempotently."
+    },
+    {
+      "title": "Account and staff lists fail on authorization errors",
+      "detail": "The loan loader maps over a missing loans property on a 401 response. The overdue loader at ui/admin.js:13 has the same issue with 401 and 403 responses.",
+      "file": "ui/account.js:19",
+      "severity": "should",
+      "recommendation": "Check response status before reading list properties and show a clear sign-in or access error."
+    },
+    {
+      "title": "Staff catalogue form can store blank text or return 500",
+      "detail": "Required-field validation allows whitespace-only strings and non-string values. Whitespace becomes an empty title or author, and non-string values can fail during normalization.",
+      "file": "server/services/catalog-import.js:14",
+      "severity": "should",
+      "recommendation": "Validate input types and require nonempty trimmed title and author strings before insert."
+    }
+  ]
+}

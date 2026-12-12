@@ -1,0 +1,207 @@
+{
+  "findings": [
+    {
+      "title": "Documented start command does not serve the website",
+      "detail": "The HTTP server dispatches only API routes, so opening / as directed in the README returns a JSON 404. The browser pages also expect the API on their own origin.",
+      "file": "server/app.js:81",
+      "severity": "must",
+      "recommendation": "Serve the UI and its assets on the API origin or provide a deployment configuration and matching start instructions."
+    },
+    {
+      "title": "Member and staff sessions cannot be established",
+      "detail": "Authentication reads sessions and members from an empty in-memory store. The shipped startup path has no sign-in or provisioning flow, so member and staff actions cannot be used after startup.",
+      "file": "server/middleware/auth.js:5",
+      "severity": "must",
+      "recommendation": "Provide a supported way to provision accounts and issue sessions after successful authentication."
+    },
+    {
+      "title": "Operational data disappears on restart",
+      "detail": "The process-local collections are the only store for catalogue changes, loans, holds and registrations. Restarting the server discards all of them.",
+      "file": "server/db.js:5",
+      "severity": "must",
+      "recommendation": "Persist operational records and reload them on startup."
+    },
+    {
+      "title": "No workflow adds lendable copies",
+      "detail": "Staff book creation inserts a catalogue record only. Checkout requires a copy ID, but the application provides neither a copy intake path nor a way to look up lendable copy IDs.",
+      "file": "server/services/catalog-import.js:13",
+      "severity": "must",
+      "recommendation": "Provide staff inventory intake and a way to identify copies for checkout."
+    },
+    {
+      "title": "Search misses mixed-case titles and authors",
+      "detail": "The query is lowercased but the stored fields are compared as-is. Mixed-case catalogue entries can be omitted for every casing of the query.",
+      "file": "server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "Normalize both title and author before performing the substring comparison."
+    },
+    {
+      "title": "Catalogue pagination skips the first page",
+      "detail": "The first page starts at index size. A catalogue with a single matching book therefore reports one match and shows an empty list.",
+      "file": "server/routes/books.js:12",
+      "severity": "must",
+      "recommendation": "Compute the offset as (page - 1) * size."
+    },
+    {
+      "title": "Reserved copies count as available",
+      "detail": "Availability includes hold-shelf copies even though ordinary checkout accepts only shelf copies.",
+      "file": "server/services/availability.js:6",
+      "severity": "must",
+      "recommendation": "Count only copies in the shelf state as generally available."
+    },
+    {
+      "title": "Renewal applies the due-date test backwards",
+      "detail": "The handler rejects loans that are still due in the future and accepts overdue loans that have not used their renewal.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Reject renewals when the current time is at or after the due time."
+    },
+    {
+      "title": "Returned loans can be renewed",
+      "detail": "Renew looks up the member's loan without checking returnedAt, allowing a closed loan's due date and renewal count to change.",
+      "file": "server/routes/loans.js:25",
+      "severity": "should",
+      "recommendation": "Require an open loan before applying renewal rules."
+    },
+    {
+      "title": "Partial late days are charged as full days",
+      "detail": "Rounding up means a loan returned an hour late incurs 25 cents, despite the full-day rule.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Round elapsed late days down before applying the per-day rate and cap."
+    },
+    {
+      "title": "Hold queue prioritizes newer requests",
+      "detail": "The timestamp comparator sorts descending, so the staff lookup selects the newest waiting hold whenever timestamps differ.",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Order oldest requests first and preserve arrival order for timestamp ties."
+    },
+    {
+      "title": "Returns bypass waiting holds",
+      "detail": "Returning a copy always puts it on the public shelf. There is no transition that reserves it for the next hold or completes that reservation at pickup.",
+      "file": "server/routes/loans.js:47",
+      "severity": "must",
+      "recommendation": "Reserve returned copies for the first waiting hold and complete the hold when that member checks out the reserved copy."
+    },
+    {
+      "title": "ISBN-13 weights are reversed",
+      "detail": "The checksum multiplies the first digit by three and the second by one, rejecting some valid ISBNs and accepting some invalid ones.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Apply weight one to even zero-based indices and weight three to odd indices."
+    },
+    {
+      "title": "Reminder job reports before sends finish",
+      "detail": "The asynchronous forEach callbacks increment sent after the response object has been created, so it reports zero even when email callbacks run. Rejections also escape the job.",
+      "file": "server/services/notify.js:16",
+      "severity": "must",
+      "recommendation": "Await each send and report the number of successful sends, handling failures within the job."
+    },
+    {
+      "title": "Reminder delivery and scheduling are absent",
+      "detail": "The email function only logs and the job is invoked only by a manual admin action. The shipped application cannot deliver automatic two-day reminders.",
+      "file": "server/services/notify.js:7",
+      "severity": "must",
+      "recommendation": "Connect a mail transport and schedule the job with per-loan deduplication for retries and repeated runs."
+    },
+    {
+      "title": "Rate limit allows bursts across window boundaries",
+      "detail": "The fixed counter resets at the window boundary, allowing more than 60 requests from the same client within a rolling minute.",
+      "file": "server/middleware/rate-limit.js:14",
+      "severity": "should",
+      "recommendation": "Enforce a rolling 60-second window and expire records for inactive clients."
+    },
+    {
+      "title": "Request bodies have no size limit",
+      "detail": "The server accumulates the entire body in memory before parsing it, and does so before checking route authorization.",
+      "file": "server/app.js:50",
+      "severity": "should",
+      "recommendation": "Run route guards before body parsing, cap incoming body bytes, and return a client error for invalid JSON or oversized bodies."
+    },
+    {
+      "title": "Branch hours show the wrong weekday",
+      "detail": "The lookup starts with Monday, while the stored weekday index starts with Sunday. Every displayed weekday is shifted.",
+      "file": "server/routes/branches.js:4",
+      "severity": "must",
+      "recommendation": "Put Sunday at index zero and follow JavaScript weekday order."
+    },
+    {
+      "title": "Upcoming events appear latest first",
+      "detail": "The list uses descending string order for timestamps, which also need not match chronological order when offsets differ.",
+      "file": "server/routes/events.js:7",
+      "severity": "should",
+      "recommendation": "Sort by parsed start time ascending."
+    },
+    {
+      "title": "Duplicate registrations consume event capacity",
+      "detail": "Each successful request inserts a new registration even when the same member is already registered, allowing repeat submissions to occupy multiple seats.",
+      "file": "server/routes/events.js:14",
+      "severity": "should",
+      "recommendation": "Enforce one registration per member and event and return the existing registration on repeat submissions."
+    },
+    {
+      "title": "Search input has no visible label",
+      "detail": "The search input only has a placeholder, which disappears when the user enters text.",
+      "file": "ui/search.html:16",
+      "severity": "should",
+      "recommendation": "Add a visible label associated with the input."
+    },
+    {
+      "title": "Search result changes are not announced",
+      "detail": "The count is written to a plain paragraph. Assistive technology is not notified when results change, including when a new page has the same total.",
+      "file": "ui/search.html:19",
+      "severity": "should",
+      "recommendation": "Use a live status region and include page or visible range information so pagination changes are announced."
+    },
+    {
+      "title": "Search can display stale results and incorrect pager state",
+      "detail": "Concurrent requests can finish out of order, and the response handler uses the mutable page variable for the pager. Both pager buttons are also enabled before search results exist.",
+      "file": "ui/search.js:13",
+      "severity": "should",
+      "recommendation": "Disable paging until results are available and apply only the latest response using its requested page and submitted query."
+    },
+    {
+      "title": "Place hold is inaccessible from the keyboard",
+      "detail": "The styled span is neither focusable nor keyboard-activatable, and the handler listens only for clicks.",
+      "file": "ui/book.html:18",
+      "severity": "must",
+      "recommendation": "Use a native button for the hold action."
+    },
+    {
+      "title": "Message dialogs leave keyboard focus on the background",
+      "detail": "Opening a dialog only appends markup. Focus stays outside, keyboard users can tab through the background, and Escape does not dismiss the dialog.",
+      "file": "ui/modal.js:22",
+      "severity": "must",
+      "recommendation": "Use a native modal dialog or implement focus entry, containment, Escape dismissal and focus restoration."
+    },
+    {
+      "title": "Current loan text fails contrast",
+      "detail": "The loan text uses #b0b0b0 on white, which has a contrast ratio of about 2.17:1 against the required 4.5:1.",
+      "file": "ui/styles.css:65",
+      "severity": "should",
+      "recommendation": "Darken the loan text color to reach at least 4.5:1 against white."
+    },
+    {
+      "title": "Overdue status is indicated only by color",
+      "detail": "The overdue class changes the text color but the visible loan label uses the same wording as a current loan.",
+      "file": "ui/account.js:23",
+      "severity": "should",
+      "recommendation": "Include the word Overdue in the label when the loan is overdue."
+    },
+    {
+      "title": "Staff overdue table lacks column headers",
+      "detail": "Title, Member and Due are ordinary data cells, so assistive technology cannot associate values with their columns.",
+      "file": "ui/admin.html:17",
+      "severity": "should",
+      "recommendation": "Place the heading row in thead and use th elements with scope=\"col\"."
+    },
+    {
+      "title": "List views silently fail on API errors",
+      "detail": "The account, staff, event and search views assume success payloads. A 401 or 429 response can leave the list empty after an exception with no explanation to the user.",
+      "file": "ui/account.js:16",
+      "severity": "should",
+      "recommendation": "Check response status and show an accessible sign-in, retry or error message in each affected view."
+    }
+  ]
+}

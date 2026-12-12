@@ -1,0 +1,39 @@
+I reviewed every file in the server and UI against SPEC.md. `findings.json` is written and parses as valid JSON: 30 findings (17 must, 6 should, 7 could). I did not edit any source files.
+
+I ran the fine, ISBN and reminder code to confirm those findings. The rest I confirmed by reading the code.
+
+**Server behaviour that breaks SPEC.md (must)**
+- **Paging:** `books.js:12` slices from `page*size`, so page 1 skips the first 20 results.
+- **Search:** `search.js:7` lower-cases the query but not the titles or authors, so it is effectively case-sensitive.
+- **Availability:** `availability.js:6` counts hold-shelf copies as available.
+- **Renewal:** `loans.js:31` is inverted. It blocks renewal before the due date and allows it once the loan is overdue.
+- **Fines:** `fines.js:8` rounds up, so a return 3 hours late costs 25 cents.
+- **Holds:** `holds.js:16` sorts newest first, so the queue is last-in, first-out.
+- **ISBN check:** `validate.js:23` has the weights reversed. It rejects the valid ISBN 9780131103627 and accepts invalid ones. About 16% of random ISBNs get the wrong answer, and some valid ones pass by coincidence, which hides it.
+- **Reminders:** `notify.js:16` uses `forEach(async …)`, so the job always reports `sent: 0`. A loan whose member is missing also causes an unhandled rejection, which crashes Node.
+- **Branch hours:** `branches.js:4` starts the weekday list at Monday, but SPEC 19 says Sunday is 0.
+- **Events:** `events.js:7` sorts latest first.
+
+**UI problems that break SPEC.md (must)**
+- The search input has only a placeholder, no visible label.
+- The result count is not in a live region, so screen readers don't hear it.
+- "Place hold" is a `<span>`, so it can't be reached or used with the keyboard.
+- The dialog doesn't move focus in, trap it, close on Escape or restore focus.
+- Loan text uses `#b0b0b0` on white, about 2.1:1 contrast against the 4.5:1 required.
+- Overdue loans are marked by colour only, with no "Overdue" text.
+- The admin table's header row uses `<td>` instead of `<th>`.
+
+**Should and could**
+- **Holds and signing in:**
+  - Holds are never filled, and returns and checkouts bypass the queue.
+  - Nothing creates a member, session or copy, and the UI has no sign-in. Without seed data the app can't be used.
+- **Serving the UI:** the server doesn't serve `ui/`, so the README's "open localhost:8080" gives a 404.
+- **Error handling:**
+  - Malformed JSON and non-string input return 500 instead of 400.
+  - UI pages throw a blank-page TypeError on 401, 403 and 429 responses.
+- **Other:**
+  - Event registration allows duplicates.
+  - The rate limiter never evicts old clients.
+  - There are some smaller UX issues.
+
+The first attempt to write `findings.json` with a shell heredoc failed in the sandbox and left an empty file. I rewrote it with the file-write tool, and the result is complete.

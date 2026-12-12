@@ -1,0 +1,123 @@
+{
+  "findings": [
+    {
+      "title": "The documented launch serves no UI",
+      "detail": "The HTTP server only dispatches API routes and returns JSON 404 for other paths. Opening the root URL as instructed in README.md:10 cannot load the home page or any UI assets.",
+      "file": "server/app.js:81",
+      "severity": "must",
+      "recommendation": "Serve the HTML, scripts and stylesheet from the UI directory on the same origin as the API."
+    },
+    {
+      "title": "Request URL parsing can escape the error handler",
+      "detail": "The URL constructor runs before handle enters its try block. An invalid URL rejects handle and escapes the async HTTP callback at server/app.js:89, leaving the request unanswered and potentially terminating the Node process.",
+      "file": "server/app.js:57",
+      "severity": "should",
+      "recommendation": "Handle URL construction failures at the request boundary and return a bad-request response."
+    },
+    {
+      "title": "Search compares lowercase queries to case-sensitive book fields",
+      "detail": "Only the query is converted to lowercase. A stored title or author containing uppercase letters can fail to match the same text, contrary to SPEC.md:5.",
+      "file": "server/services/search.js:7",
+      "severity": "must",
+      "recommendation": "Apply the same case normalization to each stored title and author before matching."
+    },
+    {
+      "title": "Search pagination skips the first page of matches",
+      "detail": "The slice starts at page × size. For page 1 it skips the first size matches and can return no items even when the total is positive, contrary to SPEC.md:6.",
+      "file": "server/routes/books.js:12",
+      "severity": "must",
+      "recommendation": "Start the slice at (page − 1) × size and take up to size matches."
+    },
+    {
+      "title": "Availability includes copies reserved on the hold shelf",
+      "detail": "The count returned at server/routes/books.js:21 includes both shelf and hold-shelf copies. A copy already reserved for a hold therefore appears available to other patrons, contrary to SPEC.md:7.",
+      "file": "server/services/availability.js:6",
+      "severity": "must",
+      "recommendation": "Count only copies whose state is shelf for public availability."
+    },
+    {
+      "title": "Branch hours show the wrong weekday",
+      "detail": "The day-name array starts on Monday, but server/routes/branches.js:9 indexes it directly with Sunday-based JavaScript weekdays. Day 0 is displayed as Monday and every other day is shifted, contrary to SPEC.md:33.",
+      "file": "server/routes/branches.js:4",
+      "severity": "must",
+      "recommendation": "Put Sunday first in the day-name array and keep the remaining names in weekday order."
+    },
+    {
+      "title": "The rate limiter permits more than 60 requests in a rolling minute",
+      "detail": "The per-client counter resets wholesale when its fixed window expires. Requests accepted late in one window and early in the next can together exceed the maximum in SPEC.md:20.",
+      "file": "server/middleware/rate-limit.js:14",
+      "severity": "must",
+      "recommendation": "Enforce the limit against the client's accepted requests in the preceding 60 seconds."
+    },
+    {
+      "title": "Renewal rejects loans before they are due and accepts overdue loans",
+      "detail": "The time guard rejects a due date later than now, allowing loans due now or in the past to reach the update when they still have a renewal left. This reverses SPEC.md:11.",
+      "file": "server/routes/loans.js:31",
+      "severity": "must",
+      "recommendation": "Allow renewal only when the current time is strictly before the due date."
+    },
+    {
+      "title": "Returned loans can be renewed",
+      "detail": "The renewal handler checks ownership but does not check returnedAt. An eligible historical loan can be updated by its former borrower even though the return route has already closed it at server/routes/loans.js:46.",
+      "file": "server/routes/loans.js:25",
+      "severity": "should",
+      "recommendation": "Reject renewal of returned loans before checking the due date and renewal count."
+    },
+    {
+      "title": "Fines charge for partial days late",
+      "detail": "Rounding elapsed days up charges 25 cents immediately after the due time and charges again for each partial day, contrary to SPEC.md:12.",
+      "file": "server/services/fines.js:8",
+      "severity": "must",
+      "recommendation": "Round the positive elapsed time down to full days before applying the daily rate and cap."
+    },
+    {
+      "title": "The hold queue serves the newest request first",
+      "detail": "The comparator sorts creation times descending. The next-holder endpoint at server/routes/holds.js:21 takes the first item, and a newer hold can also be assigned position 1, contrary to SPEC.md:15.",
+      "file": "server/routes/holds.js:16",
+      "severity": "must",
+      "recommendation": "Sort holds by creation time ascending and preserve arrival order for equal timestamps."
+    },
+    {
+      "title": "Returned copies bypass the hold queue",
+      "detail": "The return handler always puts a copy back on the open shelf. Checkout at server/routes/loans.js:9 then accepts it from any member and never fulfills a hold. This lets a walk-up borrower take a copy while patrons are waiting, contrary to SPEC.md:15.",
+      "file": "server/routes/loans.js:47",
+      "severity": "must",
+      "recommendation": "Reserve available copies for the earliest outstanding hold and enforce that reservation at checkout, marking the hold fulfilled on pickup."
+    },
+    {
+      "title": "Events are ordered latest first",
+      "detail": "Upcoming events are sorted in descending order by timestamp text, contrary to SPEC.md:34. Text comparisons can also misorder timestamps with different UTC offsets.",
+      "file": "server/routes/events.js:7",
+      "severity": "must",
+      "recommendation": "Sort numerically by the parsed start time in ascending order."
+    },
+    {
+      "title": "ISBN-13 validation reverses the alternating weights",
+      "detail": "The first digit is weighted 3 and the second is weighted 1. ISBN-13 requires the opposite, so the validator can reject valid ISBNs and accept invalid ones at the staff add-book endpoint, contrary to SPEC.md:19.",
+      "file": "server/util/validate.js:23",
+      "severity": "must",
+      "recommendation": "Weight even zero-based positions by 1 and odd positions by 3."
+    },
+    {
+      "title": "Non-string catalog fields can throw during book creation",
+      "detail": "The required-field check in server/util/validate.js:9 accepts null and non-string values. With an ISBN accepted by the validator, a non-string title or author throws on trim, and an ISBN submitted as a number can pass the string-coercing validator and then throw on replace. The route returns a generic 500.",
+      "file": "server/services/catalog-import.js:14",
+      "severity": "should",
+      "recommendation": "Validate and normalize title, author and ISBN as strings before using string methods, and return 400 for invalid input."
+    },
+    {
+      "title": "The reminder job reports zero before sends finish",
+      "detail": "The async callbacks passed to forEach increment sent after the function has already returned its result. Even a successful run with qualifying loans therefore reports zero, contrary to SPEC.md:21.",
+      "file": "server/services/notify.js:16",
+      "severity": "must",
+      "recommendation": "Await each send or a settled batch and count successful deliveries before returning."
+    },
+    {
+      "title": "Reminder emails never leave the application",
+      "detail": "The sendEmail implementation writes a log entry and has no mail transport. The only invocation of the reminder job is the manual staff route at server/app.js:35, so the documented app also has no scheduled trigger to send reminders two days before the due date as required by SPEC.md:21.",
+      "file": "server/services/notify.js:9",
+      "severity": "must",
+      "recommendation": "Connect the job to a configured mail transport and run it on a schedule that reaches loans due two days later."
+    }
+  ]
+}

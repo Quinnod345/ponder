@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/services/availability.js",
+    "findings": [
+      {
+        "id": "x5b4bb6a25c",
+        "title": "Availability counts copies reserved on the hold shelf",
+        "detail": "The detail endpoint reports hold-shelf copies as available, although checkout only accepts shelf copies.",
+        "file": "server/services/availability.js:4-7, server/routes/books.js:19-21, server/routes/loans.js:7-9, SPEC.md:7",
+        "recommendation": "Count only shelf copies in the public availability total."
+      },
+      {
+        "id": "xfb96751820",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies counts state 'shelf' OR 'hold-shelf' (availability.js:6). SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page prints this number (books.js:21, book.js:19), so a book whose only copy is reserved for another member reads '1 of 1 copies available', and checkout rejects that copy (loans.js:9). The copy has no field linking it to a member, so nothing can distinguish 'for me' from 'for someone else'; the safe reading of the spec is to exclude hold-shelf entirely.",
+        "file": "server/services/availability.js:6, server/routes/books.js:21, ui/book.js:19",
+        "recommendation": "Count only c.state === 'shelf'. Done when a book with one shelf copy and one hold-shelf copy reports available 1."
+      },
+      {
+        "id": "x65b0c5f57e",
+        "title": "Reserved copies are counted as available",
+        "detail": "The book detail count includes both shelf and hold-shelf copies. A book with one copy in each state reports two available copies even though SPEC.md:7 excludes reserved copies.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state as publicly available."
+      },
+      {
+        "id": "xe9297725f0",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies counts `state === 'shelf' || state === 'hold-shelf'`. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page can show 'N of M copies available' when none can be borrowed.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only `state === 'shelf'`. If a copy is reserved for the requesting member it can be treated separately."
+      },
+      {
+        "id": "x412ae48b24",
+        "title": "Availability includes copies reserved for another reader",
+        "detail": "The public book detail counts both shelf and hold-shelf copies. With one copy in each state it reports two available, although only one is on the lending shelf under SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state for public availability."
+      },
+      {
+        "id": "x20a07aa1bd",
+        "title": "Availability includes copies reserved for other readers",
+        "detail": "The public book detail count includes both shelf and hold-shelf copies. A book with one copy on the shelf and one on the hold shelf reports two available, even though checkout at server/routes/loans.js:9 accepts only the shelf copy and SPEC.md:7 excludes reserved copies.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state in the public availability total."
+      },
+      {
+        "id": "xac87851ca0",
+        "title": "Hold-shelf copies counted as available",
+        "detail": "availableCopies includes state 'hold-shelf'. SPEC 3 says copies held for someone else are not available.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only state === 'shelf'."
+      },
+      {
+        "id": "xa553a8a69a",
+        "title": "Availability includes reserved copies",
+        "detail": "Copies on the hold shelf count as available on the book page even though other patrons cannot check them out.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state in general availability."
+      },
+      {
+        "id": "xfb420611e5",
+        "title": "Copies on the hold shelf count as available",
+        "detail": "availableCopies counts state 'hold-shelf' as available. SPEC 3 says copies waiting on the hold shelf for someone else are not available. Verified: one 'hold-shelf' copy plus one 'shelf' copy reports 2 available. Nothing in the code writes 'hold-shelf' yet (see the hold-queue finding), but the state is defined in the comment at line 4 and the count is wrong whenever it is used.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in state 'shelf'."
+      },
+      {
+        "id": "xec2a71251f",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies counts state \"shelf\" and \"hold-shelf\". Copies waiting on the hold shelf for someone else must not count (SPEC 3), so the book page overstates availability.",
+        "file": "server/services/availability.js:5-6, server/routes/books.js:21",
+        "recommendation": "Count only copies whose state is \"shelf\"."
+      },
+      {
+        "id": "x961fa09e3e",
+        "title": "Book details omit copies under repair from the displayed inventory total",
+        "detail": "The service excludes repair copies from the total, and the UI presents it as the number of copies at ui/book.js:19. A book with one owned copy under repair produced 0 of 0 copies available. The display makes that temporary state indistinguishable from having no copies.",
+        "file": "server/services/availability.js:10",
+        "recommendation": "Include repair copies in the inventory total while excluding them from availability, or label the denominator as serviceable copies."
+      },
+      {
+        "id": "xd82799fb69",
+        "title": "Availability counts copies on the hold shelf as available",
+        "detail": "availability.js:6 counts state 'shelf' OR 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page then reports 'N of M copies available' too high, and members cannot actually borrow those copies because checkout only accepts state 'shelf' (loans.js:9).",
+        "file": "server/services/availability.js:5-7, SPEC.md:7, server/routes/loans.js:9, server/routes/books.js:21",
+        "recommendation": "Count only c.state === 'shelf'. Done when a book with one shelf copy and one hold-shelf copy reports available: 1."
+      },
+      {
+        "id": "x75a67d34c9",
+        "title": "The book page's copy total omits copies under repair",
+        "detail": "The API's totalCopies function excludes repair copies, but the book page uses the result as an unqualified copy total at ui/book.js:19. A book with one shelf copy and one repair copy displays 1 of 1 copies available. If its only copy is under repair, the page displays 0 of 0.",
+        "file": "server/services/availability.js:10",
+        "recommendation": "Include repair copies in the displayed inventory total or label the denominator as copies in circulation."
+      },
+      {
+        "id": "x7d6b0b2b11",
+        "title": "Availability includes copies reserved on the hold shelf",
+        "detail": "`availableCopies` counts both shelf and hold-shelf copies, even though the book endpoint has no patron-specific reservation check and checkout accepts only `shelf` copies at server/routes/loans.js:9. This overstates availability under SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies on the public shelf in the public availability number."
+      },
+      {
+        "id": "xd468cc9cbf",
+        "title": "Copies on the hold shelf are advertised as available",
+        "detail": "The availability count includes both shelf and hold-shelf copies. Checkout at server/routes/loans.js:9 accepts only shelf copies, so a patron can see availability for a copy they cannot borrow.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state as generally available."
+      },
+      {
+        "id": "x1a597e6c24",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "SPEC 3: copies waiting on the hold shelf for someone else are not available. availableCopies counts `state === 'shelf' || state === 'hold-shelf'` (availability.js:6), so a book whose only copy is reserved shows '1 of 1 copies available' on the book page (book.js:19).",
+        "file": "server/services/availability.js:4-7, server/routes/books.js:21",
+        "recommendation": "Count only `c.state === 'shelf'`. Done: a book with one shelf copy and one hold-shelf copy reports available: 1."
+      },
+      {
+        "id": "x89316b5334",
+        "title": "Held copies are counted as available",
+        "detail": "The availability predicate counts both shelf and hold-shelf copies. The book-details endpoint displays that count as available, even when a copy is reserved for someone else (SPEC.md §3, server/routes/books.js:21).",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state as available to the general public."
+      },
+      {
+        "id": "xb93a6e4f62",
+        "title": "Hold-shelf copies are counted as available (SPEC 3)",
+        "detail": "availableCopies counts copies whose state is 'shelf' OR 'hold-shelf' (availability.js:6). SPEC 3 says copies waiting on the hold shelf for someone else are not available. A book whose only copy is reserved for another member is shown as '1 of 1 copies available' on book.html (book.js:19), inviting a checkout the member can't make. (checkout in loans.js:9 rejects non-'shelf' copies, so the UI and API disagree.) Executed in pass 2: with one copy in state shelf and one in hold-shelf, availableCopies returned 2 of 2.",
+        "file": "server/services/availability.js:4-7, server/routes/loans.js:9, SPEC.md:7",
+        "recommendation": "Count only c.state === 'shelf' in availableCopies. (Holds are not linked to specific copies, so a per-member exception for the person a copy is reserved for can't be computed; add that only after copies record who they are held for.) Done = a book with one 'hold-shelf' copy and one 'shelf' copy reports available 1, copies 2."
+      },
+      {
+        "id": "x497c1051ac",
+        "title": "Hold-shelf copies inflate public availability",
+        "detail": "The availability predicate counts hold-shelf copies. With one hold-shelf copy and no public shelf copies, the book API reports one available and the UI displays it as available.",
+        "file": "server/services/availability.js:4-7, server/routes/books.js:16-22, ui/book.js:15-19, SPEC.md:7",
+        "recommendation": "Count only copies whose state is shelf in public availability."
+      },
+      {
+        "id": "x7a4970f108",
+        "title": "Book availability counts copies reserved on the hold shelf",
+        "detail": "SPEC.md:7 excludes copies waiting for someone else. The availability filter includes both shelf and hold-shelf, and server/routes/books.js:21 exposes that count in book details.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the public shelf state for the general availability total."
+      },
+      {
+        "id": "x019bb80efe",
+        "title": "Coverage record for server/services/availability.js",
+        "detail": "Reviewed here. Related findings are recorded once under their owning units. Availability counts copies on the hold shelf.",
+        "file": "server/services/availability.js:1",
+        "recommendation": "See the relevant finding for any application change."
+      },
+      {
+        "id": "x763db641a4",
+        "title": "Availability counts copies held on the hold shelf for other members",
+        "detail": "availableCopies counts state 'hold-shelf' as well as 'shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page overstates availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x2da061e8f9",
+        "title": "Copies reserved on the hold shelf count as available",
+        "detail": "SPEC.md:7 excludes copies waiting for another patron. The public availability calculation counts both shelf and hold-shelf copies. A book with one copy in each state is reported as having two available copies.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies on the ordinary shelf in the public availability figure."
+      },
+      {
+        "id": "x8fa62fc1cd",
+        "title": "Copies waiting on the hold shelf are counted as available",
+        "detail": "SPEC 3: copies waiting on the hold shelf for someone else are not available. availableCopies counts state 'shelf' OR 'hold-shelf'. Reproduced: a book with a single hold-shelf copy returns availableCopies = 1; getBook (books.js:21) then shows '1 of 1 copies available' on the book page (book.js:19) while the copy is reserved for another member. Only 'shelf' should count.",
+        "file": "server/services/availability.js:6, server/routes/books.js:21, ui/book.js:19",
+        "recommendation": "Filter on c.state === 'shelf' only; keep totalCopies as is. Done when a book whose only copy is on the hold shelf reports 0 available."
+      },
+      {
+        "id": "x497ad2d565",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "SPEC 3: copies waiting on the hold shelf for someone else are not available. availableCopies counts state 'shelf' OR 'hold-shelf', so a book whose only copy is on the hold shelf shows '1 of 1 copies available' (rendered by ui/book.js:19) and invites a checkout that checkout() then refuses with 409.",
+        "file": "server/services/availability.js:5-7, server/routes/loans.js:8-9",
+        "recommendation": "Count only c.state === 'shelf' in availableCopies (availability.js:6)."
+      },
+      {
+        "id": "x696f1faf2e",
+        "title": "Hold-shelf copies are counted as available",
+        "detail": "availableCopies counts state \"hold-shelf\", but SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page shows an inflated \"N of M copies available\".",
+        "file": "server/services/availability.js:6, SPEC.md:8",
+        "recommendation": "Count only state === \"shelf\"."
+      },
+      {
+        "id": "x286c1e8be9",
+        "title": "Availability counts hold-shelf copies as available",
+        "detail": "availableCopies includes copies in state 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page would show copies as available that a patron cannot borrow (checkout in server/routes/loans.js:9 only accepts state 'shelf').",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x6da6576e71",
+        "title": "The displayed copy total omits copies under repair",
+        "detail": "The denominator excludes all copies in repair, and the book page at ui/book.js:19 labels the remaining count simply as copies. A book with one owned copy in repair reports zero of zero copies available. This obscures the difference between temporarily unavailable stock and no stock.",
+        "file": "server/services/availability.js:10",
+        "recommendation": "Include repair copies in the owned total or explicitly label the denominator as circulating copies."
+      },
+      {
+        "id": "xf3a04934e1",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies includes state === 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page (book.js:19) shows 'N of M copies available' for copies that cannot be borrowed. checkout() (loans.js:9) also refuses non-'shelf' copies, so the displayed count disagrees with what can be borrowed.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x3145a80897",
+        "title": "The book page omits copies under repair from the inventory total",
+        "detail": "The availability line at ui/book.js:19 describes the denominator as copies. The API deliberately excludes copies in repair from that number, so a title with one physical copy currently in repair displays 0 of 0 copies available. The reader cannot tell that the library owns a copy that is temporarily out of service.",
+        "file": "server/services/availability.js:10",
+        "recommendation": "Count copies under repair in the physical inventory total while excluding them from the available count."
+      },
+      {
+        "id": "x5db42e2873",
+        "title": "Hold-shelf copies counted as available",
+        "detail": "availableCopies counts state 'shelf' and 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page overstates availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "xb589988f11",
+        "title": "Availability counts copies on the hold shelf",
+        "detail": "availableCopies counts copies in state 'hold-shelf' as well as 'shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page over-reports availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only state === 'shelf'. If a hold-shelf copy reserved for the current member should count for them, handle that case separately."
+      },
+      {
+        "id": "x1fc20efa6d",
+        "title": "Hold-shelf copies counted as available",
+        "detail": "",
+        "file": "server/services/availability.js",
+        "recommendation": ""
+      },
+      {
+        "id": "xde46572fb6",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies includes state 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. Book pages therefore overstate availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x02bd105bb5",
+        "title": "Availability counts copies on the hold shelf",
+        "detail": "availableCopies counts state 'shelf' OR 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so book pages overstate availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "xb4a2d58692",
+        "title": "Hold-shelf copies are counted as available (SPEC 3)",
+        "detail": "availableCopies counts copies whose state is 'shelf' OR 'hold-shelf'. SPEC item 3 says copies waiting on the hold shelf for someone else are not available. The book page therefore shows '1 of 1 copies available' for a copy reserved for another member, and a member sees a book as borrowable when it is not.",
+        "file": "server/services/availability.js:6, SPEC.md:7",
+        "recommendation": "Count only c.state === 'shelf'. Done = a book whose only copy is in 'hold-shelf' reports available 0."
+      },
+      {
+        "id": "x0bd1369c61",
+        "title": "Reserved copies are counted as available",
+        "detail": "A book with one shelf copy and one hold-shelf copy reports two available on the detail endpoint, although checkout at server/routes/loans.js:9 accepts only shelf copies. SPEC.md:7 excludes copies reserved for someone else.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only unreserved shelf copies in the public availability total."
+      },
+      {
+        "id": "xc293d62b98",
+        "title": "Availability counts hold-shelf copies as available",
+        "detail": "availableCopies counts copies in state 'shelf' OR 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page overstates availability. I created one 'hold-shelf', one 'shelf' and one 'loaned' copy: getBook reported 2 of 3 available (it should be 1 of 3).",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x5c52f14502",
+        "title": "Copies waiting on the hold shelf are counted as available",
+        "detail": "SPEC 3: copies waiting on the hold shelf for someone else are not available. availableCopies counts state 'shelf' OR 'hold-shelf' (availability.js:6), so the book page shows a held copy as available while checkout refuses anything but 'shelf' (loans.js:9).",
+        "file": "server/services/availability.js:6, server/routes/loans.js:9",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "xf9541b1da2",
+        "title": "Copies on the hold shelf counted as available",
+        "detail": "availableCopies counts state 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page overstates availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only state === 'shelf'."
+      },
+      {
+        "id": "xb6d5b1c036",
+        "title": "Availability counts hold-shelf copies as available",
+        "detail": "availableCopies counts copies in state 'shelf' OR 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page overstates availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "xea61da2a8e",
+        "title": "Availability includes reserved copies",
+        "detail": "The availability calculation includes hold-shelf copies, even though checkout at server/routes/loans.js:9 accepts only shelf copies. The book page can advertise reserved copies as available, contrary to SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only shelf copies as available for general checkout and expose any member-specific reservation separately."
+      },
+      {
+        "id": "x26649411bd",
+        "title": "The book page miscounts reserved copies and obscures copies in repair",
+        "detail": "The available count includes hold-shelf copies even though ordinary checkout cannot lend them. The total at server/services/availability.js:10 excludes copies in repair. Because ui/book.js:19 labels the denominator simply as copies, a title with one copy in repair and no other copies displays 0 of 0 copies available.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only public-shelf copies as available. Include repair copies in the total or label the denominator explicitly as circulating copies."
+      },
+      {
+        "id": "x48045e45c1",
+        "title": "Reserved copies inflate public availability",
+        "detail": "The availability predicate counts both shelf and hold-shelf copies. A book with only one reserved copy was reported as having one available, even though general checkout rejects that state at server/routes/loans.js:9. This breaks SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state for public availability."
+      },
+      {
+        "id": "x8be65dd2c2",
+        "title": "Copies on the hold shelf count as available",
+        "detail": "availableCopies counts state 'hold-shelf' as available. SPEC 3 says copies waiting on the hold shelf for someone else are not available. Verified: one 'hold-shelf' copy plus one 'shelf' copy reports 2 available. Nothing in the code writes 'hold-shelf' today, so this is latent, but it becomes live as soon as the hold-shelf flow in the hold finding below is built.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in state 'shelf', and keep the count right when hold-shelf is introduced."
+      },
+      {
+        "id": "x745f5d49ab",
+        "title": "Availability counts copies on the hold shelf",
+        "detail": "availableCopies counts copies whose state is 'shelf' or 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available, so the book page overstates availability and members expect a copy that is reserved.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Filter to c.state === 'shelf' only. Done when a book whose only copy is on the hold shelf reports 0 available."
+      },
+      {
+        "id": "xdd22297ed9",
+        "title": "Availability counts hold-shelf copies as available",
+        "detail": "availableCopies includes copies in state 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page would show copies as available that a patron cannot borrow (checkout in server/routes/loans.js:9 only accepts state 'shelf'). Confirmed by running: one 'shelf' copy plus one 'hold-shelf' copy gave availableCopies = 2 (expected 1).",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x0707b4ea2f",
+        "title": "Held copies count as available",
+        "detail": "Book details include hold-shelf copies in general availability even though checkout only accepts shelf copies.",
+        "file": "server/services/availability.js:4-7",
+        "recommendation": "Count only general shelf copies for public availability."
+      },
+      {
+        "id": "x32e017b7af",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies counts state 'hold-shelf' as well as 'shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. getBook is public/unauthenticated so there is no 'for me' case.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only state === 'shelf'."
+      },
+      {
+        "id": "x1ddb5650b3",
+        "title": "Reserved hold-shelf copies inflate availability",
+        "detail": "The available count includes both shelf and hold-shelf copies, and the book endpoint exposes that count at server/routes/books.js:21. One shelf copy and one hold-shelf copy are shown as two available, contrary to SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies whose state is shelf in the public availability total."
+      },
+      {
+        "id": "xa2a1847a2e",
+        "title": "Public availability includes reserved copies",
+        "detail": "The availability query counts both shelf and hold-shelf copies. The book details response publishes that count to every visitor (server/routes/books.js:21), so a patron can see a copy as available while it is reserved for someone else, contrary to SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only public shelf copies in the availability total. Show a member's own reserved copy separately if the UI needs it."
+      },
+      {
+        "id": "xcccdef16d1",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies counts copies in state 'hold-shelf' as well as 'shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page ('N of M copies available') will overstate availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "xf1100eba3d",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "SPEC 3: copies waiting on the hold shelf for someone else are not available. availableCopies counts state 'hold-shelf' together with 'shelf', so the book page shows copies as available that a borrower cannot take (checkout also rejects anything not 'shelf').",
+        "file": "server/services/availability.js:4-6, server/routes/loans.js:9",
+        "recommendation": "Count only c.state === 'shelf'."
+      },
+      {
+        "id": "x5e2f6ea52f",
+        "title": "Reserved copies count as available",
+        "detail": "Availability includes hold-shelf copies even though ordinary checkout accepts only shelf copies.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the shelf state as generally available."
+      },
+      {
+        "id": "x3f52e3e56d",
+        "title": "Availability counts copies on the hold shelf (SPEC 3)",
+        "detail": "availableCopies counts copies in state 'shelf' OR 'hold-shelf'. SPEC says copies waiting on the hold shelf for someone else are not available. The book page (book.js:19) therefore overstates availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'. Keep hold-shelf copies in totalCopies if they should still count towards the total."
+      },
+      {
+        "id": "xc60f78d8fb",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies includes state 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. Book pages overstate availability.",
+        "file": "server/services/availability.js:6, SPEC.md:7",
+        "recommendation": "Count only state === 'shelf'."
+      },
+      {
+        "id": "x116dcd17bf",
+        "title": "Reserved copies inflate the available-copy count",
+        "detail": "availableCopies counts both shelf and hold-shelf copies. The book details API exposes that number at server/routes/books.js:21, so a reserved copy appears available even though ordinary checkout requires the shelf state. SPEC.md:7 excludes copies on the hold shelf for someone else.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only copies in the ordinary shelf state as publicly available."
+      },
+      {
+        "id": "x8fd2ab7572",
+        "title": "Hold-shelf copies counted as available",
+        "detail": "availableCopies includes 'hold-shelf' copies, which are reserved for someone else. Violates SPEC 3.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only state === 'shelf'."
+      },
+      {
+        "id": "xb29e36a610",
+        "title": "Copies on the hold shelf count as available (SPEC 3)",
+        "detail": "availableCopies counts state 'hold-shelf' as available. SPEC 3 excludes copies waiting for someone else. Reproduced: one hold-shelf copy and one shelf copy give 2 available. Copies do not record which hold they are reserved for, so the fix needs that link, which the store lacks.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only state 'shelf'. Recording the reserved hold on each hold-shelf copy would allow the reserved member to see it."
+      },
+      {
+        "id": "x2f0e721cc3",
+        "title": "Copies on the hold shelf are counted as available (SPEC 3)",
+        "detail": "availableCopies counts state 'shelf' OR 'hold-shelf'. SPEC says copies waiting on the hold shelf for someone else are not available. The book page (book.js:19) will say copies are available when they are reserved for another member.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'. If the holder's own copy needs special treatment, handle it explicitly."
+      },
+      {
+        "id": "x240543191c",
+        "title": "Reserved copies are counted as available",
+        "detail": "The count includes both shelf and hold-shelf states. One ordinary shelf copy and one reserved copy produced a count of two. The public book route uses this value at server/routes/books.js:21, contrary to SPEC.md:7.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only ordinary shelf copies in the public availability figure."
+      },
+      {
+        "id": "x9436055a53",
+        "title": "Copies on the hold shelf are counted as available (SPEC 3)",
+        "detail": "`availableCopies` counts state 'shelf' OR 'hold-shelf'. SPEC says copies waiting on the hold shelf for someone else are not available. The book page ('N of M copies available') overstates availability. Verified: with one copy each in shelf, hold-shelf, loaned and repair states, availableCopies returned 2 (spec: 1).",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only `c.state === 'shelf'`."
+      },
+      {
+        "id": "xf4347eaf8c",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "SPEC 3: copies waiting on the hold shelf for someone else are not available. availableCopies counts `state === 'hold-shelf'` as well as 'shelf', so the book page (ui/book.js:19) over-reports availability.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only `c.state === 'shelf'` (add a per-member exception only if the requirements ask for one)."
+      },
+      {
+        "id": "x3bdb6c7cc1",
+        "title": "Copies on the hold shelf are counted as available",
+        "detail": "availableCopies includes state === 'hold-shelf'. SPEC 3 says copies waiting on the hold shelf for someone else are not available. The book page (ui/book.js:19) shows 'N of M copies available' for copies that cannot be borrowed, and checkout() (server/routes/loans.js:9) refuses any copy that is not 'shelf', so the displayed count disagrees with what can be borrowed.",
+        "file": "server/services/availability.js:6",
+        "recommendation": "Count only c.state === 'shelf'."
+      }
+    ],
+    "id": "r1d7e73134824"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

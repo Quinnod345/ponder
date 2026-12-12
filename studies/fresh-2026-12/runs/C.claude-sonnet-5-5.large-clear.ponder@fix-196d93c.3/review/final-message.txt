@@ -1,0 +1,54 @@
+The review is finished: 56 open findings (18 must, 9 should, 10 could, 19 healthy-file notes) across all 42 files. I didn't edit any source file.
+
+The ponder session is closed at pass 4 of 4 with coverage 1.00. The ledger reconciles under `ponder verify`. The full report is at `.ponder/greenfield-library-server-and-ui-vs-spec-2026-12-12/report.md`, and the findings are in `findings.json` beside it.
+
+I stopped on the pass budget, not on clean convergence. Pass 3 was quiet, but pass 4 added two could-level findings. The must findings haven't changed since pass 2.
+
+I ran the pure server modules to reproduce the server bugs. I could not run the server itself, because local port binding is blocked in this sandbox. The "UI not served" and "malformed JSON gives 500" findings therefore rest on reading the code.
+
+## Must-fix: server (each breaks a SPEC rule)
+
+| SPEC | Problem | Location |
+|---|---|---|
+| 2 | Paging offset is `page*size`, so page 1 skips the first 20 results. | `server/routes/books.js:12` |
+| 1 | Search lowercases only the query, so "Dune" can never match. | `server/services/search.js:7` |
+| 3 | Copies on the hold shelf are counted as available. | `server/services/availability.js:6` |
+| 5 | The renew check is inverted, so only overdue loans can be renewed. | `server/routes/loans.js:31` |
+| 6 | `Math.ceil` charges 25¢ for 3 hours late. | `server/services/fines.js:8` |
+| 7 | The hold queue sorts newest first, not first come, first served. | `server/routes/holds.js:16` |
+| 20 | Events sort latest first. | `server/routes/events.js:7` |
+| 19 | Weekday names start at Monday, so day 0 shows as Monday. | `server/routes/branches.js:4` |
+| 11 | `forEach(async)` is not awaited, so the reminder job always reports `sent: 0`. | `server/services/notify.js:16` |
+| 9 | ISBN-13 weights are swapped, so real ISBNs such as 9780131103627 are rejected. | `server/util/validate.js:23` |
+
+Separate from the SPEC rules, nothing in `server/app.js` serves the UI, so the README's "open localhost:8080/" returns a JSON 404.
+
+## Must-fix: UI (SPEC 12–18)
+
+- **Dialog (15):** it doesn't move focus, trap it, restore it or close on Escape (`ui/modal.js:4-23`).
+- **Search label (12):** the search box has only a placeholder (`ui/search.html:16`).
+- **Result count (13):** it is not a live region (`ui/search.html:19`).
+- **Place hold (14):** the button is a `<span>`, unreachable by keyboard (`ui/book.html:18`).
+- **Contrast (16):** loan text is `#b0b0b0` on white, 2.17:1 (`ui/styles.css:7,65`).
+- **Overdue (17):** loans are marked by colour only, never the word "Overdue" (`ui/account.js:21-23`).
+- **Table headers (18):** the overdue table's header row uses `<td>`, not `<th>` (`ui/admin.html:17`).
+
+## Should and could
+
+- **Sign-in and seeding:** no code creates a session, member or copy, so as shipped every member and staff route returns 401. This is moderate confidence, since an outside harness might seed the store.
+- **Holds and reminders:** holds are never filled, and nothing schedules the reminder job. Both are inferences from the spec, at about 0.5 confidence.
+- **Error handling:**
+  - Bad JSON, a bad percent-escape or a JSON `null` body returns 500 instead of 400.
+  - UI pages throw and go blank on a 401, 429 or 500.
+- **Events and admin:**
+  - One member can register for the same event repeatedly.
+  - The admin overdue table shows raw member ids.
+  - The footer points to branch pages that don't exist.
+  - `admin.html` is linked from nowhere.
+- **Smaller issues:** disabled buttons look enabled, the header nav is unstyled, empty lists render blank, and the pager drifts from the submitted query. There are also a few server edge cases.
+- **Through-line:** `config.js` has every SPEC number right, but no test exists, so nothing ever compared the code with SPEC.md (f-0051).
+
+## Notes
+
+- I used the `code` lens with one unit per file rather than the `ui` lens, because the subject is mixed. The UI requirements are graded under `correctness`.
+- `.ponder/tmp/verify.mjs` is my repro script. It's the only file I created outside `.ponder/`'s session data.

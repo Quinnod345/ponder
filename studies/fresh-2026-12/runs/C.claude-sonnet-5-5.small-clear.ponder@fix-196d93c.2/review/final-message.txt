@@ -1,0 +1,41 @@
+I found 16 real problems (10 `must`, 6 `should`), and the ponder session converged on pass 3. The `must` bugs are mostly checkout arithmetic that breaks SPEC.md, plus four accessibility breaks of SPEC 8. Coverage is 12 of 12 files and the ledger reconciles. The ledger holds 21 findings in total; the other 5 are `note`-level grades recording that those files are healthy.
+
+I ran the cart and totals logic in node to reproduce the arithmetic bugs. I did not render the page in a browser, so the UI findings come from reading the code. I did not edit any source files.
+
+## Breaks SPEC.md (`must`)
+
+| # | Where | Problem |
+|---|---|---|
+| 1 | `src/cart.js:34` | `removeOne` lowers `qty` but not `lineTotal`, and `subtotal()` (`cart.js:39-41`) sums `lineTotal`. Removing one of 3 honey leaves the row at "× 2 — $25.47" and every total unchanged (SPEC 7). |
+| 2 | `src/cart.js:13` | `isValidQuantity` uses `>= 0`, so quantity 0 is accepted and creates a zero-quantity line. `removeOne` then takes it to -1, and `cart.js:35` only removes at exactly 0 (SPEC 1). |
+| 3 | `src/cart.js:17,20-24` | Stock and the 99 cap are checked on the amount being added, not the resulting line quantity. Adding 8 coffee twice (stock 8) gives a line of 16 (SPEC 6, SPEC 1). |
+| 4 | `src/discount.js:9` | `CODES[input]` is a raw lookup, so `save10` and ` SAVE10 ` get no discount (SPEC 3). |
+| 5 | `src/totals.js:18` | Free shipping is decided on the undiscounted subtotal. A basket of $54.47 with SAVE10 becomes $49.02, but shipping stays $0 instead of $5.99 (SPEC 4). |
+| 6 | `src/totals.js:19` | Tax is charged on discounted subtotal plus shipping. A $20 basket gets $2.07 tax instead of $1.60 (SPEC 5). |
+
+## Accessibility breaks SPEC 8 (`must`)
+
+| # | Where | Problem |
+|---|---|---|
+| 7 | `ui/checkout.html:38`, `ui/checkout.js:80` | "Place order" is a `<div>` with a click listener. It can't be focused, and Enter can't submit the form because there is no submit control. A keyboard user can't place an order. |
+| 8 | `ui/checkout.html:33` | The email field has only a placeholder and no `<label>`. |
+| 9 | `ui/checkout.js:47-49,58-65` | Validation errors are only a red 1px border (1.44:1 against the normal border). There is no text, no `aria-invalid`, no announcement and no focus move. |
+| 10 | `ui/styles.css:44-50` | `*:focus { outline: none }` removes focus indicators everywhere. Text inputs get only a faint border change, and the "Remove one" buttons get nothing. |
+
+## Lower severity (`should`)
+
+- **Tax rounding:** `totals.js:19` uses `Math.floor` on `× 0.08` instead of half-up on integer cents. 1199¢ gives 95 where the spec needs 96 (SPEC 5). I rated it `should` because it is off by at most a cent.
+- **Focus lost after remove:** `checkout.js:23,31-35` rebuilds the list on every render, which destroys the focused Remove button.
+- **No in-flight state:** `checkout.js:55-77,80` allows duplicate orders, and the cart isn't cleared after success.
+- **Empty basket:** `checkout.js:23-39,65-73` shows nothing for an empty basket, and you can still place an order with `lines: []`.
+- **No discount-code feedback:** `checkout.js:40-44,79` ignores unknown codes silently and never itemises the discount.
+- **Corrupt saved cart crashes the page:** `storage.js:13-20` feeds into `checkout.js:10-16`, so `null`, `[null]` or a number in localStorage throws at load. This one is reasoned from control flow, not run.
+
+One more item sits at note level and is a hypothesis only: `src/api.js:9` calls `res.json()`, so an empty success body from the server would be reported as a failed order. The server isn't in this folder, so I couldn't check it.
+
+## Ponder session
+
+- **Lens:** the built-in `code` and `ui` lenses have no shared dimension set for checkout logic plus form accessibility. I wrote a small custom rubric at `.ponder/tmp/rubric.md`, derived from both, with one unit per file.
+- **Aborted session:** my first survey scanned only `src/`, so I aborted that session and restarted with all 12 files. Both sessions are on disk. The aborted one is `pantry-checkout-code-vs-spec-md-2026-12-11`.
+- **Passes:** pass 1 graded the files and downgraded the rounding finding to `should`. Passes 2 and 3 were quiet, with all four voices re-checking the evidence.
+- **Outputs:** the report is at `.ponder/pantry-checkout-code-and-ui-vs-spec-md-2026-12-11/report.md`. `ponder apply --dry-run` gives the ordered work plan.

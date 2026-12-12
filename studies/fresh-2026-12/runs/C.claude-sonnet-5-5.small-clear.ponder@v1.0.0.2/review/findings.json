@@ -1,0 +1,242 @@
+{
+  "findings": [
+    {
+      "title": "Quantity 0 is accepted as valid, SPEC says 1 to 99",
+      "detail": "isValidQuantity uses qty >= 0, so addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0. Confirmed by running it: the cart holds [{sku:'oats-1kg', qty:0, lineTotal:0}]. SPEC.md requirement 1 says each line has a whole-number quantity from 1 to 99. A zero-quantity line is then rendered as 'Rolled oats × 0' and sent to the order API.",
+      "file": "src/cart.js:12-14, src/cart.js:17",
+      "severity": "must",
+      "recommendation": "Change the lower bound to qty >= 1 so addItem rejects 0 with the existing RangeError.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "module.src.cart",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Adding to an existing line checks only the added quantity, so a line can exceed stock (and 99)",
+      "detail": "addItem calls checkStock(product, qty) with the quantity being added, then line.qty += qty. It never checks the resulting line quantity. Confirmed by running it: coffee-250 has stock 8, two addItem calls of 5 leave one line with qty 10. SPEC.md requirement 6 says a line never holds more than the stock 'however the items were added', and requirement 1 caps a line at 99, which the same merge can also exceed for any product with stock above 99. The storage reload path in ui/checkout.js:10-16 goes through the same function, so duplicate saved lines for one sku get the same hole.",
+      "file": "src/cart.js:20-24, src/inventory.js:4-8",
+      "severity": "must",
+      "recommendation": "Compute next = (line ? line.qty : 0) + qty before mutating, validate next against 1..99, and call checkStock(product, next).",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "module.src.cart",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "removeOne lowers qty but leaves lineTotal stale, so prices and totals do not follow",
+      "detail": "removeOne does line.qty -= 1 and never recomputes line.lineTotal, which subtotal() sums. Confirmed by running it: 3 x honey-340 (2547), after removeOne the line is {qty:2, lineTotal:2547} and subtotal stays 2547. The page then shows 'Wildflower honey × 2 — $25.47' and charges for three. SPEC.md requirement 7 says the prices and totals follow. Only removing the last unit looks right, because the line is deleted.",
+      "file": "src/cart.js:31-37, src/cart.js:39-41",
+      "severity": "must",
+      "recommendation": "After decrementing, set line.lineTotal = line.qty * cart.catalog[sku].priceCents, or derive line totals inside subtotal() instead of storing them.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "module.src.cart",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Discount codes are matched case-sensitively and without trimming",
+      "detail": "lookupCode does CODES[input], an exact key lookup. Confirmed by running it: lookupCode('save10') and lookupCode(' SAVE10 ') both return null. SPEC.md requirement 3 says codes are matched case-insensitively, ignoring spaces before and after. A customer typing 'save10' or pasting a code with a trailing space silently gets no discount, and no message says why (see the invalid-code finding on ui/checkout.js).",
+      "file": "src/discount.js:7-10",
+      "severity": "must",
+      "recommendation": "Normalise with input.trim().toUpperCase() before the lookup, and guard with Object.hasOwn so inherited keys such as 'constructor' do not match.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "module.src.discount",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+      "detail": "orderTotals computes discounted but passes raw to shippingFor. Confirmed by running it: 13 x oats = $51.87, SAVE10 gives a discounted subtotal of $46.68, and shipping comes out $0.00 when SPEC.md requirement 4 says free shipping needs the discounted subtotal to be $50.00 or more, so it should be $5.99. A SAVE10 order between $50.00 and $55.55 ships free by mistake.",
+      "file": "src/totals.js:9-12, src/totals.js:16-18",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code).",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "module.src.totals",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Tax is charged on shipping as well as on the discounted subtotal",
+      "detail": "tax = (discounted + shipping) * TAX_RATE. SPEC.md requirement 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Confirmed by running it: a $2.75 order with $5.99 shipping returns tax 69 cents, where 8% of $2.75 is 22 cents. Every order with paid shipping is over-taxed by about 48 cents.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Base the tax on discounted only, then add shipping to the total afterwards.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "module.src.totals",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Tax is floored with floating-point maths instead of rounded half-up to the cent",
+      "detail": "Math.floor(x * 0.08) truncates every fractional cent instead of rounding half-up. SPEC.md requirement 5 says rounded half-up to the cent. For a $11.99 discounted subtotal the exact tax is 95.92 cents, which half-up makes 96, and the code gives 95. Checking every base from 1 to 10000 cents, floor and half-up disagree for 4800 of them, so roughly half of all orders are one cent low. The rate is also held as the float 0.08 rather than an integer percentage, which SPEC.md requirement 2 (integer cents) discourages, although no float error was found at any base tested.",
+      "file": "src/totals.js:7, src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer arithmetic: tax = Math.floor((discounted * 8 + 50) / 100), with the rate kept as an integer percentage.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "module.src.totals",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Corrupt or unexpected saved cart data crashes the page at load",
+      "detail": "loadLines returns whatever JSON.parse produces, with no check that it is an array of {sku, qty} objects. ui/checkout.js:10 then runs for (const { sku, qty } of loadLines()) outside the try/catch that only wraps addItem. A stored value of {} or 5 throws 'not iterable', and [null] throws when destructuring null. The module script dies before render() runs, so the visitor sees a page with no summary or totals and no message, and nothing clears the bad key.",
+      "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+      "severity": "should",
+      "recommendation": "Return [] unless Array.isArray(parsed), filter to entries with a string sku and an integer qty, and remove the key when the data is invalid.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "module.src.storage",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Email field has no visible label, only a placeholder",
+      "detail": "Name and discount code have <label for=...> elements but the email input has only placeholder='Email address'. SPEC.md requirement 8 says every field has a visible label. The placeholder vanishes as soon as the user types, and a placeholder is not a reliable accessible name, so a screen reader user and a user returning to check the value both lose the field's purpose.",
+      "file": "ui/checkout.html:30-36",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> above the input, as the other two fields have, and keep or drop the placeholder.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "module.ui.checkout-html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "'Place order' is a div, so it cannot be reached or activated with the keyboard and the form cannot be submitted",
+      "detail": "The only submit control is <div class=\"place-order\">. A div is not focusable, has no button role and does not respond to Enter or Space, and the form has no submit button, so pressing Enter in a field does nothing either (the JS listens only for a click on the div, ui/checkout.js:80). SPEC.md requirement 8 says everything works with the keyboard alone. A keyboard or screen reader user cannot place an order at all.",
+      "file": "ui/checkout.html:38, ui/checkout.js:80, ui/styles.css:52-60",
+      "severity": "must",
+      "recommendation": "Make it <button type=\"submit\">, attach the handler to the form's submit event with preventDefault, and keep the existing styles on the button.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "module.ui.checkout-html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.97
+      }
+    },
+    {
+      "title": "Validation errors are a red border only: no text, not announced, no aria-invalid, focus not moved",
+      "detail": "showError only adds the class 'invalid', which styles.css turns into a red border colour. There is no message next to the field, no aria-invalid or aria-describedby, and focus stays on the Place order control. SPEC.md requirement 8 says errors are explained in text next to the field and announced to screen reader users. A screen reader user hears nothing after a failed submit, and a colour-blind user may see nothing, since the only difference is a border colour. The email rule also gives the same silent treatment to a missing and a malformed address.",
+      "file": "ui/checkout.js:47-49, ui/checkout.js:58-65, ui/styles.css:40-42",
+      "severity": "must",
+      "recommendation": "For each invalid field add a visible message element (for example 'Enter your full name' or 'Enter an email like <email>'), link it with aria-describedby, set aria-invalid=\"true\", put it in a role=\"alert\" region or live region, and move focus to the first invalid field.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "module.ui.checkout-js",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Pressing 'Remove one' rebuilds the list, so keyboard focus is dropped and nothing announces the change",
+      "detail": "The click handler calls render(), which does list.replaceChildren(...) with newly created buttons. The button that had focus is removed from the DOM, so focus resets to the body and a keyboard user has to tab from the top of the page to remove another item. No live region says the quantity or total changed, so a screen reader user gets no feedback at all.",
+      "file": "ui/checkout.js:21-39, ui/checkout.js:31-35",
+      "severity": "should",
+      "recommendation": "After render, restore focus to the same sku's Remove button (or to the list heading when the line is gone), and announce the change, for example 'Rolled oats quantity now 2' through the existing role=status region.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "module.ui.checkout-js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Place order can be fired repeatedly while pending and the cart is not cleared after success",
+      "detail": "submitOrder has no in-flight state: the control is never disabled, nothing shows that the order is being sent, and a second click sends a second POST while the first is pending, so on a slow connection a customer sees a dead button and clicks again. After success it only sets the status text, leaving the cart in localStorage, the lines on screen and the control active, so a further click places the same order again. The status text is also never cleared, so an earlier 'Thanks!' or error message can sit beside a new validation failure.",
+      "file": "ui/checkout.js:55-77, ui/checkout.js:73",
+      "severity": "should",
+      "recommendation": "Disable the submit button and set aria-busy with a visible 'Placing order...' message while sending, clear the cart and its stored copy on success and show a confirmation state, and clear the status text at the start of each submit.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "module.ui.checkout-js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "An empty cart shows a blank summary and the order can still be submitted",
+      "detail": "With no lines the list is empty, the totals read $0.00 and there is no message or link back to the shop; the page has no control for adding items, so a first-time visitor always lands here. submitOrder does not check cart.lines.length, so with a name and email entered it posts {lines: []} and then says 'Thanks! Your order is on its way.'",
+      "file": "ui/checkout.js:21-45, ui/checkout.js:55-72, ui/checkout.html:19",
+      "severity": "should",
+      "recommendation": "When the cart is empty show 'Your basket is empty' with a link to the shop and disable or refuse submission.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "module.ui.checkout-js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "An unrecognised or mistyped discount code gives no feedback",
+      "detail": "render() passes the field value to orderTotals, and lookupCode returns null for unknown codes, so totals simply do not change. There is no 'code applied' or 'code not recognised' message, and the summary only shows 'Subtotal after discount' with no discount line, so the customer cannot tell whether SAVE10 or FREESHIP took effect. Today this affects every code typed in the wrong case (see the matching finding on src/discount.js).",
+      "file": "ui/checkout.js:40-44, ui/checkout.js:79, ui/checkout.html:21",
+      "severity": "should",
+      "recommendation": "Show a message next to the code field ('SAVE10 applied: 10% off' or 'We don't recognise that code') in a live region, and add a discount row to the totals.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "module.ui.checkout-js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.75
+      }
+    },
+    {
+      "title": "Email check accepts any string containing '@'",
+      "detail": "The rule is value.includes('@'), so '@', 'a@' and 'name@@x' pass and the order goes to the server with an unusable address. The input is type=email but the form has novalidate, so the browser's own check never runs.",
+      "file": "ui/checkout.js:58-64, ui/checkout.html:28",
+      "severity": "could",
+      "recommendation": "Test against a simple pattern such as /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/ and explain the failure in text.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "module.ui.checkout-js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Keyboard focus is removed for every element and the input replacement is a faint 1px colour change",
+      "detail": "'*:focus { outline: none; }' strips the browser focus ring from every element, including the Remove buttons and any future control. Only inputs get a replacement, a border-color change from #767676 to #1a6b3c on a 1px border, which is a weak, colour-only cue. SPEC.md requirement 8 says keyboard focus is always visible. A keyboard user tabbing to a Remove button sees no change at all.",
+      "file": "ui/styles.css:44-50",
+      "severity": "must",
+      "recommendation": "Delete the *:focus rule and add a visible :focus-visible style (for example a 3px solid outline with 2px offset) for inputs, buttons and the submit control.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "module.ui.styles",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    }
+  ]
+}

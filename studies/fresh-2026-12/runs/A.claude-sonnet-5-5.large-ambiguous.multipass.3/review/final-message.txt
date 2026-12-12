@@ -1,0 +1,102 @@
+I read all 40 files and wrote 24 findings to `findings.json`. The app isn't ready to ship. Fourteen findings are marked **must**, nine **should** and one **could**. Each one points to a `file:line`.
+
+I didn't edit any source files. The only commands I ran were read-only `node` checks, which confirmed three of the bugs below. I didn't run the server end to end. The other findings come from reading the code.
+
+**Must fix (the main ones):**
+- **UI and sessions:**
+  - **No UI serving:** the server only handles `/api/*`, so the pages in `ui/` can't be loaded, even though the README says to open `http://localhost:8080/` (`server/app.js:88`).
+  - **No session or data creation:** nothing in the folder creates sessions, members, copies, events or branches. Every member and staff route returns 401 (`server/middleware/auth.js:6`).
+- **Logic bugs against SPEC.md:**
+  - **Pagination:** the first page of results is skipped (`server/routes/books.js:12`).
+  - **Renewals:** the check is inverted, so current loans are refused and overdue ones are renewed (`server/routes/loans.js:31`).
+  - **Hold queue:** it is served newest first (`server/routes/holds.js:16`).
+  - **ISBN check:** it uses the wrong weights. Four real ISBNs I tried were rejected (`server/util/validate.js:23`).
+  - **Search:** it is case-sensitive. `dune` finds nothing for a book titled "Dune" (`server/services/search.js:7`).
+  - **Fines:** a return 3 hours late costs 25¢ (`server/services/fines.js:8`).
+  - **Reminders:** the job always reports `sent: 0`. A missing member can also crash the server (`server/services/notify.js:16`).
+  - **Availability:** it counts copies on the hold shelf as available (`server/services/availability.js:6`).
+  - **Branch hours:** weekday names start at Monday instead of Sunday, so every day is wrong (`server/routes/branches.js:4`).
+- **Accessibility:**
+  - **Dialog:** it doesn't move focus, trap it or close on Escape (`ui/modal.js:4`).
+  - **Result count:** it isn't announced to screen readers (`ui/search.html:19`).
+  - **Place hold:** it's a `<span>`, so it can't be used from the keyboard (`ui/book.html:18`).
+
+**Should and could:**
+- Events are sorted latest first.
+- Malformed JSON returns a 500 instead of a 400.
+- Request bodies have no size limit.
+- A member can register for the same event repeatedly.
+- The search input has no visible label.
+- The loan text colour has too little contrast.
+- Overdue loans are marked by colour only.
+- The admin table has no header cells.
+- The account and admin pages break silently when you aren't signed in.
+- The rate limiter's client map never evicts entries (the one **could**).
+
+Nothing in `ui/` uses `innerHTML` with user data, and `staffNotes` is stripped in `/api/me`. I didn't report either.
+
+---
+
+I re-checked all 24 findings against the code and wrote the updated `findings.json`. It now has 31 findings: 14 **must**, 13 **should** and 4 **could**. I edited no source files.
+
+**What I changed in existing findings**
+- **Reminder job:** I ran it with one loan due in two days. The email was logged but the job returned `{ sent: 0 }`. I toned down the crash claim. It could only happen if a member lookup came back empty, which this code doesn't do today.
+- **Search:** I clarified that both `dune` and `Dune` fail against a book titled "Dune", because only the query is lower-cased.
+- **Malformed input:** I added that a body of valid JSON that isn't an object, such as `null`, also causes a 500. Handlers then throw a TypeError on `req.body.copyId`.
+- **Missing session and data creation:** I added that adding a book creates no copies.
+- **Contrast:** I measured the muted text at 2.17:1. The other palette colours pass.
+- **Error handling in the UI:** I widened this to cover `search.js` and `events.js`, not just `account.js` and `admin.js`. All four parse the response without checking `res.ok`.
+
+**New findings**
+- **Holds never get fulfilled (should):** nothing sets `filledAt` or the `hold-shelf` state. Returned copies go straight back to the shelf, so queues never advance and a member can never re-request a book.
+- **Non-ASCII corruption (should):** request bodies with non-ASCII characters can be corrupted. I reproduced a split `é` turning into `��`.
+- **Non-string book fields (should):** adding a book with a numeric ISBN or title returns a 500. I reproduced both.
+- **Missing branch page (should):** the footer promises branch pages with opening hours. No such page exists, and no UI file calls `/api/branches`.
+- **Reminders (could):** they only run when staff click the button, and clicking twice emails the same people twice.
+- **Due-date display (could):** the account page shows due dates in UTC and the admin page in local time.
+- **Package setup (could):** `package.json` has no tests and no `engines` field.
+
+**What I checked and dropped**
+I found nothing that failed re-verification. The XSS review turned up no issues, and the staff-only checks on admin routes are intact.
+
+---
+
+I did a third pass and updated `findings.json`. It now has 34 findings: 15 **must**, 13 **should** and 6 **could**. I edited no source files.
+
+The biggest new find is that one request can crash the server. `handle()` parses the URL at `server/app.js:57`, outside the `try` that starts at line 65. A request line like `GET // HTTP/1.1` makes `new URL('//', 'http://localhost')` throw `Invalid URL`, which I confirmed. The `createServer` callback at line 88 has no catch, so the unhandled rejection should terminate the process. That would let any unauthenticated client take the service down and wipe the in-memory data. I couldn't confirm the crash against a live server. The sandbox blocked my local connection and temp-file writes, so I stopped there instead of working around it. The finding says so.
+
+**New findings**
+- **Returned loans can be renewed (could):** `renew` never checks `returnedAt`, so a member who knows a closed loan's id can extend it (`server/routes/loans.js:24`).
+- **Display name validation (could):** whitespace-only names are saved as empty, objects become `[object Object]`, and there is no length limit (`server/routes/members.js:17`).
+
+**Changes to existing findings**
+- **Event registration:** this now also covers registering for events that have already passed, not just duplicates.
+- **Search:** I reworded the detail. The old wording was confusing.
+
+I re-checked the rest and nothing else changed. I also looked at the places I had skipped before: the slug generator, the staff route guards, the hold, loan and event routes, and the page scripts in `ui/`. The slug generator handles accents correctly, and every admin route is behind the staff check. The new issues above were the only things I found beyond what I'd already reported.
+
+---
+
+I did a fourth pass and updated `findings.json`. It still has 34 findings, now 15 **must**, 12 **should** and 7 **could**. I didn't find any new problems, and I didn't edit any source files.
+
+This time I ran the route handlers directly instead of only reading them. That confirmed the main logic findings:
+- **Pagination:** with 25 matching books, page 1 returned 5 items, page 2 returned none, and size 50 returned 0 items.
+- **Renewals:** a loan due in 5 days was refused with the "Overdue" error, and a loan 5 days overdue was renewed.
+- **Hold queue:** `nextHolder` returned the later of two holds.
+- **Branch hours:** days 0 and 6 came back as "Monday" and "Sunday".
+- **Event order:** the June event listed before the January one.
+- **Availability:** a book with one hold-shelf, one shelf and one loaned copy showed 2 of 3 available instead of 1 of 3.
+- **Event registration:** the same member got 201 twice, and a 2020 event also accepted a registration.
+- **Display name:** a name of only spaces was saved as an empty string.
+- **Returned loans:** a returned loan was renewed with a 200.
+- **Rate limit:** the 61st request in a minute was refused with a 429.
+
+I added these measured results to each finding's detail.
+
+I also found that `staffNotes` is stripped from `/api/me` as intended, and that the 60-requests-per-minute limit works.
+
+**Changes**
+- **Body decoding:** I lowered the non-ASCII body corruption finding from **should** to **could**. I only reproduced it with a hand-split buffer, and small request bodies usually arrive in one piece.
+- **`//` crash:** this is still checked only by reading the code, plus a direct test that `new URL('//', 'http://localhost')` throws. The sandbox blocked local connections, so I couldn't hit a live server. The finding says so.
+
+I considered and dropped one idea: weak session token entropy. Nothing in the code creates sessions yet, so that would be speculation.

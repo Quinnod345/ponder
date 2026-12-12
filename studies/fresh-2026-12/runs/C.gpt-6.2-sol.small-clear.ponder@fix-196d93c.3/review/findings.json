@@ -1,0 +1,620 @@
+{
+  "findings": [
+    {
+      "title": "Quantity zero creates a cart line",
+      "detail": "Adding zero of a known SKU to an empty cart inserts a line with quantity zero. The minimum is one.",
+      "file": "src/cart.js:12-17, src/cart.js:25-26, SPEC.md:4",
+      "severity": "must",
+      "recommendation": "Require a positive whole number before adding an item.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Repeated additions can exceed stock and the 99-item cap",
+      "detail": "Adding 12 jars of honey and then one more produces quantity 13 with only 12 in stock. With stock of 150, adding 99 and then one produces quantity 100. Restoration uses the same add path, so duplicate saved lines can also break the limits.",
+      "file": "src/cart.js:16-26, src/inventory.js:4-7, ui/checkout.js:9-15, SPEC.md:4, SPEC.md:9",
+      "severity": "must",
+      "recommendation": "Validate the combined line quantity against both limits before changing the cart.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Removing one item keeps its price in the subtotal",
+      "detail": "Removing one of two bags of oats leaves the line at quantity one and 798 cents. The remaining bag should cost 399 cents. The UI reuses the stale line total for the row and checkout totals.",
+      "file": "src/cart.js:31-40, ui/checkout.js:24-34, SPEC.md:10",
+      "severity": "must",
+      "recommendation": "Recompute a surviving line’s total from its new quantity and the unit price.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Unknown product keys can produce non-numeric prices",
+      "detail": "A saved line with SKU toString resolves to a property inherited from the catalog’s prototype. The product guard accepts it, and the absent price produces NaN and a displayed total of $NaN.NaN.",
+      "file": "src/catalog.js:3, src/cart.js:18-26, src/inventory.js:4-7, ui/checkout.js:10-14, SPEC.md:5",
+      "severity": "should",
+      "recommendation": "Require the SKU to be an own catalog entry before reading product data.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "file.src.cart.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Discount matching requires exact case and whitespace",
+      "detail": "The lookup treats extra surrounding spaces and mixed case as part of the key. Entering “ saVE10 ” leaves the full subtotal, and “ freeship ” leaves the shipping charge.",
+      "file": "src/discount.js:7-9, src/discount.js:12-21, ui/checkout.js:40, SPEC.md:6",
+      "severity": "must",
+      "recommendation": "Trim and case-normalize codes at the shared lookup boundary.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "file.src.discount.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Free shipping uses the subtotal before discount",
+      "detail": "Six honey jars cost $50.94 before SAVE10 and $45.85 after it. Shipping comes out free. The discounted subtotal is below $50.00, so shipping should cost $5.99.",
+      "file": "src/totals.js:9-11, src/totals.js:16-18, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal into shippingFor and preserve the FREESHIP override.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Sales tax includes the shipping fee",
+      "detail": "One bag of oats costs $3.99 before shipping. It shows 79¢ in tax with $5.99 shipping, although the correct tax is 32¢. The calculation adds shipping to the taxable amount.",
+      "file": "src/totals.js:18-19, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Calculate tax on the discounted merchandise subtotal alone.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Sales tax rounds down",
+      "detail": "With FREESHIP on one 399¢ bag of oats, tax should round from 31.92¢ to 32¢. The totals return 31¢ because the calculation floors the result.",
+      "file": "src/totals.js:19, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Compute 8% of discounted merchandise and round half-up to whole cents.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "file.src.totals.js",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Malformed saved cart data stops checkout from loading",
+      "detail": "A valid JSON value such as null, an object, or an array containing null survives parsing but throws before the per-line try block can run. Checkout never renders totals or attaches its order handler.",
+      "file": "src/storage.js:13-18, ui/checkout.js:9-15, ui/checkout.js:79-81",
+      "severity": "should",
+      "recommendation": "Check the parsed array shape and validate each entry before destructuring, so malformed entries cannot stop checkout from initializing.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "screen.checkout.restore-error",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Malformed email addresses pass checkout validation",
+      "detail": "A nonempty value such as a@ passes the includes check and is sent with the order. The form opts out of native validation, so the browser’s email constraint does not block it.",
+      "file": "ui/checkout.html:28-33, ui/checkout.js:58-71",
+      "severity": "should",
+      "recommendation": "Use the email field’s typeMismatch validity state along with the required-value check.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "file.ui.checkout.js",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Place order cannot be activated with the keyboard",
+      "detail": "The order action is a plain div with a click handler. It has no tab stop or keyboard activation, and the form has no submit handler.",
+      "file": "ui/checkout.html:28-39, ui/checkout.js:79-80, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Use a submit button and handle the form submit event so Enter and Space can place an order.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "The email input has no persistent visible label",
+      "detail": "Email address appears only as placeholder text, which disappears when the user enters a value. The input has no associated label element.",
+      "file": "ui/checkout.html:30-36, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add a visible Email address label associated with the email input.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "file.ui.checkout.html",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.99
+      }
+    },
+    {
+      "title": "Field errors only change border color",
+      "detail": "Submitting with an empty name or email only adds an invalid CSS class. The focus rule can replace the red border, the field gets no explanatory text, and validation returns without updating the live status.",
+      "file": "ui/checkout.js:47-65, ui/styles.css:40-50, ui/checkout.html:39, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Show a specific error next to each field, associate it with the input, and announce validation errors.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "screen.checkout.invalid",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Remove one buttons have no visible keyboard focus",
+      "detail": "Tabbing onto a Remove one button leaves no author-provided indication of focus, because the universal focus rule removes the outline and the replacement styling targets only inputs.",
+      "file": "ui/styles.css:44-50, ui/checkout.js:28-30, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Restore the native focus indicator or style :focus-visible for all interactive controls.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "file.ui.styles.css",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Removing an item discards keyboard focus",
+      "detail": "Activating Remove one replaces the whole list, including the focused button, even when the same item remains. The render path does not restore focus to the surviving or next logical control.",
+      "file": "ui/checkout.js:21-39, SPEC.md:11",
+      "severity": "should",
+      "recommendation": "Keep the surviving row’s control in the DOM or explicitly move focus to the next logical destination when a row disappears.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "screen.checkout.populated",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Checkout can send duplicate order requests",
+      "detail": "The action stays available and shows no pending feedback while it waits for the order request. Two clicks send two POSTs, and a click after success sends the same order again because the success path only updates the message.",
+      "file": "ui/checkout.js:55-76, ui/checkout.js:80, src/api.js:2-9",
+      "severity": "must",
+      "recommendation": "Expose pending status and block repeated submission while pending. Keep the same order closed after success, and re-enable submission on failure for an explicit retry.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "screen.checkout.pending",
+        "status": "open",
+        "score": 1,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "An empty basket still prompts the user to place an order",
+      "detail": "Opening checkout with no saved items or removing the last line leaves a blank list and a $0.00 total. Place order stays available and sends an empty lines array.",
+      "file": "ui/checkout.html:18-24, ui/checkout.html:38, ui/checkout.js:21-39, ui/checkout.js:55-72, src/totals.js:15",
+      "severity": "should",
+      "recommendation": "Show that the basket is empty and block order submission until it contains an item.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "screen.checkout.empty",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Unrecognized discount codes fail silently",
+      "detail": "Entering an unrecognized code leaves the totals unchanged and provides no feedback at the discount field. The raw unrecognized value is still included in the order request.",
+      "file": "ui/checkout.html:35-36, ui/checkout.js:40-44, ui/checkout.js:67-71, ui/checkout.js:79, src/discount.js:7-14",
+      "severity": "should",
+      "recommendation": "Show a distinct, associated invalid-code message so shoppers can correct or clear the value.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "screen.checkout.promo-unknown",
+        "status": "open",
+        "score": 2,
+        "confidence": 1
+      }
+    },
+    {
+      "title": "Updated totals are silent for screen-reader users",
+      "detail": "Applying a valid promo or removing an item changes totals outside the form status region. Neither change updates a live region, so the new amount is not announced while focus is elsewhere.",
+      "file": "ui/checkout.html:17-25, ui/checkout.html:38-39, ui/checkout.js:31-44, ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Announce a concise summary of the new total after a completed cart edit or recognized promo change.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "screen.checkout.promo-applied",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.98
+      }
+    },
+    {
+      "title": "Checkout entry point and cents contract",
+      "detail": "The README identifies the static checkout entry and the agreed behavior document. Its cents claim was checked against each product module.",
+      "file": "README.md:4-10",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "file.readme.md",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Requirements mapped to product paths",
+      "detail": "The quantity, money, promo, shipping, tax, stock, removal, and form requirements were traced to their respective cart, pricing, or UI paths.",
+      "file": "SPEC.md:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "file.spec.md",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Defines the pass sequence, evidence standard, coverage gate, and convergence conditions used for this review. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/SKILL.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0022",
+        "unit": "file.ponder-skill.skill.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Explains how unit selection and evidence support lead to meaningful coverage. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/_custom-template.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "file.ponder-skill.lenses.custom-template.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes reviewing modules, dependency edges, and resource boundaries. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/architecture.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "file.ponder-skill.lenses.architecture.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Supplies the correctness, errors, boundaries, state, resources, and maintainability rubric used by this session. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/code.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0025",
+        "unit": "file.ponder-skill.lenses.code.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes checking copy across loading, failure, empty, and success states. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/copy.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0026",
+        "unit": "file.ponder-skill.lenses.copy.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes checking documentation claims against actual interfaces and commands. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/docs.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0027",
+        "unit": "file.ponder-skill.lenses.docs.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes grading user flows and their job, entry, exit, and failure paths. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/product.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0028",
+        "unit": "file.ponder-skill.lenses.product.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes boundaries and the difference between parsing and validation. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/security.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0029",
+        "unit": "file.ponder-skill.lenses.security.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes mapping tests to behaviors and checking boundary and failure cases. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/tests.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0030",
+        "unit": "file.ponder-skill.lenses.tests.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Supplies the variant inventory and accessibility and feedback criteria used for checkout. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/lenses/ui.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0031",
+        "unit": "file.ponder-skill.lenses.ui.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes session locking and separating one writer from work done in batches. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/references/harness-notes.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0032",
+        "unit": "file.ponder-skill.references.harness-notes.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Describes each of the four perspectives and the sequential procedure used for this review. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/references/perspectives.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0033",
+        "unit": "file.ponder-skill.references.perspectives.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Defines input and storage shapes, stage ordering, and verification commands. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/references/protocol.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0034",
+        "unit": "file.ponder-skill.references.protocol.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Review reference read",
+      "detail": "Shows a complete example from first grading through convergence and report export. This file supplies review instructions outside the checkout runtime.",
+      "file": "ponder-skill/references/worked-example.md:1",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0035",
+        "unit": "file.ponder-skill.references.worked-example.md",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Request wrapper propagates rejected HTTP responses",
+      "detail": "The wrapper POSTs the order as JSON, throws on a non-success status, and returns the decoded response expected by its caller. The UI catches a rejected request.",
+      "file": "src/api.js:2-10",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0036",
+        "unit": "file.src.api.js",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Catalog prices are cents and stock is whole",
+      "detail": "All five declared products have numeric integer cents and integer stock. Caller lookup behavior is covered in the cart grade.",
+      "file": "src/catalog.js:3-9",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0037",
+        "unit": "file.src.catalog.js",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Formatting preserves cents",
+      "detail": "The formatter derives the whole and fractional components from cents and pads one-digit fractional amounts. Zero, positive, and negative integer cents use consistent formatting.",
+      "file": "src/format.js:4-11",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0038",
+        "unit": "file.src.format.js",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Stock helper rejects overstock for the quantity it receives",
+      "detail": "The helper compares the supplied quantity directly with stock and leaves state unchanged on rejection. The cart call site supplies a per-add quantity, which is recorded under the cart.",
+      "file": "src/inventory.js:4-15",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0039",
+        "unit": "file.src.inventory.js",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Storage I/O failures fall back safely",
+      "detail": "An unavailable store or invalid JSON gives an empty array, and failed saves leave the in-memory state usable. Parsed shape handling is graded under checkout initialization.",
+      "file": "src/storage.js:4-19",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0040",
+        "unit": "file.src.storage.js",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Decorative basket art is hidden from assistive technology",
+      "detail": "The SVG supplies the basket drawing and the HTML marks it decorative next to the textual basket title.",
+      "file": "ui/checkout.html:11-14",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0041",
+        "unit": "file.ui.icons.basket.svg",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Static structure precedes synchronous cart hydration",
+      "detail": "The page contains the summary headings, definition list, and delivery form even before the module runs. Cart hydration has no remote dependency. Static structure verified from markup.",
+      "file": "ui/checkout.html:16-42",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0042",
+        "unit": "screen.checkout.initial",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Success is written to the existing status region",
+      "detail": "The UI reports success after the order promise resolves. The status region is present before the update. Re-submission behavior is covered by the order lifecycle finding.",
+      "file": "ui/checkout.js:67-76",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0043",
+        "unit": "screen.checkout.success",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Order failures retain entered details and support retry",
+      "detail": "The rejected-request path leaves input values intact and updates the live status with a failure message and retry instruction. Verified with a stubbed failed fetch.",
+      "file": "ui/checkout.js:73-76",
+      "severity": "note",
+      "recommendation": "",
+      "ponder": {
+        "id": "f-0044",
+        "unit": "screen.checkout.failure",
+        "status": "open",
+        "score": 3,
+        "confidence": 0.95
+      }
+    }
+  ]
+}

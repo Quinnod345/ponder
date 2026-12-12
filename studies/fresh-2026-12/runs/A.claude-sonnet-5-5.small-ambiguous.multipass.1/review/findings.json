@@ -1,0 +1,151 @@
+{
+  "findings": [
+    {
+      "title": "Stock and 99 limits are checked against the added amount, not the resulting line quantity",
+      "detail": "addItem calls checkStock(product, qty) with only the quantity being added, then does line.qty += qty. Running it: adding 8 coffee (stock 8) twice gives a line of 16, and adding 40 oats (stock 40) twice gives 80. Three adds of 40 give 120, above the 99 maximum. The same path restores the cart from storage (ui/checkout.js:10-12), so duplicate saved lines also exceed stock. SPEC 1 and 6 say a line never exceeds 99 or the stock, however items were added.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Compute the resulting quantity (existing line qty + qty) first. Run checkStock and the 1-99 check on that value before mutating the line."
+    },
+    {
+      "title": "Quantity 0 is accepted as valid",
+      "detail": "isValidQuantity uses qty >= 0, but SPEC 1 says the quantity is 1 to 99. Running addItem(cart, 'honey-340', 0) produces the line {sku:'honey-340', qty:0, lineTotal:0}. A saved line with qty 0 is restored the same way (ui/checkout.js:12). The UI then shows 'X × 0' and submits it in the order (ui/checkout.js:71). Clicking 'Remove one' on that line sets qty to -1, because removeOne only removes a line when qty === 0 (cart.js:35), and the line stays in the cart.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Change the lower bound to qty >= 1. Keep removeOne as the only way a line goes to zero, and make its check `<= 0` so a bad line can never go negative."
+    },
+    {
+      "title": "Remove one does not update the line total, so prices and totals do not follow",
+      "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal (cart.js:40) and the UI prints line.lineTotal (ui/checkout.js:27). Running it: 3 honey (2547), then removeOne, gives qty 2 with lineTotal still 2547 and subtotal 2547 (should be 1698). The displayed prices, shipping and tax stay inflated. SPEC 7 requires totals to follow.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Derive line totals from qty * catalog price, either by recomputing lineTotal in removeOne or by dropping the stored lineTotal and computing it in subtotal() and render()."
+    },
+    {
+      "title": "Discount codes are not matched case-insensitively or trimmed",
+      "detail": "lookupCode does CODES[input] on the raw input string. Running applyDiscount(1000, ...): 'save10' and ' SAVE10 ' both return 1000 (no discount), and only 'SAVE10' returns 900. SPEC 3 requires case-insensitive matching that ignores surrounding spaces. The UI passes the raw field value (ui/checkout.js:40 and :70).",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Normalise with String(input).trim().toUpperCase() before the lookup, and use Object.hasOwn (or a Map) so inherited keys never match. Send the normalised code in the order payload too."
+    },
+    {
+      "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+      "detail": "orderTotals calls shippingFor(raw, code), but SPEC 4 says shipping is free when the discounted subtotal is $50.00 or more. Running it: 2 olive oil plus 8 lentils is raw 5100 and discounted 4590 with SAVE10. The result is shipping 0, but it should be 599.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Pass `discounted` to shippingFor."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "The tax base is (discounted + shipping) * TAX_RATE. SPEC 5 says tax is 8% of the discounted subtotal and shipping is not taxed. Running it: 4 lentils (1100) with 599 shipping gives tax 135, but it should be 88.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Compute tax from `discounted` only."
+    },
+    {
+      "title": "Tax is rounded down instead of half-up",
+      "detail": "Math.floor truncates the tax, but SPEC 5 requires half-up rounding to the cent. For example, a discounted subtotal of 1194 has exact tax 95.52, and the code gives 95 where half-up gives 96. (8% of an integer number of cents never lands exactly on a half cent, so the floating-point 0.08 itself is not the problem. Rounding to nearest is.)",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Round to nearest, for example Math.round(discounted * TAX_RATE) or the integer form Math.floor((discounted * 8 + 50) / 100). Keep it separate from the shipping fix above."
+    },
+    {
+      "title": "Place order is a non-focusable div, so the form cannot be used from the keyboard",
+      "detail": "The submit control is <div class=\"place-order\"> with a click listener (ui/checkout.js:80). It has no role or tabindex, so it cannot be tabbed to or activated with Enter or Space. The form has no submit button and several text fields, so pressing Enter in a field submits nothing. SPEC 8 requires everything to work with the keyboard alone. Screen readers also do not announce it as a button.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use <button type=\"submit\">Place order</button> and handle the form's submit event with preventDefault, instead of listening for a click on the div. Style the button in CSS."
+    },
+    {
+      "title": "Keyboard focus indicator is removed",
+      "detail": "`*:focus { outline: none; }` removes focus outlines everywhere. Inputs only change border colour from #767676 to #1a6b3c (styles.css:48-50), which is a very weak cue. The 'Remove one' buttons get no focus style at all. SPEC 8 requires focus to be always visible.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the outline:none rule, or replace it with a clear :focus-visible outline (at least 2px, 3:1 contrast) on all interactive elements."
+    },
+    {
+      "title": "Validation errors have no text and are not announced",
+      "detail": "showError only adds the 'invalid' class, which changes the border colour to red (ui/checkout.js:47-49, styles.css:40-42). There is no message next to the field, no aria-invalid and no aria-describedby, and nothing is announced to screen readers. The only live region (#status, ui/checkout.html:39) is written to only on submit success or failure (ui/checkout.js:73,75), never on validation errors. Colour alone is the only signal, and a focused invalid input shows the green focus border instead of the red one, because input:focus comes after input.invalid in the stylesheet (styles.css:40,48) with equal specificity. SPEC 8 requires text next to the field that is announced.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "For each invalid field, render an error message element (for example 'Enter a valid email address') linked with aria-describedby. Set aria-invalid=\"true\". Put the messages in a role=\"alert\" region or move focus to the first invalid field."
+    },
+    {
+      "title": "Email field has no visible label",
+      "detail": "The name and discount-code inputs have <label for=...>, but the email input has only a placeholder and no label (ui/checkout.html:33). The placeholder disappears when the user types and is not a reliable accessible name. SPEC 8 requires every field to have a visible label.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add <label for=\"email\">Email address</label> before the input, matching the other fields."
+    },
+    {
+      "title": "An empty cart can be submitted as an order",
+      "detail": "submitOrder only validates name and email, and never checks cart.lines.length (ui/checkout.js:55-72). With nothing in the basket it still POSTs {lines: []} to /api/orders and shows 'Thanks! Your order is on its way.' (:73).",
+      "file": "ui/checkout.js:55",
+      "severity": "should",
+      "recommendation": "Return early with a visible message when the cart is empty, and disable Place order while the cart is empty."
+    },
+    {
+      "title": "No guard against double submission",
+      "detail": "submitOrder has no in-flight flag or disabled state, so a double click or repeated Enter sends two POSTs to /api/orders. sendOrder also sends no idempotency key (src/api.js:2-7), so the 'Please try again' failure message (ui/checkout.js:75) can also lead to a duplicate order.",
+      "file": "ui/checkout.js:66",
+      "severity": "should",
+      "recommendation": "Disable the submit button (and ignore re-entry) while the request is in flight. Consider sending an idempotency key and enforcing it on the server."
+    },
+    {
+      "title": "Cart is not cleared after a successful order",
+      "detail": "After sendOrder succeeds, only the status text is set (ui/checkout.js:73). cart.lines is untouched and saveCart is not called. The basket still shows the ordered items, and the saved cart in localStorage restores them on the next visit (ui/checkout.js:10), so the same order can be placed again.",
+      "file": "ui/checkout.js:73",
+      "severity": "should",
+      "recommendation": "On success, empty cart.lines, call saveCart(cart) and render()."
+    },
+    {
+      "title": "Restoring the cart from localStorage can crash the page on malformed data",
+      "detail": "loadLines returns JSON.parse(raw) with no validation (src/storage.js:16). In ui/checkout.js:10 the destructuring `for (const { sku, qty } of loadLines())` sits outside the try block. If the stored value is not an array, or contains null, the loop throws at module load and the rest of the checkout script (render, handlers) never runs. Only the addItem call inside the loop is guarded. The page stays broken until the user clears site data.",
+      "file": "ui/checkout.js:10",
+      "severity": "should",
+      "recommendation": "Have loadLines return [] unless Array.isArray(parsed). Filter entries to objects with a string sku and an integer qty, or move the destructuring inside the try block."
+    },
+    {
+      "title": "Catalog lookup accepts inherited property names such as 'constructor'",
+      "detail": "addItem checks `cart.catalog[sku] == null` (src/cart.js:18-19), but CATALOG is a plain object, so inherited keys resolve. Running addItem(cart, 'constructor', 1) succeeds, creates a line with lineTotal NaN, and orderTotals returns null for subtotal, tax and total. A tampered localStorage entry (ui/checkout.js:10-12) can reach this and show a broken basket named 'Object'. Only the user's own browser is affected, and the server must reject unknown SKUs anyway.",
+      "file": "src/cart.js:18",
+      "severity": "could",
+      "recommendation": "Use Object.hasOwn(cart.catalog, sku) or build the catalog as a Map or Object.create(null)."
+    },
+    {
+      "title": "Email validation only checks for an '@'",
+      "detail": "The form uses novalidate and the custom check is `value.includes('@')` (ui/checkout.js:60). Inputs such as '@' or 'a@' pass, which leads to undeliverable order confirmations.",
+      "file": "ui/checkout.js:60",
+      "severity": "could",
+      "recommendation": "Use a stricter check such as a simple regex (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/), and validate again on the server."
+    },
+    {
+      "title": "Focus is lost after clicking 'Remove one'",
+      "detail": "The click handler calls render(), which replaces all list items with replaceChildren (ui/checkout.js:23,34). The focused button is destroyed, so keyboard and screen-reader users drop back to the start of the page after every removal, and nothing announces the change.",
+      "file": "ui/checkout.js:31",
+      "severity": "could",
+      "recommendation": "After rendering, move focus to the next remove button or to the list heading. Announce the change in the status region, for example 'Removed one Rolled oats'."
+    },
+    {
+      "title": "An unrecognised discount code is silently ignored",
+      "detail": "A mistyped code such as 'SAVE1O' makes lookupCode return null (src/discount.js:9), applyDiscount returns the subtotal unchanged, and the page shows no message (ui/checkout.js:40,79). The customer gets no feedback that the code did not apply, and may place the order believing they have a discount. SPEC 8 says errors are explained in text next to the field.",
+      "file": "ui/checkout.js:79",
+      "severity": "could",
+      "recommendation": "When the code field is non-empty and lookupCode returns null, show a text message next to the field (linked with aria-describedby and announced), and say when a valid code has been applied."
+    },
+    {
+      "title": "Checkout under 'Delivery details' collects no delivery address and no payment details",
+      "detail": "The form is headed 'Delivery details' (ui/checkout.html:29) but has only name, email and discount code (lines 30-36). The order payload sent to /api/orders contains only name, email, code and lines (ui/checkout.js:67-72). There is no address, phone, delivery slot or payment field, yet the success message says 'Your order is on its way.' (ui/checkout.js:73). SPEC.md does not list these either, so they may be handled elsewhere, such as saved account details or a later payment step. That is not visible in this folder, so please confirm it.",
+      "file": "ui/checkout.html:29",
+      "severity": "should",
+      "recommendation": "Confirm where the delivery address and payment are captured. If they are meant to be on this page, add labelled, validated fields for them (meeting SPEC 8) and include them in the payload. If not, change the heading and the success message so they don't promise delivery."
+    },
+    {
+      "title": "No automated tests for the pricing and cart logic",
+      "detail": "The folder has no test files or test setup (only README.md, SPEC.md, src/ and ui/), yet the money rules in SPEC 3-7 are broken in several places (see the findings above).",
+      "file": "README.md:6",
+      "severity": "could",
+      "recommendation": "Add unit tests covering each SPEC item (stock accumulation, remove one, code matching, shipping threshold, tax base and rounding) and run them before launch."
+    }
+  ]
+}

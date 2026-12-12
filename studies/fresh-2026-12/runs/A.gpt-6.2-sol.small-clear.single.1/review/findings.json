@@ -1,0 +1,144 @@
+{
+  "findings": [
+    {
+      "title": "Adding zero creates a cart line with an invalid quantity",
+      "detail": "SPEC.md:4 requires a quantity of 1 through 99. The validator accepts zero, and adding zero of a known SKU to a new cart creates a line with quantity 0. Removing one from that line leaves quantity -1.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Require each add quantity to be a whole number of at least 1 before creating or updating a line."
+    },
+    {
+      "title": "Repeated adds can take a line above 99 units",
+      "detail": "The 99-unit limit in SPEC.md:4 is checked against each add separately. With stock of 150, adding 99 units and then 1 unit produces a line with quantity 100.",
+      "file": "src/cart.js:23",
+      "severity": "must",
+      "recommendation": "Check that the existing quantity plus the incoming quantity is at most 99 before updating the line."
+    },
+    {
+      "title": "Repeated adds can take a line above available stock",
+      "detail": "SPEC.md:9 requires stock to cover the full line. The stock check receives only the incoming quantity, so adding 8 bags of coffee and then 1 more succeeds with only 8 in stock. Cart restoration also calls addItem for each saved entry, so repeated saved entries can cause the same result.",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Check stock against the resulting line quantity before modifying the cart."
+    },
+    {
+      "title": "Removing one unit leaves the line price and totals stale",
+      "detail": "When units remain, removeOne changes the quantity but leaves lineTotal at its old value. For example, reducing two bags of oats to one still displays a line price and subtotal of $7.98 instead of $3.99. The subtotal feeds shipping, tax, and the final total, contrary to SPEC.md:10.",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "Recalculate the surviving line's price from its new quantity and unit price so all totals reflect the removal."
+    },
+    {
+      "title": "Discount codes fail with lowercase letters or surrounding spaces",
+      "detail": "SPEC.md:6 requires case-insensitive, trimmed matching. Lookup uses the input verbatim, so entering \" save10 \" leaves the subtotal unchanged and entering \" freeship \" leaves shipping in place on orders below the free-shipping threshold.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Trim and uppercase the code at the shared lookup so percentage discounts and shipping waivers use the same matching rules."
+    },
+    {
+      "title": "Free-shipping eligibility uses the subtotal before discount",
+      "detail": "SPEC.md:7 sets the $50.00 threshold on the discounted subtotal. Six jars of honey cost $50.94 and drop to $45.85 with SAVE10, but the checkout still shows free shipping because it passes the original subtotal.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Pass the discounted subtotal to the shipping calculation and retain the FREESHIP override."
+    },
+    {
+      "title": "Shipping is included in the taxable amount",
+      "detail": "SPEC.md:8 taxes only the discounted subtotal. The calculation adds shipping to that amount. One $2.75 bag of lentils with $5.99 shipping shows $0.69 tax when the tax should be $0.22.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use the discounted subtotal as the entire taxable base."
+    },
+    {
+      "title": "Tax is rounded down instead of half-up",
+      "detail": "The tax calculation floors fractional cents, contrary to SPEC.md:8. One $3.99 bag of oats with FREESHIP has 31.92 cents of tax before rounding, but checkout shows $0.31 instead of $0.32 even with shipping already zero.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Round the 8% tax to the nearest cent with explicit half-up arithmetic on integer cents."
+    },
+    {
+      "title": "Malformed saved cart data stops checkout from initializing",
+      "detail": "loadLines returns any successfully parsed JSON from local storage. A saved object or null throws when checkout tries to iterate it, and an array containing null throws during destructuring before the per-line catch. The module stops before rendering totals or wiring up checkout controls.",
+      "file": "ui/checkout.js:10",
+      "severity": "must",
+      "recommendation": "Accept only an array as the stored cart and skip malformed entries before destructuring them. Continue restoring valid entries."
+    },
+    {
+      "title": "An inherited catalogue key can produce invalid prices",
+      "detail": "The catalogue is a plain object. A saved SKU such as \"constructor\" resolves to an inherited property, gets past the unknown-product and stock checks, and creates a line with NaN for its price. This violates the integer-cents requirement in SPEC.md:5.",
+      "file": "src/cart.js:18",
+      "severity": "must",
+      "recommendation": "Require the SKU to be an own property of the catalogue before looking up its price or checking stock."
+    },
+    {
+      "title": "The email field has no persistent visible label",
+      "detail": "The email field relies on placeholder text, which disappears when the shopper types. SPEC.md:11 requires a visible label for every field.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add a visible Email address label associated with the email input."
+    },
+    {
+      "title": "Keyboard users cannot place an order",
+      "detail": "Place order is a div without native button semantics or keyboard focus. Checkout registers only a click handler on that div at ui/checkout.js:80, and the form has no submit button. A keyboard shopper cannot activate the order action required by SPEC.md:11.",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use a native submit button and handle the form's submit event so standard keyboard activation works."
+    },
+    {
+      "title": "Field errors rely on color and are never announced",
+      "detail": "showError only adds a class that changes the input border color at ui/styles.css:40. A failed validation returns without displaying an explanation by the field, marking the field invalid for assistive technology, or updating the live status. This breaks SPEC.md:11.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "Show a specific message beside each invalid field, associate it with the input, set aria-invalid, and announce the validation errors."
+    },
+    {
+      "title": "The Remove one buttons have no visible keyboard focus",
+      "detail": "The global focus rule suppresses the browser outline. Only inputs get a replacement focus style, leaving the basket's native Remove one buttons without a visible focus indicator required by SPEC.md:11.",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Keep the native focus outline or add a visible focus indicator for every interactive control."
+    },
+    {
+      "title": "Removing an item discards keyboard focus",
+      "detail": "Activating a Remove one button calls render, which replaces the entire list, including the focused button. Even when that line remains, its replacement gets no focus, interrupting repeated keyboard removal.",
+      "file": "ui/checkout.js:23",
+      "severity": "should",
+      "recommendation": "Keep focus on the same button when its line remains. When a line disappears, move focus to a nearby removal button or the order summary."
+    },
+    {
+      "title": "Malformed email addresses pass checkout validation",
+      "detail": "The form disables native validation, and the custom check accepts any nonempty email value containing an at sign. With a valid name, entering \"@\" sends that value to the order endpoint instead of showing a correction by the email field.",
+      "file": "ui/checkout.js:60",
+      "severity": "should",
+      "recommendation": "Use the email input's validity state to detect a malformed address and show an associated field error before sending the order."
+    },
+    {
+      "title": "Checkout can submit an empty basket",
+      "detail": "After the last item is removed, the summary shows $0.00 but offers the same Place order action. With valid contact details, that action posts an empty lines array without telling the shopper that the basket is empty.",
+      "file": "ui/checkout.js:67",
+      "severity": "should",
+      "recommendation": "Show an empty-basket message and prevent order submission until at least one item is present."
+    },
+    {
+      "title": "Repeated clicks can submit the same order more than once",
+      "detail": "The Place order control remains active while the request is pending. Two clicks before the first response send two identical POST requests. After success, the form and action remain available with the same basket.",
+      "file": "ui/checkout.js:67",
+      "severity": "should",
+      "recommendation": "Guard against overlapping submissions, show a pending state, and transition to a confirmation state after success. Restore the action if the request fails."
+    },
+    {
+      "title": "Unrecognized discount codes receive no feedback",
+      "detail": "Typing an unsupported code simply triggers a totals refresh. The code stays in the field and can be submitted, but the checkout never tells the shopper it was unrecognized or that the displayed price excludes any discount from it.",
+      "file": "ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Use the shared code lookup to show and announce a message beside the discount field when an entered code is unrecognized."
+    },
+    {
+      "title": "Basket and total changes are silent for screen reader users",
+      "detail": "Removing an item or entering a discount replaces the basket rows or changes the price text without updating a live region. A screen reader user who stays on the control gets no announcement of the resulting basket quantity or total.",
+      "file": "ui/checkout.js:40",
+      "severity": "could",
+      "recommendation": "Announce the relevant quantity and total changes through a concise polite status message."
+    }
+  ]
+}

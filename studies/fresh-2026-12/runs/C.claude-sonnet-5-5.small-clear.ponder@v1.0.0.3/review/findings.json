@@ -1,0 +1,326 @@
+{
+  "findings": [
+    {
+      "title": "Quantity 0 is accepted although SPEC requires 1 to 99",
+      "detail": "isValidQuantity uses `qty >= 0`, so addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0 (cart.js:26). The same function is used when restoring saved lines, so a stored qty of 0 renders as '× 0'. removeOne on such a line drives qty to -1 and the `=== 0` removal test at cart.js:35 never fires.",
+      "file": "src/cart.js:12-14, src/cart.js:26, SPEC.md:4",
+      "severity": "must",
+      "recommendation": "Change the lower bound at cart.js:13 to `qty >= 1`; a line only ever leaves the cart through removeOne.",
+      "ponder": {
+        "id": "f-0001",
+        "unit": "spec.1.quantities",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Repeated adds push a line past 99 because only the increment is range-checked",
+      "detail": "addItem validates the quantity being added, then does `line.qty += qty` (cart.js:23) with no check on the merged total. Executed: adding 40 oats three times (each add passes the 99 and stock checks on its own) leaves one line of 120. SPEC says each line holds 1 to 99. With today's catalogue (max stock 40) the breach exists only because of the stock bug in f-0009, but the cap itself is not enforced on the merged line, and restock() in inventory.js can raise stock above 99.",
+      "file": "src/cart.js:16-24, SPEC.md:4",
+      "severity": "must",
+      "recommendation": "In addItem compute `const next = (line?.qty ?? 0) + qty` and run isValidQuantity(next) and checkStock(product, next) on it before mutating (the same change fixes f-0009). Done when the second add of 40 oats throws RangeError and the line stays at 40.",
+      "ponder": {
+        "id": "f-0002",
+        "unit": "spec.1.quantities",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Money stays in integer cents end to end",
+      "detail": "Catalogue prices are integer cents (catalog.js:4-8), lineTotal is an integer product (cart.js:24,26), the percent discount is rounded to whole cents (discount.js:16), and formatCents splits with floor and modulo (format.js:7). Tax computes through a 0.08 float but the result is floored to an integer before it is stored. Checked: no dollar float is stored or summed. The tax rounding itself is graded under spec.5.tax.",
+      "file": "src/catalog.js:4-8, src/format.js:4-8, src/discount.js:16",
+      "severity": "note",
+      "recommendation": "No change needed for clause 2.",
+      "ponder": {
+        "id": "f-0003",
+        "unit": "spec.2.money",
+        "status": "open",
+        "score": 4,
+        "confidence": 0.85
+      }
+    },
+    {
+      "title": "Discount codes are matched exactly, so 'save10' and ' SAVE10 ' do nothing",
+      "detail": "lookupCode does `CODES[input]` on the raw string (discount.js:9). SPEC requires case-insensitive matching ignoring spaces before and after. A shopper typing 'save10' or pasting 'SAVE10 ' with a trailing space silently gets no discount, and the checkout form also posts the untrimmed value to the server (checkout.js:70).",
+      "file": "src/discount.js:7-10, ui/checkout.js:70, SPEC.md:6",
+      "severity": "must",
+      "recommendation": "Normalise in lookupCode with `const key = String(input ?? '').trim().toUpperCase()` and look up with Object.hasOwn(CODES, key); send the normalised code from checkout.js:70.",
+      "ponder": {
+        "id": "f-0004",
+        "unit": "spec.3.discount-codes",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "An unrecognised or mistyped code gives no feedback",
+      "detail": "The code field re-renders totals on input (checkout.js:79) but nothing says whether the code was accepted: an unknown code just leaves totals unchanged, and a valid code shows no discount line. A shopper cannot tell a typo from a working code.",
+      "file": "ui/checkout.js:40-44, ui/checkout.js:79, ui/checkout.html:35-36",
+      "severity": "should",
+      "recommendation": "Show a text note under the code field in the status region: 'SAVE10 applied' or 'Code not recognised', driven by lookupCode.",
+      "ponder": {
+        "id": "f-0005",
+        "unit": "spec.3.discount-codes",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    },
+    {
+      "title": "Free-shipping threshold is tested on the undiscounted subtotal",
+      "detail": "orderTotals calls shippingFor(raw, code) with the raw subtotal (totals.js:18). SPEC says free when the discounted subtotal is $50.00 or more. Executed: olive oil x3 plus honey x1 is 5199; with SAVE10 the discounted subtotal is 4679, so shipping should be 599, but the code returns 0 because 5199 >= 5000.",
+      "file": "src/totals.js:9-12, src/totals.js:18, SPEC.md:7",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code) at totals.js:18.",
+      "ponder": {
+        "id": "f-0006",
+        "unit": "spec.4.shipping",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Tax is charged on shipping as well as the discounted subtotal",
+      "detail": "The tax base is `(discounted + shipping)` (totals.js:19). SPEC says tax is 8% of the discounted subtotal and shipping is not taxed. A single 1199 coffee at 599 shipping is taxed on 1798 instead of 1199.",
+      "file": "src/totals.js:19, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Base the tax on `discounted` alone.",
+      "ponder": {
+        "id": "f-0007",
+        "unit": "spec.5.tax",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Tax is floored instead of rounded half-up, through a float multiply",
+      "detail": "`Math.floor(x * 0.08)` truncates, so 1199 * 8% = 95.92 becomes 95 where half-up gives 96. The 0.08 float constant can also land a hair under or over an exact cent boundary before the floor.",
+      "file": "src/totals.js:7, src/totals.js:19, SPEC.md:8",
+      "severity": "must",
+      "recommendation": "Replace totals.js:19 with `const tax = Math.floor((discounted * 8 + 50) / 100);` and delete TAX_RATE at line 7 (this also fixes f-0007's tax base). Done when a lone 1199 coffee yields tax 96.",
+      "ponder": {
+        "id": "f-0008",
+        "unit": "spec.5.tax",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.9
+      }
+    },
+    {
+      "title": "Stock is checked against the quantity being added, not the line total",
+      "detail": "addItem calls checkStock(product, qty) with the increment only (cart.js:20). Adding 8 coffee (stock 8) and then 1 more passes both times and leaves a line of 9. The restore path in checkout.js:10-16 calls addItem per saved line, so two saved lines for the same sku also exceed stock. SPEC says never, however the items were added.",
+      "file": "src/cart.js:20-23, src/inventory.js:4-8, ui/checkout.js:10-16, SPEC.md:9",
+      "severity": "must",
+      "recommendation": "Check stock against `(line?.qty ?? 0) + qty` before mutating, in the same change as the 99 cap.",
+      "ponder": {
+        "id": "f-0009",
+        "unit": "spec.6.stock",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Remove one lowers qty but leaves lineTotal and therefore every total stale",
+      "detail": "removeOne does `line.qty -= 1` (cart.js:34) and never recomputes lineTotal, which is only set in addItem (cart.js:24,26). subtotal() sums lineTotal (cart.js:40) and the list shows it (checkout.js:27), so after a remove the quantity drops while the price, subtotal, shipping, tax and total do not. Only removing the last unit changes totals, because the line disappears.",
+      "file": "src/cart.js:31-37, src/cart.js:39-41, ui/checkout.js:27, SPEC.md:10",
+      "severity": "must",
+      "recommendation": "Stop storing lineTotal: compute `line.qty * cart.catalog[line.sku].priceCents` inside subtotal() (cart.js:40) and in render (checkout.js:27), then drop the lineTotal assignments at cart.js:24,26. Done when removing one unit of a 2-unit line halves that line's price and the total.",
+      "ponder": {
+        "id": "f-0010",
+        "unit": "spec.7.remove-one",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "The email field has only a placeholder, no visible label",
+      "detail": "Name and discount code have <label for> elements (checkout.html:30,35), but the email input carries only placeholder='Email address' (checkout.html:33). The placeholder disappears on typing, so a user checking their entry has no label, and SPEC says every field has a visible label.",
+      "file": "ui/checkout.html:33, ui/checkout.html:30-31, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Add `<label for=\"email\">Email address</label>` before the input and drop the placeholder or keep it as an example only.",
+      "ponder": {
+        "id": "f-0011",
+        "unit": "spec.8.labels",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Validation errors are a red border only: no text, not announced, no focus move",
+      "detail": "showError only adds the class `invalid` (checkout.js:47-49), which styles a 1px border red (styles.css:40-42). There is no message text next to the field, no aria-invalid or aria-describedby, and focus is not moved to the first bad field, so screen reader users get nothing and sighted users get a colour-only cue. The `input:focus` rule at styles.css:48-50 has the same specificity and comes later, so a focused invalid field shows the green focus colour instead of red. The status region exists (checkout.html:39) but is not used for validation.",
+      "file": "ui/checkout.js:47-49, ui/checkout.js:55-65, ui/styles.css:40-50, ui/checkout.html:39, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Give each field a message element, set aria-invalid and aria-describedby to it, write the text ('Enter your full name', 'Enter a valid email address'), focus the first invalid field, and mention the count in the role=status region.",
+      "ponder": {
+        "id": "f-0012",
+        "unit": "spec.8.errors",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "Place order is a div: not focusable, not a button, Enter in a field does not submit",
+      "detail": "The only submit control is `<div class=\"place-order\">` (checkout.html:38) wired with a click listener (checkout.js:80). It has no tabindex, no role and no key handler, so a keyboard-only user cannot place an order and a screen reader does not announce a button. The form has two text fields and no submit button, so implicit Enter submission does not work either.",
+      "file": "ui/checkout.html:38, ui/checkout.js:80, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Replace the div with `<button type=\"submit\">Place order</button>` and handle the form's submit event (preventDefault, then submitOrder) instead of the click listener.",
+      "ponder": {
+        "id": "f-0013",
+        "unit": "spec.8.keyboard",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "`*:focus { outline: none }` removes the focus indicator everywhere",
+      "detail": "styles.css:44-46 strips the outline from every element. Inputs get only a 1px border colour change (styles.css:48-50); the Remove buttons rendered by checkout.js:28-30 get no focus style at all, so a keyboard user cannot see where focus is on them.",
+      "file": "ui/styles.css:44-50, ui/checkout.js:28-30, SPEC.md:11",
+      "severity": "must",
+      "recommendation": "Delete the `*:focus` rule and add `:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }`.",
+      "ponder": {
+        "id": "f-0014",
+        "unit": "spec.8.focus",
+        "status": "open",
+        "score": 1,
+        "confidence": 0.95
+      }
+    },
+    {
+      "title": "No guard while the order is in flight, so a double click posts two orders",
+      "detail": "submitOrder awaits sendOrder (checkout.js:67) with no disabled state, no in-flight flag and no 'Placing order…' text, so a second click or a slow network produces duplicate POSTs to /api/orders.",
+      "file": "ui/checkout.js:55-77, src/api.js:2-10",
+      "severity": "must",
+      "recommendation": "Set a `submitting` flag and disable the button for the duration, writing 'Placing your order…' to the status region, and clear both in a finally block.",
+      "ponder": {
+        "id": "f-0015",
+        "unit": "flow.submit",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.75
+      }
+    },
+    {
+      "title": "An empty basket can be ordered",
+      "detail": "Validation checks only name and email (checkout.js:58-65); cart.lines.length is never tested, so a shopper with an empty basket (everything removed, or a restore that dropped every line) posts `lines: []` to /api/orders and sees 'Thanks! Your order is on its way.'",
+      "file": "ui/checkout.js:55-73",
+      "severity": "should",
+      "recommendation": "At the top of submitOrder return early when cart.lines.length === 0 and write 'Your basket is empty' to the status region. Done when clicking Place order with no lines sends no request.",
+      "ponder": {
+        "id": "f-0016",
+        "unit": "flow.submit",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "A malformed saved cart throws at module load and kills the page",
+      "detail": "loadLines returns whatever JSON.parse gives (storage.js:16) with no shape check. checkout.js:10 destructures `{ sku, qty }` in a for-of outside the try block, so a stored `null`, an object, or an array holding null throws a TypeError, the module stops before render() at line 81, and the page shows empty totals with a dead form.",
+      "file": "src/storage.js:13-20, ui/checkout.js:10-16, ui/checkout.js:81",
+      "severity": "should",
+      "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to entries that are objects; or move the destructuring inside the try.",
+      "ponder": {
+        "id": "f-0017",
+        "unit": "flow.restore",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "Removing a line rebuilds the list, dropping keyboard focus and not announcing the new totals",
+      "detail": "The Remove click calls render(), which replaceChildren()s the whole list (checkout.js:23,34), so the focused button is destroyed and focus falls to the body. The totals change silently: the totals dl is not a live region. A keyboard or screen-reader user loses their place after every remove.",
+      "file": "ui/checkout.js:23-35, ui/checkout.html:20-25",
+      "severity": "should",
+      "recommendation": "After render, move focus to the next remove button (or the list heading when the cart is empty) and announce 'Removed one X, total $Y' through the existing role=status element.",
+      "ponder": {
+        "id": "f-0018",
+        "unit": "flow.cart-list",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "An empty basket renders a blank list and a $0.00 summary with no message",
+      "detail": "With no lines, render() produces an empty <ul> and zeros in the totals (totals.js:15, checkout.js:23-44). Nothing says the basket is empty, and the form below still invites the user to place an order.",
+      "file": "ui/checkout.js:21-44, src/totals.js:15, ui/checkout.html:19",
+      "severity": "could",
+      "recommendation": "When cart.lines is empty show 'Your basket is empty' in place of the list and disable Place order.",
+      "ponder": {
+        "id": "f-0019",
+        "unit": "flow.cart-list",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.75
+      }
+    },
+    {
+      "title": "Saved lines that no longer fit are dropped without telling the shopper",
+      "detail": "The restore loop catches every addItem error and skips the line (checkout.js:11-15). A shopper whose saved honey or coffee line is over stock simply finds it missing from the basket, with no message about what was removed or why.",
+      "file": "ui/checkout.js:10-16",
+      "severity": "could",
+      "recommendation": "Collect the skipped lines in the catch and write 'We removed N items that are no longer available' into the role=status element on first render.",
+      "ponder": {
+        "id": "f-0020",
+        "unit": "flow.restore",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.6
+      }
+    },
+    {
+      "title": "Email check accepts any string containing '@'",
+      "detail": "The form is novalidate (checkout.html:28), so the browser's type=email check is off, and the script only tests `value.includes('@')` (checkout.js:60). '@', 'a@' and 'a b@c' all pass and are sent to the order API.",
+      "file": "ui/checkout.js:58-64, ui/checkout.html:28",
+      "severity": "could",
+      "recommendation": "Test with `field.checkValidity()` (or a pattern requiring text, '@', a dot-separated domain) instead of includes('@').",
+      "ponder": {
+        "id": "f-0021",
+        "unit": "flow.submit",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "After a successful order the basket stays and the 'Thanks' text is never cleared",
+      "detail": "On success checkout.js:73 only writes the status text; the cart, the saved copy (storage.js) and the rendered list are untouched, so the same order can be placed again with another click. clearErrors (checkout.js:51-53) does not reset the status either, so 'Thanks! Your order is on its way.' stays on screen next to a later failed validation.",
+      "file": "ui/checkout.js:51-53, ui/checkout.js:66-73, src/storage.js:4-11",
+      "severity": "should",
+      "recommendation": "After sendOrder resolves, set cart.lines = [], call saveCart(cart) and render(); at the start of submitOrder set status.textContent = ''.",
+      "ponder": {
+        "id": "f-0023",
+        "unit": "flow.submit",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.8
+      }
+    },
+    {
+      "title": "A saved sku such as 'constructor' passes the product check and stores a NaN price",
+      "detail": "addItem looks the product up with `cart.catalog[sku]` and rejects only `== null` (cart.js:18-19). CATALOG is a plain object literal (catalog.js:3), so 'constructor' or 'toString' resolves to an inherited function; `qty * product.priceCents` is NaN (cart.js:26), the list shows 'Object × 1 — $NaN.NaN' (checkout.js:25-27) and every total becomes NaN. Reachable only through a hand-edited or corrupted saved cart.",
+      "file": "src/cart.js:18-19, src/cart.js:26, src/catalog.js:3, ui/checkout.js:10-12, ui/checkout.js:25-27",
+      "severity": "could",
+      "recommendation": "Reject unknown products with `!Object.hasOwn(cart.catalog, sku)` in addItem.",
+      "ponder": {
+        "id": "f-0024",
+        "unit": "flow.restore",
+        "status": "open",
+        "score": 2,
+        "confidence": 0.7
+      }
+    }
+  ]
+}

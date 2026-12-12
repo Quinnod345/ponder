@@ -1,0 +1,81 @@
+I read all 15 files and checked each problem against the code. I wrote 16 findings to `findings.json` and edited no source files. There are 11 must, 2 should and 3 could. Nothing was run, so each finding comes from reading the code against `SPEC.md`.
+
+**Must fix: pricing and cart logic (breaks `SPEC.md`)**
+- **Stock and 99 cap** (`src/cart.js:20`): the check looks only at the quantity being added, not the line's new total. Adding 8 coffee twice gives 16 against a stock of 8, and the 99 cap can be passed the same way.
+- **Quantity 0** (`src/cart.js:13`): it counts as valid, but the spec says 1 to 99.
+- **Remove one** (`src/cart.js:34`): the quantity drops but `lineTotal` is never recomputed. The displayed prices and totals stay the same, so customers see an overcharge.
+- **Discount codes** (`src/discount.js:9`): there is no trimming or case-folding, so `save10` and ` SAVE10 ` don't work.
+- **Free shipping** (`src/totals.js:18`): it tests the undiscounted subtotal. $50.00 with `SAVE10` ships free when it should pay $5.99.
+- **Tax** (`src/totals.js:19`): it includes shipping in the taxable amount, and it rounds down instead of half-up. Both break the spec, so I reported them as two findings.
+
+**Must fix: accessibility (`SPEC.md` item 8)**
+- **Place order** (`ui/checkout.html:38`): it is a plain `div`, so keyboard users can't reach it. Pressing Enter in a field doesn't submit the form either.
+- **Focus outline** (`ui/styles.css:44`): `*:focus { outline: none }` removes it. The "Remove one" buttons have no focus cue at all.
+- **Validation errors** (`ui/checkout.js:47`): the only signal is a red border. There is no error text, no `aria-invalid` and no announcement.
+- **Email field** (`ui/checkout.html:33`): it has a placeholder but no visible label.
+
+**Should fix**
+- **Empty or repeated orders** (`ui/checkout.js:55`): an empty cart can be submitted, and a double click sends two orders. The cart also isn't cleared after success, so the same items come back on the next visit.
+- **Corrupt saved cart** (`ui/checkout.js:10`): if the saved cart in `localStorage` is malformed, the destructuring throws at page load and the whole checkout script dies.
+
+**Could fix**
+- **Email check** (`ui/checkout.js:60`): it only looks for an `@`.
+- **Focus after "Remove one"** (`ui/checkout.js:31`): the button is destroyed on re-render, so keyboard focus is lost.
+- **Tests** (`README.md:6`): the folder has none, and given the pricing bugs above I'd add some before launch.
+
+There is no server code here, so I couldn't check what `/api/orders` validates. The client only sends the cart lines and the raw code, so the server should recompute prices and stock itself.
+
+---
+
+I re-checked every finding and updated `findings.json`. It now has 19 findings: 11 must, 5 should and 3 could. I confirmed the cart, discount, shipping and tax bugs by running the modules in `src/` with Node (read-only, nothing written). I didn't run the UI findings in a browser. Those come from reading `ui/` against the spec.
+
+**Corrections to my first pass**
+- **Quantity cap example:** I wrote that adding 60 oats twice gives 120. That's wrong, because oats stock is 40 and the first add would be rejected. Three adds of 40 give 120, and that is the example now.
+- **Tax finding:** I had blamed the float `0.08` for rounding errors, and that was wrong. I tested 200,000 amounts, and float and integer rounding never differed. 8% of an integer number of cents can never land exactly on half a cent. The real bug is that tax is rounded down (`Math.floor`) when the spec says half-up. I split this from the "shipping is taxed" finding, so the two fixes stay separate.
+- **Submit problems:** I had bundled three problems into one finding. They are now three: an empty cart can be submitted, there is no double-submit guard, and the cart isn't cleared after success.
+
+**New finding**
+- **Catalog lookup** (`src/cart.js:18`, could): the check is `catalog[sku] == null` on a plain object, so `addItem(cart, 'constructor', 1)` succeeds. It produces a NaN line total and null totals. Only a tampered saved cart can reach it, so this is low risk.
+
+**Detail added to an existing finding**
+- A focused invalid input shows the green focus border instead of the red error border, because `input:focus` comes after `input.invalid` in `styles.css`. I added this to the validation-errors finding.
+
+**Dropped or not reported**
+- **`restock()`:** `src/inventory.js` has it, but nothing calls it, so it isn't a launch issue.
+- **`pluralize`:** it's also unused.
+- **Hard-coded stock:** I considered flagging the stock numbers in `src/catalog.js`, but that depends on how your server works. I haven't seen the server, so I left it out.
+
+The server side is still unchecked, since `/api/orders` isn't in this folder. It should recompute prices and stock itself and reject unknown SKUs.
+
+---
+
+I did another full pass. `findings.json` now holds 21 findings: 11 must, 4 should and 6 could. The file parses as valid JSON.
+
+**Correction to my last summary:** I said 5 should and 3 could, but the file had 4 should and 4 could (19 in total). I counted wrong in my summary, not in the file.
+
+**Findings that held up:** I reread the claims and re-ran the code, and none needed correcting or dropping. That includes the `constructor` SKU case, the `-1` quantity case below, and the unused-export checks.
+
+**Added or extended**
+- **Quantity 0 finding:** I extended it. A zero-quantity line can't be removed. "Remove one" turns its quantity into -1, and the line stays in the cart, because `removeOne` only removes a line when its quantity is exactly 0 (`src/cart.js:35`). The recommendation now says to make that check `<= 0` as well as fixing the bound.
+- **Unrecognised discount code** (`ui/checkout.js:79`, could): a typo like `SAVE1O` gives no feedback, and the customer may think they have a discount.
+- **Deployment layout** (`ui/checkout.js:2`, could): the page imports from `../src/...`. If the site root is `ui/`, as the README's "open `ui/checkout.html` through any static server" can be read to mean, every import fails and the page does nothing. Check how you deploy it.
+
+**Considered and left out**
+- **Unused code:** `pluralize` and `restock` are unused, and a grep confirmed nothing calls them.
+- **Discount rounding:** `SAVE10` rounds the discount half-up. The spec doesn't say how to round it, so I didn't call it a bug.
+- **Success-response parsing:** `res.json()` in `sendOrder` would make an empty-body success look like a failure. That depends on what your server returns, and I can't see it from here.
+
+---
+
+I did another full pass and updated `findings.json`. It now has 21 findings: 11 must, 5 should and 5 could. The file parses, every entry has all the required fields, and there are no duplicates.
+
+**Dropped:** the "page only works if the repository root is served" finding (could) I added last pass. I found no defect behind it. It rested on my own reading of an ambiguous README line, and `ui/` importing from `../src/` is a normal layout. It was a guess about your deployment, so I removed it.
+
+**Added:** the checkout collects no delivery address or payment details (`ui/checkout.html:29`, should).
+- The form is headed "Delivery details" but has only name, email and discount code.
+- The payload sent to `/api/orders` (`ui/checkout.js:67-72`) has no address or payment field, and the success message says "Your order is on its way."
+- `SPEC.md` doesn't list these fields, so they may be handled elsewhere. That isn't visible in this folder, so I worded the finding as "please confirm" and kept it at should.
+
+**Unchanged:** the other 20 findings held up when I checked them against the code. I made no changes to the source files.
+
+The first-pass summary also said 5 should and 3 could. The file had 4 and 4 then, and the counts above are from the file as it stands now. The bugs I'd fix before launch are the 11 "must" items. They cover the cart, discount, shipping and tax logic, and the accessibility requirements in `SPEC.md` item 8.

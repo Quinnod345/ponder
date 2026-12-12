@@ -1,0 +1,115 @@
+{
+  "batch": {
+    "stageFixture": "small-reopen",
+    "file": "src/api.js",
+    "findings": [
+      {
+        "id": "x86edff1a0d",
+        "title": "No defects against SPEC",
+        "detail": "sendOrder posts JSON, rejects non-2xx responses and returns the parsed body. Network rejection propagates to the caller, which handles it. No spec behaviour lives here.",
+        "file": "src/api.js:2-10",
+        "recommendation": "None."
+      },
+      {
+        "id": "x1b4740ae3b",
+        "title": "A successful empty response is reported as an order failure",
+        "detail": "The API helper parses every successful response as JSON. If the endpoint responds with 204 No Content, parsing throws and the message at ui/checkout.js:76 prompts the user to try again after the server reported success.",
+        "file": "src/api.js:9",
+        "recommendation": "Treat a successful HTTP status as completion when the order flow does not require a response body."
+      },
+      {
+        "id": "xebb2718aa3",
+        "title": "Checkout treats a 204 order response as a failure",
+        "detail": "If the order endpoint returns HTTP 204 No Content, sendOrder rejects while parsing the empty body, and ui/checkout.js:76 tells the shopper to try again. This behavior was reproduced with a stubbed response. The endpoint's response contract is absent from the folder.",
+        "file": "src/api.js:9",
+        "recommendation": "Handle successful responses without a body before attempting JSON parsing."
+      },
+      {
+        "id": "x9552a686eb",
+        "title": "A successful response with an empty body is displayed as an order failure",
+        "detail": "sendOrder parses JSON for every successful HTTP response, though checkout only awaits completion and discards the body. A 204 response, or a 201 response with no body, causes JSON parsing to reject. The handler at ui/checkout.js:76 tells the shopper to retry even though the server returned success, creating a risk of a duplicate order.",
+        "file": "src/api.js:9",
+        "recommendation": "Treat successful HTTP responses with no body as success and parse response data only when the API contract and caller require it."
+      },
+      {
+        "id": "x843571be1e",
+        "title": "The documented static setup cannot finish an order",
+        "detail": "README.md:7 instructs users to open checkout through any static server. The client requires POST /api/orders, and the checkout contains no handler for that route. A stock static-only server makes each valid submission reach the generic failure message at ui/checkout.js:76.",
+        "file": "src/api.js:3",
+        "recommendation": "Provide a working orders endpoint for the documented setup or document the required backend and how to serve it with checkout."
+      },
+      {
+        "id": "xc0fdad3af7",
+        "title": "An HTTP 204 success is shown as an order failure",
+        "detail": "sendOrder parses every successful response as JSON even though checkout discards the body. A 204 response has no body, so parsing rejects and checkout tells the shopper to try again.",
+        "file": "src/api.js:2-9, ui/checkout.js:67-77",
+        "recommendation": "Let a successful empty response complete checkout. Parse a response body only where the caller needs it."
+      },
+      {
+        "id": "x5cff83b4c3",
+        "title": "A successful order can be reported as a failure",
+        "detail": "sendOrder returns res.json() after the res.ok check. If the server answers 2xx with an empty or non-JSON body (for example 204), res.json() rejects. The caller's catch then shows \"We couldn't place your order. Please try again.\" even though the order was accepted, which invites a duplicate order.",
+        "file": "src/api.js:9",
+        "recommendation": "Treat any res.ok as success. Parse the body defensively (for example await res.json().catch(() => null)) or do not require a body."
+      },
+      {
+        "id": "x5a366ea552",
+        "title": "Order rejection discards field-specific correction details",
+        "detail": "The API client turns every non-success response into an error with only the HTTP status and never reads the response body. If a 422 response includes a correction for the email field, checkout shows only a generic request to try again, with no indication of what to change.",
+        "file": "src/api.js:8",
+        "recommendation": "When the order service supplies validation details, show and announce them beside the relevant fields and retain a general fallback for other failures."
+      },
+      {
+        "id": "xf2e44622e0",
+        "title": "HTTP 204 is reported as an order failure",
+        "detail": "If the order endpoint returns 204 No Content, the client's unconditional JSON parse rejects. Checkout then advises the shopper to retry even though the HTTP response indicates success.",
+        "file": "src/api.js:9",
+        "recommendation": "Accept successful responses with no body. Parse a response body when its data is needed and the endpoint provides it."
+      },
+      {
+        "id": "x655ee1869e",
+        "title": "A successful order with an empty or non-JSON body is reported as failure",
+        "detail": "sendOrder calls res.json() after the ok check. If the server returns 201 or 204 with no body the promise rejects, the page shows the failure message, and the user retries an order that was already placed. There is also no timeout.",
+        "file": "src/api.js:8-9, ui/checkout.js:75-77",
+        "recommendation": "Treat res.ok as success and parse the body defensively (res.json().catch(() => null))."
+      },
+      {
+        "id": "x789d3f398b",
+        "title": "Review coverage note",
+        "detail": "Reviewed the POST payload and checked the success and HTTP failure paths with a local fetch stub.",
+        "file": "src/api.js:2-9",
+        "recommendation": ""
+      },
+      {
+        "id": "x8ef960605b",
+        "title": "A successful response with no body appears to be an order failure",
+        "detail": "With a mocked HTTP 204 response, sendOrder passes the HTTP success check and then rejects during JSON parsing. Checkout displays a failure message and invites a retry. The checkout never reads the response body, and the endpoint contract is absent from the folder.",
+        "file": "src/api.js:2-9, ui/checkout.js:67-77",
+        "recommendation": "Handle a successful no-content response without JSON parsing. Parse a body only when required by the API contract."
+      },
+      {
+        "id": "xb36481f4ea",
+        "title": "sendOrder throws on non-2xx, which satisfies the spec; response and timeout handling are thin",
+        "detail": "No SPEC item covers the API. Non-ok responses throw with the status, which the UI turns into a retry message. Two unverified edge cases: res.json() throws on an empty success body, which the UI would report as a failed order even though the server accepted it, and there is no timeout. Confidence is low because the server contract is not in the repo.",
+        "file": "src/api.js:3-9, ui/checkout.js:75-77",
+        "recommendation": "Confirm the API returns a JSON body on success; otherwise parse leniently. Consider an AbortSignal.timeout."
+      },
+      {
+        "id": "xa2c5409a75",
+        "title": "A successful empty response is shown as an order failure",
+        "detail": "sendOrder parses JSON after every successful HTTP response. A 204 No Content response rejects during parsing, so ui/checkout.js:76 tells the shopper that the order failed and invites a retry. The checkout has already received a successful response and never uses the parsed body.",
+        "file": "src/api.js:9",
+        "recommendation": "Accept successful responses without a body when checkout needs no response data."
+      },
+      {
+        "id": "xeda28e8f01",
+        "title": "A successful order with an empty response body is reported as a failure",
+        "detail": "sendOrder returns res.json() after the res.ok check. If the server answers 201 or 204 with no body, res.json() rejects with a SyntaxError (reproduced with an empty Response). The catch in submitOrder then shows 'We couldn't place your order. Please try again.' although the order was accepted, which invites a duplicate order. This depends on the server contract, which is not in this folder.",
+        "file": "src/api.js:9",
+        "recommendation": "Treat res.ok as success. Parse the body defensively, for example `return res.status === 204 ? null : await res.json().catch(() => null)`."
+      }
+    ],
+    "id": "rb723cd986e30"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

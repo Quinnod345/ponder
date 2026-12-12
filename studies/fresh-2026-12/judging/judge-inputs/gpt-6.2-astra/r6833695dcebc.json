@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "src/storage.js",
+    "findings": [
+      {
+        "id": "x6f0fd55b91",
+        "title": "Corrupt or tampered saved cart crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse gives. ui/checkout.js:10 then iterates it and destructures each entry in the for-of head, which is outside the try block. A saved value of {} throws 'not iterable' and [null] throws a destructure TypeError (both verified by running it). Because this is module top-level code, the script dies before render() and before any listener is attached, leaving a dead page with no summary and no form handlers. A saved sku such as 'constructor' resolves to Object.prototype, passes addItem and creates a line with lineTotal NaN.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16, src/cart.js:18",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to entries that are objects with a string sku and integer qty. Move the destructuring inside the try in ui/checkout.js and use Object.hasOwn(cart.catalog, sku) in addItem. Done when localStorage values '{}', '[null]' and a constructor sku all load an empty or valid cart."
+      },
+      {
+        "id": "x3572a9d1ad",
+        "title": "Restore failure traced to module initialization",
+        "detail": "The saved-cart crash is recorded against the storage boundary. Recovery parsing paths and the point before checkout listeners attach were exercised with local storage and DOM fixtures.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-19, ui/checkout.js:79-81",
+        "recommendation": ""
+      },
+      {
+        "id": "x54acfbc1fd",
+        "title": "One checkout tab can overwrite basket changes made in another",
+        "detail": "Each tab creates its own in-memory basket at ui/checkout.js:9. Every removal saves that tab's entire basket. When two tabs open the same basket and remove different items, the second save restores the item removed in the first tab, and the second tab can submit it.",
+        "file": "src/storage.js:7",
+        "recommendation": "Reconcile basket changes across tabs and check for a newer basket revision before writing changes or submitting an order."
+      },
+      {
+        "id": "x997437e97a",
+        "title": "Wrong-shaped saved cart data crashes checkout on load",
+        "detail": "Saved JSON values such as {} or [null] parse successfully. The loop attempts to iterate the object or destructure the null row outside its try block, aborting the module before checkout handlers and totals are initialized.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-19, ui/checkout.js:79-81",
+        "recommendation": "Reject non-array cart data and skip malformed records individually before destructuring. Verify an invalid row preceding a valid row leaves the valid row available at checkout."
+      },
+      {
+        "id": "x9efb52a7c5",
+        "title": "An empty basket can be submitted",
+        "detail": "A fresh checkout without saved lines, or one with its last item removed, can submit a request with an empty lines array. The submit handler validates the contact fields only.",
+        "file": "src/storage.js:13-18, ui/checkout.js:9-16, ui/checkout.js:55-72",
+        "recommendation": "Block submission for an empty basket and show an empty-basket message that guides the shopper back to shopping."
+      },
+      {
+        "id": "x626247f45d",
+        "title": "Coverage note",
+        "detail": "Storage fallback and parsed payload checked. The resulting startup failure is recorded on the restore screen.",
+        "file": "src/storage.js:13",
+        "recommendation": ""
+      },
+      {
+        "id": "xb3f7c6eccd",
+        "title": "Malformed saved cart data can stop checkout from initializing",
+        "detail": "Valid JSON such as null, {} or [null] escapes the storage fallback. The checkout iterator or its destructuring throws before the per-line catch, so rendering and event setup never run.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Validate the array and its entries before destructuring, preserving any usable entries."
+      },
+      {
+        "id": "x217b1895bd",
+        "title": "Corrupt saved cart data can break page load",
+        "detail": "loadLines returns whatever JSON.parse produces. If the stored value is valid JSON but not an array (e.g. '{}'), `for (const ... of loadLines())` throws a TypeError at module top level. An array containing null makes the destructuring in the loop head throw outside the try block. Either case stops the script, so render() never runs and the checkout page is blank and unusable until the customer clears site data.",
+        "file": "src/storage.js:16",
+        "recommendation": "Check Array.isArray(parsed) and filter entries to objects with string sku and integer qty before returning. Optionally wrap the load loop in ui/checkout.js:10 defensively."
+      },
+      {
+        "id": "x82b4d8e867",
+        "title": "A removed item can reappear after a failed basket save",
+        "detail": "If localStorage.setItem fails, saveCart swallows the error. The removal handler at ui/checkout.js:33 still shows the updated basket without indicating that the change is temporary. When older storage is readable, reloading restores the removed item.",
+        "file": "src/storage.js:8",
+        "recommendation": "Return a save result to the UI. Keep the in-memory basket usable and tell the shopper when changes could not be saved for the next visit."
+      },
+      {
+        "id": "xe913f72227",
+        "title": "Corrupt saved cart data crashes the page on load",
+        "detail": "loadLines returns whatever JSON.parse yields. If the stored value is valid JSON but not an array of objects, such as the text 'null', an object, or an array containing null, the for...of destructuring at ui/checkout.js:10 throws outside any try/catch. The module fails and the page renders nothing.",
+        "file": "src/storage.js:16",
+        "recommendation": "Check Array.isArray(parsed) and filter entries to objects with a string sku and an integer qty. Return [] otherwise."
+      },
+      {
+        "id": "x42946aff5e",
+        "title": "Malformed saved cart data stops checkout from loading",
+        "detail": "A valid JSON value such as null, an object, or an array containing null survives parsing but throws before the per-line try block can run. Checkout never renders totals or attaches its order handler.",
+        "file": "src/storage.js:13-18, ui/checkout.js:9-15, ui/checkout.js:79-81",
+        "recommendation": "Check the parsed array shape and validate each entry before destructuring, so malformed entries cannot stop checkout from initializing."
+      },
+      {
+        "id": "x39e536c674",
+        "title": "Storage I/O failures fall back safely",
+        "detail": "An unavailable store or invalid JSON gives an empty array, and failed saves leave the in-memory state usable. Parsed shape handling is graded under checkout initialization.",
+        "file": "src/storage.js:4-19",
+        "recommendation": ""
+      },
+      {
+        "id": "xaffaa8df08",
+        "title": "loadLines returns unvalidated JSON; a non-array or null entry crashes checkout.js at load",
+        "detail": "loadLines returns JSON.parse(raw) as-is. checkout.js iterates it with for (const {sku, qty} of loadLines()) outside any try block (the try wraps only addItem). Reproduced by running that loop against stored values: '5' and '{}' throw TypeError (not iterable) and '[null]' throws TypeError (cannot destructure property 'sku'). The module throws at top level before render() or any listener is attached, so the page shows an empty summary and a dead form. The browser itself was not driven; the trigger needs corrupted or older-format storage.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to entries that are objects with a string sku and integer qty. Done: setting the key to '5' or '[null]' loads an empty cart and the page works."
+      },
+      {
+        "id": "x546b5f756f",
+        "title": "Corrupt or unexpected saved cart data crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse produces, with no check that it is an array of {sku, qty} objects. ui/checkout.js:10 then runs for (const { sku, qty } of loadLines()) outside the try/catch that only wraps addItem. A stored value of {} or 5 throws 'not iterable', and [null] throws when destructuring null. The module script dies before render() runs, so the visitor sees a page with no summary or totals and no message, and nothing clears the bad key.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "Return [] unless Array.isArray(parsed), filter to entries with a string sku and an integer qty, and remove the key when the data is invalid."
+      },
+      {
+        "id": "x5233c16061",
+        "title": "Startup failure state checked",
+        "detail": "A malformed saved basket can leave the initial screen uninitialized. The defect is recorded against storage and restoration.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": ""
+      },
+      {
+        "id": "xf0c2b7a489",
+        "title": "Valid JSON with the wrong shape crashes checkout initialization",
+        "detail": "A saved {} or null cannot be iterated. A saved array containing null fails during destructuring before the inner try block. All three cases abort the module before rendering, attaching the order handler or filling the summary totals.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Check that parsed storage is an array and validate each entry before destructuring so the checkout can load with the remaining usable data."
+      },
+      {
+        "id": "x7e16d29ac3",
+        "title": "Unexpected saved-cart JSON can stop checkout startup",
+        "detail": "loadLines returns parsed JSON without validating its shape. A stored object or null fails iteration, and a null entry fails destructuring before the per-line try block. Startup ends before rendering totals or wiring the checkout controls.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Check that the parsed value is an array and validate each row before destructuring it. Load valid rows even when another row is malformed."
+      },
+      {
+        "id": "x64dc83b1f9",
+        "title": "Review coverage note",
+        "detail": "Checked storage access and parse failure handling. Startup evidence is recorded at the cart restoration path.",
+        "file": "src/storage.js:4-19",
+        "recommendation": ""
+      },
+      {
+        "id": "x999d81d609",
+        "title": "Saved-cart data from localStorage is not validated, and a bad value crashes the page script before anything renders",
+        "detail": "loadLines returns JSON.parse(raw) unchecked (storage.js:16). ui/checkout.js:10 then iterates it with a destructuring for-of whose head sits outside the try block (checkout.js:10-12). If the stored value is not an array (for example {}) the for-of throws, and if it contains null the destructuring throws. Either way the module aborts before render() at checkout.js:81 and the page shows an empty summary and dead form. The user cannot fix it without clearing site data. The bad value can come from an older or newer version of the app, another script on the origin, or manual edits.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16, ui/checkout.js:81",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to objects with a string sku and integer qty. Move the destructuring inside the try in checkout.js."
+      },
+      {
+        "id": "xf458de0dfd",
+        "title": "Removed items can reappear after a failed basket save",
+        "detail": "saveCart swallows localStorage write failures, and the removal handler at ui/checkout.js:33 immediately renders the changed in-memory basket. If a write is rejected while the previous basket is still readable, a removed item disappears from the page without any warning and reappears after reloading.",
+        "file": "src/storage.js:8",
+        "recommendation": "Return the save outcome to checkout and tell the shopper when a basket change is temporary because browser storage could not be updated."
+      },
+      {
+        "id": "xd02ea99320",
+        "title": "A malformed saved cart crashes the page before anything renders",
+        "detail": "loadLines returns JSON.parse(raw) with no shape check, and checkout.js:10 iterates it outside any try. Run against the restore loop: stored 'null', '{\"a\":1}' and '5' throw 'lines is not iterable'; '[null]' throws on destructuring. The module throws at load, so render() never runs and the page shows no basket or totals; the bad value stays in localStorage, so it fails on every reload. Entries with a prototype key such as 'constructor' pass addItem and create a line with lineTotal NaN.",
+        "file": "src/storage.js:13-19, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to objects with a string sku and an integer qty. Move the destructuring inside the existing try in checkout.js. Done when each of those payloads loads an empty basket."
+      },
+      {
+        "id": "x694feb199e",
+        "title": "A malformed saved cart throws at module load and kills the page",
+        "detail": "loadLines returns whatever JSON.parse gives (storage.js:16) with no shape check. checkout.js:10 destructures `{ sku, qty }` in a for-of outside the try block, so a stored `null`, an object, or an array holding null throws a TypeError, the module stops before render() at line 81, and the page shows empty totals with a dead form.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16, ui/checkout.js:81",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to entries that are objects; or move the destructuring inside the try."
+      },
+      {
+        "id": "xc846426485",
+        "title": "Unexpected saved-cart data can prevent checkout from starting",
+        "detail": "loadLines returns any successfully parsed JSON. The caller starts iterating and destructuring before its try block, so a non-iterable value or a null array entry throws before form handlers and totals are initialized.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-19, ui/checkout.js:79-81",
+        "recommendation": "Validate that saved data is an array and safely discard malformed entries before destructuring."
+      },
+      {
+        "id": "x5c685a2413",
+        "title": "Checkout hides basket storage failures",
+        "detail": "A local storage read error returns an empty array at src/storage.js:17, so checkout shows a blank basket without a load warning. When a write fails, the removal still appears in the current tab because ui/checkout.js:33 and ui/checkout.js:34 save and render without checking the result. If the old saved basket is readable on reload, the removed item reappears.",
+        "file": "src/storage.js:8",
+        "recommendation": "Distinguish an empty basket from a failed load and tell shoppers if their changes could not be saved. Keep the in-memory basket available when saving fails."
+      },
+      {
+        "id": "x292e8e550b",
+        "title": "Checkout gives no indication when a cart change fails to save",
+        "detail": "If reading storage succeeds but a later write throws, saveCart suppresses the error and the UI displays the removal as usual. Reloading restores the previous saved quantity without any prior indication that the removal was only applied in memory.",
+        "file": "src/storage.js:8",
+        "recommendation": "Report failed saves to checkout and tell the shopper that the visible cart change may be lost on reload."
+      },
+      {
+        "id": "x2efc24217b",
+        "title": "loadLines can return a non-array, and the caller then throws at page load",
+        "detail": "loadLines returns whatever JSON.parse produces (storage.js:16). A stored value such as {} or null (the string 'null' is truthy) comes back as a non-iterable, and ui/checkout.js:10 destructures it in a for...of header outside the try block, which throws a TypeError. The module halts before render() runs and before any listener is attached, leaving a dead checkout page. An array containing null throws the same way.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return Array.isArray(parsed) ? parsed.filter(l => l && typeof l === 'object') : []."
+      },
+      {
+        "id": "xec2a2f0500",
+        "title": "An unreadable saved basket is shown as an empty basket",
+        "detail": "loadLines returns an empty array both when there is no saved basket and when reading or parsing it throws. Checkout therefore shows zero items and zero totals without telling the shopper that it could not load the basket.",
+        "file": "src/storage.js:17",
+        "recommendation": "Distinguish a failed restore from a genuinely empty basket and show a recovery message when saved data cannot be read."
+      },
+      {
+        "id": "x296cbeb46d",
+        "title": "loadLines trusts the parsed shape",
+        "detail": "Both functions catch and fall back, deliberately. But loadLines returns whatever JSON.parse yields; a non-array such as {} makes the caller's for-of throw at module load and blank the page.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10",
+        "recommendation": "Return [] unless Array.isArray(parsed)."
+      },
+      {
+        "id": "xcb2668f384",
+        "title": "Corrupt or unexpected localStorage data crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse yields without checking its shape. checkout.js:10 iterates and destructures it outside the try block. Confirmed: a non-array value ({} or a number) throws 'not iterable', and a null entry ([null]) throws on destructuring. Other entries such as [1] are skipped safely by the inner try. The module script then dies before render() runs, leaving a blank summary and a dead form.",
+        "file": "src/storage.js:16",
+        "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and filter entries to objects with string sku and integer qty. Alternatively move the destructuring inside the try in checkout.js."
+      },
+      {
+        "id": "x78809d5ce6",
+        "title": "Corrupt or unexpected saved cart data crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse produces. checkout.js then runs for (const { sku, qty } of loadLines()) outside any try block; only addItem is guarded. If the stored value is 'null', a number or an object, the loop throws 'not iterable'; if it is an array containing null (for example [null]) the destructuring throws. The module aborts before render() runs, so the page shows no basket and no totals. Reachable through data written by another version or hand-edited storage; I did not run it in a browser, but the control flow is direct.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and keep only entries that are objects; or move the destructuring inside the try in checkout.js."
+      },
+      {
+        "id": "x4c6be9f024",
+        "title": "Stored cart JSON is trusted without shape validation, and a bad value crashes the page on load",
+        "detail": "loadLines returns whatever JSON.parse produces. checkout.js iterates it with for...of and destructuring outside the try block. Stored '{}' or 'null' throws 'not iterable', and '[null]' throws on destructuring, at module top level, so render() never runs and the page is blank until the user clears site data.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "Return [] unless the parsed value is an array, and filter entries to objects with string sku and integer qty."
+      },
+      {
+        "id": "xb64bc09151",
+        "title": "Corrupt saved cart crashes the page on load",
+        "detail": "loadLines returns whatever JSON.parse yields. If localStorage holds a non-array (e.g. {} or 5), the for...of at the top level of checkout.js throws a TypeError outside any try/catch, and the page never renders. Entries that are null also throw on destructuring, outside the inner try.",
+        "file": "src/storage.js:16",
+        "recommendation": "Validate in loadLines that the result is an array of {sku: string, qty: integer} and return [] otherwise."
+      },
+      {
+        "id": "xb38e6c99c9",
+        "title": "Unexpected saved JSON can abort checkout before it renders",
+        "detail": "Storage accepts any parsed JSON value. An object or null at the top level fails iteration, and a null array entry fails destructuring before the loop body’s try/catch. The exception occurs before listeners and the first render.",
+        "file": "src/storage.js:13-18, ui/checkout.js:9-15, ui/checkout.js:79-81",
+        "recommendation": "Require an array and validate each entry before destructuring. Keep valid siblings when an entry is malformed."
+      },
+      {
+        "id": "xb3cead9c8b",
+        "title": "A failed cart save silently lets removed items reappear after reload",
+        "detail": "saveCart swallows storage write failures, and the removal handler redraws the mutated cart regardless. When a save fails, the shopper sees the item removed but reload restores the previous stored basket with the item included.",
+        "file": "src/storage.js:4-19, ui/checkout.js:9-16, ui/checkout.js:31-35",
+        "recommendation": "Expose the save failure to checkout and tell the shopper the change is in memory only and may be lost on reload."
+      },
+      {
+        "id": "xfa78b34ba4",
+        "title": "loadLines returns whatever JSON is stored, and a malformed value crashes the whole page script",
+        "detail": "loadLines only guards JSON.parse. A stored value of {} or 5 is returned as is, and ui/checkout.js:10 then runs `for (const { sku, qty } of loadLines())` outside any try block, which throws 'not iterable' at module top level. A stored array holding null does the same through the destructuring. When that happens the module stops before render() runs, so the page shows no summary, no totals and no working button. Nothing writes bad data in normal use, so this needs old, hand-edited or foreign data under the same key, which is why it is should rather than must.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to entries that are objects with a string sku and an integer qty."
+      },
+      {
+        "id": "xb8e6717b7a",
+        "title": "Corrupt or unexpected saved-cart data crashes the page at load",
+        "detail": "loadLines returns JSON.parse(raw) with no shape check. If storage holds 'null', an object or a number, the top-level for...of at checkout.js:10 throws a TypeError. If it holds an array containing null, the destructuring in the for header throws outside the try block. Because this runs at module top level, the script dies and nothing renders: no totals, no form handlers.",
+        "file": "src/storage.js:16",
+        "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and filter entries to objects with a string sku and integer qty. In checkout.js, move the destructuring inside the try block."
+      },
+      {
+        "id": "xd649ec4976",
+        "title": "Reopening a saved basket loses the applied promotion",
+        "detail": "Basket persistence stores only item quantities and identifiers. A fresh checkout page restores those items with an empty discount field (ui/checkout.html:36). In a local test, a saved basket that previously showed free shipping with FREESHIP reopened with $5.99 shipping and no notice.",
+        "file": "src/storage.js:6",
+        "recommendation": "Preserve the applied code for the same basket and revalidate it when checkout restores the basket."
+      },
+      {
+        "id": "x53125a9b94",
+        "title": "Malformed saved cart data can stop checkout from loading",
+        "detail": "Storage parses JSON without checking its shape. A saved JSON null makes the outer loop fail, and a null row throws during destructuring before the per-row catch. Rendering and event registration never run.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Require a saved array and validate each row before destructuring, preserving valid rows and rendering a usable checkout."
+      },
+      {
+        "id": "xbc1b034712",
+        "title": "A failed basket save can silently undo a removal on reload",
+        "detail": "saveCart catches storage write failures and gives the caller no result to display. The page still renders the reduced quantity (ui/checkout.js:34). If reads remain available, a reload restores the previous saved quantity.",
+        "file": "src/storage.js:8",
+        "recommendation": "Keep the in-memory basket usable and tell the customer when a change could not be saved for reload."
+      },
+      {
+        "id": "x8fdcb92829",
+        "title": "Storage access and parse exceptions fall back",
+        "detail": "The storage helper catches unavailable storage and malformed JSON. Valid JSON of an unexpected shape is covered by the initialization finding.",
+        "file": "src/storage.js:4-19",
+        "recommendation": ""
+      },
+      {
+        "id": "xb8f1b31a04",
+        "title": "Corrupt or non-array saved cart crashes the page script before first render",
+        "detail": "loadLines returns whatever JSON.parse gives. A stored value of null, an object, or an array containing null passes through. In ui/checkout.js the for...of destructuring { sku, qty } sits in the loop header, outside the try block, so it throws a TypeError at module load and the checkout page never renders.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(result), and filter entries to objects with string sku and integer qty; move the destructuring inside the try."
+      },
+      {
+        "id": "x9eb2b54ba2",
+        "title": "A stale checkout tab can submit or restore removed items",
+        "detail": "Checkout loads the shared basket once (ui/checkout.js:10). A second tab can still submit an item removed in the first tab. If the second tab instead removes a different item, saving its full in-memory basket restores the item removed in the first tab.",
+        "file": "src/storage.js:7",
+        "recommendation": "Synchronize open tabs when the saved basket changes and reconcile stale instances before saving edits or submitting an order."
+      },
+      {
+        "id": "xfbd70325a0",
+        "title": "Corrupt or unexpected localStorage data crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse yields without checking its shape. checkout.js:10 iterates and destructures it outside the try block. A non-array (e.g. {} or a number) throws 'not iterable', and a null or primitive entry throws on destructuring. The module script then dies before render() runs, leaving a blank summary and a dead form.",
+        "file": "src/storage.js:16",
+        "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and filter entries to objects with string sku and integer qty. Alternatively move the destructuring inside the try in checkout.js."
+      },
+      {
+        "id": "x3431340ed0",
+        "title": "A removal can be lost on reload when saving fails",
+        "detail": "saveCart swallows storage write failures. The Remove one handler still rerenders the changed quantity at ui/checkout.js:34. When a stored basket is readable but the write throws, reopening checkout restores the previous quantity without having warned the shopper that the removal was temporary.",
+        "file": "src/storage.js:8",
+        "recommendation": "Report the save result to checkout and tell the shopper when their edit is available for this session only."
+      },
+      {
+        "id": "x96e45df91a",
+        "title": "Unexpected saved JSON can prevent checkout from loading",
+        "detail": "Valid JSON such as null or an object is returned as-is. Iteration fails before rendering, and destructuring a null array entry throws before the per-entry catch.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16",
+        "recommendation": "Return only arrays from storage and validate each entry before destructuring or adding it."
+      },
+      {
+        "id": "x1250565004",
+        "title": "A stale checkout tab can restore items removed in another tab",
+        "detail": "Checkout loads the shared basket once (ui/checkout.js:10), and each removal saves the tab's full in-memory basket. If two tabs open the same two-item basket and each removes a different item, the second write restores the item the first tab removed.",
+        "file": "src/storage.js:7",
+        "recommendation": "Synchronize open tabs when the saved basket changes and reconcile edits with the latest saved basket before committing them."
+      },
+      {
+        "id": "x41437d498e",
+        "title": "Malformed saved cart data stops checkout from starting",
+        "detail": "loadLines returns the parsed JSON directly. When the saved JSON represents null, an object, or an array with a null entry, the loop or its destructuring at ui/checkout.js:10 throws before the per-line catch runs. The summary and form handlers never initialize.",
+        "file": "src/storage.js:16",
+        "recommendation": "Validate that the parsed value is an array and skip malformed entries before destructuring them. Fall back to an empty cart for an invalid payload."
+      },
+      {
+        "id": "xd095cdc079",
+        "title": "Malformed saved basket shapes crash checkout startup",
+        "detail": "Saved JSON such as null or {} cannot be iterated, and [null] throws during destructuring. Parsing succeeds for all three and the exception occurs outside the per-item try block, so rendering and event registration never run.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Validate the saved array shape before iteration and check each entry before destructuring so malformed data cannot prevent checkout initialization."
+      },
+      {
+        "id": "xcc8ecac42b",
+        "title": "Malformed saved cart data stops checkout initialization",
+        "detail": "Saved JSON such as null, an object, or an array containing null parses successfully but throws during iteration or destructuring. Both happen before the try block and before the page attaches handlers or renders totals.",
+        "file": "src/storage.js:13-18, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Validate the parsed array and check each record before destructuring it."
+      },
+      {
+        "id": "xf417133188",
+        "title": "Corrupt saved cart can crash page load",
+        "detail": "loadLines returns whatever JSON.parse yields. If it is not an array (e.g. an object), the for...of in checkout.js throws at module top level and the page never renders. Entries are not shape-checked either.",
+        "file": "src/storage.js:16",
+        "recommendation": "Return [] unless Array.isArray(parsed), and filter entries to objects with a string sku and integer qty."
+      },
+      {
+        "id": "x98e5cf685d",
+        "title": "Storage access failure handling reviewed",
+        "detail": "Read errors and syntactically invalid JSON fall back to an empty basket. Write errors leave the cart usable in memory.",
+        "file": "src/storage.js:4-18",
+        "recommendation": ""
+      },
+      {
+        "id": "x92cad8cc30",
+        "title": "Storage failures are swallowed by design; saveCart/loadLines are sound for unavailable or corrupt JSON text",
+        "detail": "saveCart wraps setItem in try/catch (storage.js:5-10) and loadLines returns [] on a parse error (storage.js:13-19). Both are deliberate and the comment explains it. loadLines does not validate the SHAPE of valid JSON; that is the cause of the crash recorded on ui.js.",
+        "file": "src/storage.js:4-20",
+        "recommendation": "Optionally make loadLines return [] unless the parsed value is an array of {sku,qty}; see the ui.js finding."
+      },
+      {
+        "id": "xed4b35141a",
+        "title": "loadLines trusts parsed JSON shape; a malformed stored cart crashes the page at module load",
+        "detail": "loadLines returns JSON.parse(raw) unvalidated. The stored text \"null\" parses to null, \"{}\" to a non-iterable object, and \"[null]\" to an array with a null entry. checkout.js iterates and destructures in the for-of header, which is outside its try/catch, so for-of over null/{} or destructuring null throws a TypeError at top level and the checkout renders nothing (no totals, no form handlers). A stale or hand-edited localStorage value is enough.",
+        "file": "src/storage.js:15-19, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter entries to objects with string sku and integer qty. Done when localStorage \"pantry.cart.v1\" set to null, {} or [null] still renders an empty basket."
+      },
+      {
+        "id": "x53031460b1",
+        "title": "Malformed saved cart data can stop checkout from initializing",
+        "detail": "loadLines returns any valid JSON value. A saved object is not iterable and a null array entry throws during destructuring. Both failures occur before per-line error handling and before the checkout listeners and initial render are registered.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Confirm that the stored payload is an array and validate each row before destructuring. Keep the checkout usable and restore valid rows when possible."
+      },
+      {
+        "id": "xd73e11dac5",
+        "title": "Malformed saved cart crashes the page at load",
+        "detail": "loadLines returns whatever JSON.parse yields. A stored value of `null`, `{}`, a number, or an array containing null passes through. checkout.js then runs `for (const { sku, qty } of loadLines())` at module top level: iterating null or an object throws TypeError, and destructuring a null entry throws, both outside the try/catch that only wraps addItem. The module aborts before render() runs, so the page shows no basket, totals or working form, and nothing rewrites the bad value.",
+        "file": "src/storage.js:13-20, src/storage.js:16, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return [] unless Array.isArray(parsed), and filter to entries that are objects with a string sku and integer qty. Done when localStorage values 'null', '{}' and '[null]' all load an empty cart and the page renders."
+      },
+      {
+        "id": "xa52fe08957",
+        "title": "Valid JSON with the wrong cart shape crashes checkout startup",
+        "detail": "loadLines returns any parsed JSON. A stored object is not iterable, and a null entry in a stored array fails destructuring before the per-row try block. Both cases abort module initialization before checkout handlers are attached or totals are rendered.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Validate that the saved value is an array and validate each row before destructuring it. Skip malformed rows and keep rendering the rest of the basket."
+      },
+      {
+        "id": "xbeefa53a06",
+        "title": "Invalid saved cart structure can stop checkout initialization",
+        "detail": "loadLines returns the parsed JSON directly. When the saved JSON represents null, an object, or an array with a null entry, the loop or its destructuring at ui/checkout.js:10 throws before the per-line catch runs. The summary and form handlers never initialize.",
+        "file": "src/storage.js:16",
+        "recommendation": "Validate that the parsed value is an array and skip malformed entries before destructuring them. Fall back to an empty cart for an invalid payload."
+      },
+      {
+        "id": "x9cac4976e6",
+        "title": "A storage write failure can undo a removal after reload",
+        "detail": "If an existing saved basket is readable but a write fails, saveCart swallows the error. Checkout renders the removal from memory without warning (ui/checkout.js:33), then reloads the older saved basket with the item still present.",
+        "file": "src/storage.js:8",
+        "recommendation": "Tell the customer when a basket change is limited to the current session and provide a way to retry saving."
+      },
+      {
+        "id": "x685613b96b",
+        "title": "Wrong-shaped saved cart data crashes checkout startup",
+        "detail": "A stored JSON object fails at the restore loop because it is non-iterable. A saved array containing null fails when the loop destructures that row, before its catch block. In both cases the page fails to render totals or bind events.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16, ui/checkout.js:79-81",
+        "recommendation": "Check the parsed value is an array and validate each row before destructuring it."
+      },
+      {
+        "id": "x56363c2f5f",
+        "title": "A saved-cart read failure looks like a genuinely empty basket",
+        "detail": "The catch in loadLines returns the same empty array for a blocked storage read or malformed JSON as for an absent cart. Checkout renders an empty item list and zero totals without telling the shopper that it could not load the saved basket.",
+        "file": "src/storage.js:17",
+        "recommendation": "Distinguish a missing cart from a read or parse failure. Show and announce a recovery message so shoppers can retry loading or rebuild the basket."
+      },
+      {
+        "id": "x3c829a7ba4",
+        "title": "Malformed saved basket data can stop checkout from loading",
+        "detail": "Storage returns any parsed JSON value. A saved null or object causes the restore loop to throw, and an array containing null throws during destructuring before the per-line catch at ui/checkout.js:11. Form events and the initial render are never set up.",
+        "file": "src/storage.js:16",
+        "recommendation": "Treat non-array data as an empty basket and skip malformed entries before destructuring them."
+      },
+      {
+        "id": "x9ff6fe462b",
+        "title": "Unexpected saved cart shapes can stop checkout initialization",
+        "detail": "Valid JSON can decode to a noniterable value or an array containing null. Checkout iterates and destructures the value outside its per-item error handler.",
+        "file": "src/storage.js:13-19, ui/checkout.js:9-16",
+        "recommendation": "Return an array of validated line records and skip invalid entries during restoration."
+      },
+      {
+        "id": "x1b28aa59c9",
+        "title": "loadLines can return a non-array or hold non-object entries, which crash checkout.js at module load",
+        "detail": "JSON.parse(raw) is returned unchecked. If the stored value is the string 'null', a number or an object, loadLines returns that value. checkout.js:10 then iterates it, and for...of over null, a number or a plain object throws TypeError. An array containing null makes the destructuring throw outside the try block. The module-level exception stops render() from ever running, so the whole page stays blank.",
+        "file": "src/storage.js:13-20, ui/checkout.js:10-16",
+        "recommendation": "In loadLines return Array.isArray(parsed) ? parsed.filter(l => l && typeof l.sku === 'string') : []; and move the destructuring inside the try in checkout.js."
+      },
+      {
+        "id": "x9746b6b7f7",
+        "title": "loadLines does not validate shape",
+        "detail": "JSON.parse result is returned unchecked. If it is an object or contains null, checkout.js's top-level for-of or destructuring throws outside its try and the page never renders.",
+        "file": "src/storage.js:13-20",
+        "recommendation": "Return [] unless the parsed value is an array; keep only entries with a string sku and integer qty."
+      }
+    ],
+    "id": "r6833695dcebc"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

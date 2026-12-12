@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/services/catalog-import.js",
+    "findings": [
+      {
+        "id": "x5386122ae9",
+        "title": "Admin add-book crashes (500) on non-string title, author or isbn",
+        "detail": "`requireFields` only checks for undefined or ''. A JSON body such as `{\"title\":1,\"author\":\"x\",\"isbn\":9780135957059}` reaches `body.title.trim()` / `body.isbn.replace(...)` and throws a TypeError, which surfaces as a generic 500. `isValidIsbn13` stringifies its input, so a numeric ISBN passes validation and then crashes on `.replace`. A whitespace-only title or author ('   ') also passes `requireFields` and is stored as an empty string after `.trim()`.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title, author and isbn are strings, trim before checking for emptiness (400 otherwise), and use `String(body.isbn)` consistently."
+      },
+      {
+        "id": "xd234a05f1f",
+        "title": "Missing type validation on addBook and updateMe",
+        "detail": "addBook calls body.title.trim() and body.isbn.replace() on values that may not be strings; a number gives a TypeError and a 500 rather than a 400. displayName has no length limit.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that fields are non-empty strings and cap lengths."
+      },
+      {
+        "id": "x77528c91ff",
+        "title": "Add-book validation allows blank text and can fail with a type error",
+        "detail": "The required-field helper at server/util/validate.js:9 accepts whitespace-only fields and non-string values. The book service then stores a whitespace-only title as an empty string, leaving its result link blank. Non-string titles or authors can fail at trim, and a numeric ISBN can pass the check digit function's string conversion but fail at replace on server/services/catalog-import.js:16.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Normalize and validate the three fields before insertion, require nonempty title and author after trimming, and return a field-specific 400 for invalid values."
+      },
+      {
+        "id": "xa013dff1d5",
+        "title": "Graded file.server.services.catalog-import.js",
+        "detail": "The importer delegates checksum, normalizes stored ISBN separators and makes a slug. Validation errors are graded at the checksum or input boundary.",
+        "file": "server/services/catalog-import.js:6",
+        "recommendation": ""
+      },
+      {
+        "id": "xeb30ac38ab",
+        "title": "Adding a book with non-string title, author or isbn causes a 500",
+        "detail": "requireFields only checks for undefined or ''. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace() (lines 14-16); isValidIsbn13 coerces with String(raw), so a numeric isbn passes validation and then throws a TypeError at line 16. The result is a 500 instead of a 400 (verified: {title:1,...} gives 'body.title.trim is not a function' and a numeric isbn gives 'body.isbn.replace is not a function', both with no status). (Staff-only route, so low impact.)",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title, author and isbn are strings (or coerce with String(x)) and reject others with 400."
+      },
+      {
+        "id": "x32ae599653",
+        "title": "Invalid catalogue field types throw in the staff endpoint",
+        "detail": "The field presence check at server/util/validate.js:9 allows null and non-string values. The ISBN validator also stringifies its input before checking it. The importer then calls string methods on the original fields, so a null title or a numeric ISBN that passes the digit check throws a TypeError and becomes HTTP 500.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate and normalize field types once, then return a 400 with field-specific feedback for unsupported or blank values."
+      },
+      {
+        "id": "x973305cdd5",
+        "title": "Staff can add catalogue records but cannot stock copies for lending",
+        "detail": "The store starts empty at server/db.js:5. The staff add-book operation creates only a book record, and the route list at server/app.js:18 has no operation for creating copies. Even with a working staff session, every added book has zero copies and checkout at server/routes/loans.js:8 has no copy it can lend.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Provide a way for staff to add or import lendable copies linked to catalogue records."
+      },
+      {
+        "id": "xd885b8fdd2",
+        "title": "Books added by staff have no copies, so they can never be borrowed",
+        "detail": "addBook inserts only a 'books' record. Availability and checkout work on 'copies' (availability.js:6-10, loans.js:8-9), and no route or service creates a copy (grep: 'copies' is only read or updated, never inserted). A newly added book shows '0 of 0 copies available' and cannot be checked out.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Create the initial copies when a book is added (e.g. a `copies` count in the request), or add a staff route to add copies."
+      },
+      {
+        "id": "xb68d9e4cc8",
+        "title": "The standalone app cannot add lendable copies",
+        "detail": "The in-memory store starts empty, the admin add-book handler only inserts into books, and there is no copy creation or import entry point. Even with a provisioned staff session, a newly added title cannot acquire a shelf copy through the app, so the availability and checkout workflows have no lendable inventory.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Provide a staff workflow or documented import to create copy records for catalogued books."
+      },
+      {
+        "id": "x41111ae3d3",
+        "title": "Non-string title, author or isbn makes addBook throw a TypeError (500)",
+        "detail": "addBook only runs requireFields (undefined/'' check) and then calls body.title.trim(), body.author.trim() and body.isbn.replace(...). A JSON body such as {\"title\":1,...} or a numeric isbn passes the checks and throws a TypeError that surfaces as a generic 500 and a logged stack instead of a 400. Also a whitespace-only title is accepted.",
+        "file": "server/services/catalog-import.js:7-18, server/util/validate.js:8-15",
+        "recommendation": "Coerce with String(...) or reject non-strings with a 400, and require non-empty trimmed values. Done = {\"title\":1} returns 400 with a message."
+      },
+      {
+        "id": "xc27e7e1e64",
+        "title": "Coverage assessment",
+        "detail": "The importer delegates required-field and ISBN checks and assigns a generated record ID. Both validation defects are recorded at their source.",
+        "file": "server/services/catalog-import.js:6",
+        "recommendation": ""
+      },
+      {
+        "id": "xed93166a3d",
+        "title": "Resubmitting a book creates a duplicate catalogue record",
+        "detail": "Every successful submission inserts a new book. Submitting the same title and author twice with formatted and unformatted versions of the same ISBN created two distinct IDs with the same normalized ISBN. Holds and copies are keyed by book ID, so duplicate entries can maintain separate records for the same edition.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Check the normalized ISBN before inserting and return the existing catalogue record or explain that the edition already exists."
+      },
+      {
+        "id": "xe8929d0848",
+        "title": "The shipped app has no way to provision lendable copies, branches, or events",
+        "detail": "Add book creates only a title record. Checkout requires an existing copy ID, and the branch and event lists read existing rows. The shipped startup and route table have no path to create any of those records, so a new deployment cannot lend books or offer branch and event data.",
+        "file": "server/services/catalog-import.js:13-18, server/routes/loans.js:7-9, server/routes/branches.js:6-11, server/routes/events.js:4-8, server/db.js:5-9, server/app.js:18-36, server/app.js:87-93",
+        "recommendation": "Provide an authorized import or staff workflow for copy, branch, and event records, then verify a new title can be checked out from a provisioned copy."
+      },
+      {
+        "id": "xcbc0aac8f6",
+        "title": "New catalogue entries cannot be lent",
+        "detail": "The staff form adds a title through this book-only insert. No startup or API path populates the copies collection, yet checkout at server/routes/loans.js:8 requires a physical copy ID. With the included store, there is no way to put even one newly catalogued copy into circulation.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Provide an inventory import or staff action that creates shelf copies linked to their catalogue titles."
+      },
+      {
+        "id": "xecc6f7af89",
+        "title": "The staff book form can save a blank title or author",
+        "detail": "The required inputs at ui/admin.html:23 and ui/admin.html:25 allow spaces. The server checks for an exact empty string before trimming, then stores the trimmed values. A record can therefore have no display title or author, and a blank title produces an unnamed result link at ui/search.js:21 when the book is found by author. The same validation path can throw if given a numeric ISBN that passes the checksum because server/services/catalog-import.js:16 calls replace on the original number.",
+        "file": "server/services/catalog-import.js:7",
+        "recommendation": "Validate field types and normalize text before checking required values and calculating the ISBN checksum. Return a field-specific client error for missing or invalid values."
+      },
+      {
+        "id": "xaa3e695b80",
+        "title": "Non-string title, author or isbn crash addBook with a 500",
+        "detail": "requireFields only checks presence. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace(...). A JSON number or object for any of these throws TypeError (no status), which is returned as a 500 instead of a 400. isValidIsbn13 itself coerces with String(), so a numeric ISBN passes validation and then crashes.",
+        "file": "server/services/catalog-import.js:7-17, server/util/validate.js:19",
+        "recommendation": "Reject non-string fields with a 400 before trimming."
+      },
+      {
+        "id": "xb995f6c969",
+        "title": "Non-text catalogue fields throw during import",
+        "detail": "The required-field check allows null and non-string values through, and the ISBN check coerces its input to a string. The import then calls trim and replace on the original values, so a numeric title or a numeric ISBN that passes the checksum produces a TypeError and an HTTP 500.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Require nonempty string title and author values, and normalize the ISBN once before validating and storing it. Return a validation response for unsupported types."
+      },
+      {
+        "id": "x00f291cdbe",
+        "title": "Resubmitting an ISBN can create a second record for the same edition",
+        "detail": "The importer normalizes the ISBN and inserts unconditionally. Submitting 978-0-306-40615-7 and 9780306406157 created two rows with the same normalized ISBN and different book IDs. The hold queue uses the book ID at server/routes/holds.js:15, so the duplicate records can split requests for the same edition.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Enforce uniqueness for the normalized ISBN. Return the existing catalog record or a clear conflict and attach additional physical copies to that edition."
+      },
+      {
+        "id": "xf60ee66e76",
+        "title": "Adding a book: non-string fields crash with a 500, blank fields and duplicate ISBNs are accepted",
+        "detail": "requireFields only checks for undefined and ''. Verified: a JSON number for isbn passes isValidIsbn13 (it uses String(raw)) and then body.isbn.replace throws 'is not a function' at line 16; a numeric title throws at body.title.trim() on line 14. Both become 500 rather than a 400 validation error. In the other direction, a title and author of only spaces pass validation and are stored as empty strings, and adding the same valid ISBN twice creates two separate books (verified).",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title, author and isbn are strings (400 otherwise), trim before the required check, and reject an ISBN that already exists (409)."
+      },
+      {
+        "id": "xd4f87680be",
+        "title": "Non-string title, author or isbn throws a TypeError (500)",
+        "detail": "requireFields accepts numbers, and isValidIsbn13 uses String(raw), so {\"isbn\":9780306406157,...} passes validation and then body.isbn.replace (line 16) throws; likewise title.trim/author.trim. Blank-but-spaced titles are also stored.",
+        "file": "server/services/catalog-import.js:7-16",
+        "recommendation": "Check typeof string and trimmed length before use; return 400."
+      },
+      {
+        "id": "x9b8d551808",
+        "title": "The staff catalogue workflow cannot create lendable copies",
+        "detail": "Adding a book inserts only a books record. Checkout requires an existing copies record at server/routes/loans.js:8, and the route list exposes no copy creation or import path. A title added through the staff page therefore has zero copies and cannot be checked out in the supplied app.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Provide a staff workflow or a documented inventory import that creates shelf copies linked to catalogue titles."
+      },
+      {
+        "id": "xdd157be10c",
+        "title": "Non-string title, author or isbn crashes addBook with a 500",
+        "detail": "requireFields only checks presence. body.title.trim(), body.author.trim() and body.isbn.replace(...) (line 16; isValidIsbn13 itself uses String()) throw TypeError on numbers or objects, which turns into a 500 (this also affects `isbn` sent as a number). Whitespace-only titles pass validation too.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate types and non-empty trimmed values and return 400. Use String(body.isbn) consistently."
+      },
+      {
+        "id": "x0ad66f784c",
+        "title": "Non-string title, author or ISBN makes addBook throw a TypeError (500)",
+        "detail": "requireFields only checks for undefined and ''. A numeric `isbn` passes isValidIsbn13 (it uses String(raw)) and then `body.isbn.replace(...)` at line 16 throws; a numeric or object `title`/`author` throws at lines 14-15. A whitespace-only title passes requireFields and is stored as ''. Staff get 'Something went wrong on our side' for what is bad input.",
+        "file": "server/services/catalog-import.js:7, server/services/catalog-import.js:14-16, server/util/validate.js:9",
+        "recommendation": "Verify each field is a string with non-empty trimmed content before use and answer 400 otherwise. Done: POST {title: 5, author: 'a', isbn: 9780306406157} returns 400."
+      },
+      {
+        "id": "x7126f0950f",
+        "title": "Non-string book fields cause HTTP 500",
+        "detail": "The required-field check accepts null and numbers. A null title reaches .trim(), and a numeric ISBN can pass the coercing check-digit validator and then fail at .replace(). Both cases return HTTP 500. A whitespace-only title or author also passes the required-field check and is stored as an empty string.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title and author are nonempty strings after trimming. Validate the ISBN type and normalize it once before checking and storing it."
+      },
+      {
+        "id": "xfc57dad032",
+        "title": "addBook returns 500 for non-string title or author",
+        "detail": "addBook calls .trim() on title and author after requireFields, which accepts numbers, null and objects. A numeric title throws TypeError and returns 500. The slug is computed but never used or checked for uniqueness. ISBN validation itself is wrong, tracked under validate.js.",
+        "file": "server/services/catalog-import.js:14-17",
+        "recommendation": "Validate string types and return 400; drop or use the slug."
+      },
+      {
+        "id": "x9cbbc9e4e2",
+        "title": "Coverage appraisal",
+        "detail": "Traced book field validation, storage and ISBN normalization.",
+        "file": "server/services/catalog-import.js:1",
+        "recommendation": "See the relevant defect entries for any corrective work."
+      },
+      {
+        "id": "xeba8a49b96",
+        "title": "Review coverage",
+        "detail": "Traced required fields, ISBN validation, normalization, and book creation.",
+        "file": "server/services/catalog-import.js:6",
+        "recommendation": "No separate issue recorded for this unit."
+      },
+      {
+        "id": "xf7e05ff5cc",
+        "title": "The shipped app cannot acquire lendable inventory",
+        "detail": "The store starts empty and the staff add-book action creates only a book record. No route or startup loader creates copy records, which checkout requires at server/routes/loans.js:8. The route table also supplies no way to load branch or event records into a fresh instance.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Add a startup import or staff workflow that loads branch, event, catalog, and copy data. Associate each copy with its book so the catalog can offer real inventory."
+      },
+      {
+        "id": "x33f38e1388",
+        "title": "addBook throws a TypeError (500) for non-string title or author",
+        "detail": "requireFields only checks that fields are present. A JSON body like {\"title\": 5, ...} reaches `body.title.trim()`, which throws a TypeError. toResponse reports it as a 500 and logs a stack trace instead of returning 400. `body.isbn.replace` on line 16 has the same problem for non-string ISBNs that pass isValidIsbn13 (which uses String()).",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Check that title, author and isbn are strings and return 400 otherwise."
+      },
+      {
+        "id": "x0a8eedae22",
+        "title": "Adding a book can fail with a server error on JSON field types",
+        "detail": "ISBN validation at server/util/validate.js:19 converts its input to a string, but the catalogue importer calls replace on the original value. Posting ISBN 9783161484148 as a JSON number passes both check-digit formulas and returns HTTP 500 during storage. The preceding trim calls also throw if title or author is supplied as a nonstring value that passes the presence check.",
+        "file": "server/services/catalog-import.js:16",
+        "recommendation": "Validate the types of title, author, and ISBN up front. If numeric ISBN input is supported, normalize it to a string before validating and saving it. Return a field-specific 400 for unsupported input."
+      },
+      {
+        "id": "x0323cf876f",
+        "title": "Catalog field validation permits blank titles and fails on wrong types",
+        "detail": "Required-field validation checks only undefined and the empty string. The catalog importer then calls string methods directly. A whitespace-only title is stored as empty, and a numeric title throws a TypeError after ISBN validation instead of returning a field error.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate title, author, and ISBN as strings, trim the text fields, and reject empty normalized values with a 400 response before inserting."
+      },
+      {
+        "id": "x74cccdf5b3",
+        "title": "Submitting Add book twice creates duplicate catalogue titles",
+        "detail": "The form accepts a second submit while the first POST at ui/admin.js:28 is pending. Submitting the same values twice created two catalogue records with distinct book IDs. Readers can then see two entries for the intended single edition, each with a separate hold queue at server/routes/holds.js:15.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Prevent repeat submission while the request is pending and make retries of the same add operation idempotent. Let staff distinguish a new edition from another copy of an existing one."
+      },
+      {
+        "id": "x9ba2b197e4",
+        "title": "Adding the same ISBN creates a separate catalogue entry",
+        "detail": "The add-book service always inserts a new book ID, even when the normalized ISBN matches an existing record. Availability at server/services/availability.js:6 and holds at server/routes/holds.js:7 use the book ID, so duplicate records for one edition can show different copy counts and accept holds into separate queues.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Use the normalized ISBN to find the existing edition and keep additional physical copies under the same catalogue record."
+      },
+      {
+        "id": "x6b2ea2ea7d",
+        "title": "Non-string title, author or ISBN crashes add-book with a 500",
+        "detail": "requireFields only checks presence. A numeric ISBN passes isValidIsbn13 (it calls String()), then body.isbn.replace throws. A numeric title throws at body.title.trim. Reproduced: TypeError 'body.isbn.replace is not a function' and 'body.title.trim is not a function'. Both reach the generic 500 in errors.js.",
+        "file": "server/services/catalog-import.js:14-16, server/util/validate.js:9, server/middleware/errors.js:10-11",
+        "recommendation": "Require typeof string for title, author and isbn, and return 400 otherwise."
+      },
+      {
+        "id": "xe82e67696b",
+        "title": "addBook crashes with 500 on non-string title, author or ISBN",
+        "detail": "requireFields only rejects undefined and ''. A JSON number or object for title/author reaches `body.title.trim()` and throws TypeError; a numeric ISBN passes isValidIsbn13 (which uses String(raw)) and then `body.isbn.replace` throws. A whitespace-only title is also accepted.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that the fields are non-empty strings after trimming and return 400; use String(body.isbn) consistently."
+      },
+      {
+        "id": "xe72ec853ad",
+        "title": "Adding a book with non-string title, author or isbn causes a 500",
+        "detail": "requireFields only checks for undefined or ''. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace() (lines 14-16); isValidIsbn13 coerces with String(raw), so a numeric isbn passes validation and then throws a TypeError at line 16. The result is a 500 instead of a 400. (Staff-only route, so low impact.)",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title, author and isbn are strings (or coerce with String(x)) and reject others with 400."
+      },
+      {
+        "id": "x96b27a173b",
+        "title": "Non-string title, author or isbn gives a 500 instead of a 400",
+        "detail": "requireFields only checks for undefined or ''. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace(...). A number or object in those fields throws a TypeError, so the client gets a generic 500. A numeric isbn passes isValidIsbn13 (it uses String(raw)) and then fails at .replace.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Check typeof for each field and return a 400. Use String(body.isbn) for normalisation."
+      },
+      {
+        "id": "x973548b570",
+        "title": "Adding a book crashes on non-string title, author or isbn",
+        "detail": "requireFields only checks presence. body.title.trim(), body.author.trim() and body.isbn.replace() throw a TypeError when a value is a number or object. A numeric isbn passes isValidIsbn13 (it uses String(raw)) and then fails at the replace call. The result is a 500 instead of a 400.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that the fields are strings (or coerce with String()) and return 400 otherwise."
+      },
+      {
+        "id": "x61ec0ccf86",
+        "title": "addBook throws TypeError (500) on null or non-string fields",
+        "detail": "requireFields treats null and numbers as present (validate.js:9). addBook then calls body.title.trim(), body.author.trim() (catalog-import.js:14-15) and body.isbn.replace(...) (catalog-import.js:16). {\"title\":null,...} or a numeric isbn (isValidIsbn13 does String(raw), so it can pass validation) raises TypeError, which has no status and surfaces as a 500 with a logged stack.",
+        "file": "server/services/catalog-import.js:7-16, server/util/validate.js:9",
+        "recommendation": "Check typeof === 'string' for title, author, isbn (400 otherwise) before trimming; normalise isbn with String()."
+      },
+      {
+        "id": "x982a41d644",
+        "title": "Staff cannot add lendable copies through the supplied app",
+        "detail": "Staff can add a catalogue record, but that operation inserts only into books and there is no copy creation or seed path. The fresh store has no copies, and checkout requires an existing shelf copy. Even with a valid staff session and an added title, the supplied app cannot start lending that title.",
+        "file": "server/services/catalog-import.js:6-18, server/db.js:5-15, server/app.js:17-36, server/routes/loans.js:7-10, ui/admin.html:20-29",
+        "recommendation": "Provide a staff workflow or supported inventory import for creating physical shelf copies against existing titles."
+      },
+      {
+        "id": "xc0e0b2e306",
+        "title": "Coverage note",
+        "detail": "Checked required-field validation, the ISBN check, field storage and normalization, and slug generation.",
+        "file": "server/services/catalog-import.js:6-18",
+        "recommendation": ""
+      },
+      {
+        "id": "xa9467dad96",
+        "title": "Non-string or blank title, author and isbn produce a 500 or an empty book instead of a 400",
+        "detail": "requireFields only rejects undefined and ''. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace(). Reproduced: a numeric isbn 9780306406157 passes isValidIsbn13 (it uses String(raw)) then throws TypeError, returned as a generic 500 and logged as a bug. A whitespace-only title or author passes requireFields and is stored as ''.",
+        "file": "server/services/catalog-import.js:7-18, server/util/validate.js:8-15",
+        "recommendation": "Reject non-strings and trimmed-empty values with status 400 before trimming. Done when numeric isbn and '   ' title both return 400 with a field message."
+      },
+      {
+        "id": "xa1d05abc67",
+        "title": "Submitting Add book twice creates duplicate catalogue titles",
+        "detail": "The staff form remains active during the request and keeps the submitted values after success. A double submit sends the same payload twice at ui/admin.js:28. Two submissions with the same title, author and ISBN created distinct book IDs, splitting searches and book-specific hold queues for that edition.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Prevent repeat submission while the form is pending and handle an existing normalized ISBN on the server. Record additional physical copies against the existing edition."
+      },
+      {
+        "id": "xec04b2f65f",
+        "title": "Adding a book crashes on non-string title, author or isbn",
+        "detail": "requireFields only checks presence. body.title.trim(), body.author.trim() and body.isbn.replace() throw a TypeError when a value is a number or object. A numeric isbn passes isValidIsbn13 (it uses String(raw)) and then fails at the replace call. The result is a 500 instead of a 400. Confirmed by running: addBook with a numeric isbn threw a TypeError with no status.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that the fields are strings (or coerce with String()) and return 400 otherwise."
+      },
+      {
+        "id": "xc202ea2ca5",
+        "title": "Non-string title, author or ISBN crashes addBook with a 500",
+        "detail": "requireFields accepts any non-empty value. isValidIsbn13 coerces with String(), so a numeric isbn passes validation, then body.isbn.replace (and body.title.trim, body.author.trim) throws TypeError, which becomes a 500. Whitespace-only titles are also accepted and stored as ''.",
+        "file": "server/services/catalog-import.js:7-17, server/util/validate.js:19",
+        "recommendation": "Check typeof string and non-empty after trim, and answer 400."
+      },
+      {
+        "id": "x99c55765a2",
+        "title": "Book creation crashes on non-string fields",
+        "detail": "isValidIsbn13 converts isbn to a string, so a numeric isbn such as 9780306406157 passes validation. Then body.isbn.replace throws a TypeError and the response is 500. The same happens for a non-string title or author (.trim()).",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Check that title, author and isbn are strings (or convert them with String() first) and return 400 if not."
+      },
+      {
+        "id": "xa2e04fd4c3",
+        "title": "Required text fields save as blank and invalid book field types can throw",
+        "detail": "The required-field helper at server/util/validate.js:9 accepts whitespace-only strings and non-string values. The book service stores a whitespace-only title as an empty string, leaving its result link blank. The same check lets a whitespace-only name overwrite a saved display name at server/routes/members.js:17, even though an empty name fails validation. Non-string titles or authors can fail at trim, and a numeric ISBN can pass the check digit function's string conversion and then fail at replace on server/services/catalog-import.js:16.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate field types and trim text before checking required values. Reject blank titles, authors, and display names and return field-specific validation errors for invalid inputs."
+      },
+      {
+        "id": "xd02fd5876d",
+        "title": "addBook crashes with a 500 on non-string fields",
+        "detail": "requireFields only checks presence. isValidIsbn13 coerces with String(), so a numeric JSON isbn passes validation, then `body.isbn.replace` throws TypeError. Likewise a non-string title or author throws on .trim(). The client gets a generic 500 instead of a 400, and an error is logged as a server bug.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title, author and isbn are strings (400 otherwise) and normalise the ISBN once before validating and storing."
+      },
+      {
+        "id": "x8c8d6515c1",
+        "title": "Non-string title, author or isbn causes a TypeError and a 500 instead of a 400",
+        "detail": "requireFields only checks for undefined or ''. addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace(...). I ran addBook with {title:1, author:'a', isbn:'9780306406157'} (a string ISBN that passes the current validator) and got a TypeError 'body.title.trim is not a function' with status undefined. With isbn as the number 9780306406157 I got a TypeError 'body.isbn.replace is not a function', because isValidIsbn13 wraps the value in String(). toResponse turns an error with no status into a logged 500 'Something went wrong on our side.', so staff see a server fault for a client mistake.",
+        "file": "server/services/catalog-import.js:7-18, server/util/validate.js:8-15, server/middleware/errors.js:6-12",
+        "recommendation": "Reject with 400 unless typeof title/author/isbn === 'string' (extend requireFields or check in addBook), and trim before testing for empty so '   ' is also rejected."
+      },
+      {
+        "id": "x29ff6d6371",
+        "title": "The add-book form can save blank titles and authors",
+        "detail": "The browser's required inputs accept whitespace. The server only checks for an empty value before trimming, so a whitespace-only title or author is stored as an empty string. The same missing type checks let non-string titles and authors reach trim(), or a numeric ISBN reach replace(), producing a 500.",
+        "file": "server/services/catalog-import.js:7",
+        "recommendation": "Validate field types and check for empty titles and authors after trimming. Normalize the ISBN once and use that string for validation and storage. Return a field-specific validation error."
+      },
+      {
+        "id": "xcc1eb8fcbf",
+        "title": "Coverage grade for server/services/catalog-import.js",
+        "detail": "Checked import validation, normalized ISBN storage and preservation of display case.",
+        "file": "server/services/catalog-import.js:1-20",
+        "recommendation": ""
+      },
+      {
+        "id": "x31c0268b4f",
+        "title": "Invalid input to admin book creation causes a 500",
+        "detail": "requireFields only checks that the fields are present. A non-string title, author or isbn (for example a numeric isbn, which String() lets through validation) reaches body.title.trim() or body.isbn.replace(), which throws a TypeError. The client gets a generic 500 instead of a 400.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Check typeof === 'string' for each field and throw a 400 error. Coerce the ISBN with String() before calling replace."
+      },
+      {
+        "id": "x4f4f5af80b",
+        "title": "Catalog import accepts invalid field types and has no inventory intake",
+        "detail": "Title and author are trimmed without type checks. The handler inserts a book record, and the application provides no workflow to add lendable copies to it.",
+        "file": "server/services/catalog-import.js:6-18",
+        "recommendation": "Validate normalized string fields and provide a staff inventory intake or import path."
+      },
+      {
+        "id": "x13a10130ef",
+        "title": "addBook throws 500 on non-string fields",
+        "detail": "requireFields only checks for undefined/empty. body.title.trim() (line 14), body.author.trim() (line 15) and body.isbn.replace() (line 16) throw TypeError when a client sends a number, array or object, which is returned as a generic 500 instead of a 400.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title, author and isbn are strings before use and return 400 otherwise."
+      },
+      {
+        "id": "x97aefdc6aa",
+        "title": "Admin add-book crashes on non-string fields",
+        "detail": "body.title.trim(), body.author.trim() and body.isbn.replace() throw a TypeError when a JSON number or object is sent (e.g. isbn as a number: isValidIsbn13 uses String() and passes, then .replace fails), giving a 500 instead of 400.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Check that title, author and isbn are strings before use."
+      },
+      {
+        "id": "x98a5811bd6",
+        "title": "Non-string fields pass validation then crash with a 500",
+        "detail": "requireFields only rejects undefined and '' (validate.js:9). addBook then calls body.title.trim(), body.author.trim() and body.isbn.replace(...) (catalog-import.js:14-16). POST /api/admin/books with {\"title\":1,...} or an isbn sent as a JSON number (isValidIsbn13 coerces with String(), validate.js:19, so it passes) throws a TypeError. That has no .status, so toResponse logs an 'unhandled error' and returns a 500 (errors.js:10-11) for what is a client input error. Executed in pass 3: createBook({title:1,...}) threw \"body.title.trim is not a function\" and createBook({isbn: 9780131103629 as a number}) threw \"body.isbn.replace is not a function\", both TypeErrors with status undefined. (The ISBN used is one the swapped-weights bug currently accepts.)",
+        "file": "server/services/catalog-import.js:7-17, server/util/validate.js:9, server/middleware/errors.js:7-11",
+        "recommendation": "Coerce with String(body.x) or reject non-strings with a 400 before trimming. Done = {title:1} or numeric isbn returns 400 with a message, not 500."
+      },
+      {
+        "id": "x44ac7624f4",
+        "title": "A newly added book has no copies, so it can never be borrowed",
+        "detail": "addBook inserts a book row only. availableCopies and totalCopies count rows in `copies` and checkout needs a copy id, but nothing creates copies (grep finds no insert into 'copies'). A book staff add shows '0 of 0 copies available'. SPEC.md does not say whether adding a book adds copies, hence moderate confidence.",
+        "file": "server/services/catalog-import.js:13-18, server/services/availability.js:5-11",
+        "recommendation": "Accept an optional `copies` count (default 1) and insert that many shelf copies; or document the separate copy-intake step."
+      },
+      {
+        "id": "xba160fe0df",
+        "title": "Adding a book with a numeric ISBN, or a non-text title or author, crashes the request",
+        "detail": "isValidIsbn13 accepts numbers because it calls String() on its input, but line 16 then calls body.isbn.replace, which throws for a number. Verified: addBook with isbn 9780306406157 throws 'TypeError: body.isbn.replace is not a function'. A non-string title or author fails the same way at .trim() (lines 14-15). The error has no status, so toResponse returns a 500 (errors.js:7-11) when the input was simply wrong. Input errors elsewhere in this function return 400 (line 10).",
+        "file": "server/services/catalog-import.js:16",
+        "recommendation": "Coerce to strings and check types in requireFields or addBook, and return 400 for bad types."
+      },
+      {
+        "id": "xdb8042f687",
+        "title": "Catalogue import normalizes values after loose validation",
+        "detail": "Nonstring values can fail string methods and whitespace-only names can survive as empty text.",
+        "file": "server/services/catalog-import.js:6-17",
+        "recommendation": "Normalize and validate title, author, and ISBN before inserting."
+      },
+      {
+        "id": "xc4b051581b",
+        "title": "No workflow adds lendable copies",
+        "detail": "Staff book creation inserts a catalogue record only. Checkout requires a copy ID, but the application provides neither a copy intake path nor a way to look up lendable copy IDs.",
+        "file": "server/services/catalog-import.js:13",
+        "recommendation": "Provide staff inventory intake and a way to identify copies for checkout."
+      },
+      {
+        "id": "xdfb60da1d9",
+        "title": "Adding a book with non-string fields fails with a 500",
+        "detail": "requireFields only checks for presence, and isValidIsbn13 coerces with String(), so a JSON number passes validation. addBook then calls .trim()/.replace() on the raw values. I ran addBook with isbn: 9780306406157 (a number) and with title: 5; both throw a TypeError with no status, which the API returns as 500 instead of 400.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Check that title, author and isbn are strings (400 otherwise) before trimming; consider rejecting duplicate ISBNs."
+      },
+      {
+        "id": "xb5122c184e",
+        "title": "Whitespace-only title or author is accepted and stored as an empty string",
+        "detail": "requireFields treats '   ' as present (validate.js:9), and addBook trims afterwards (catalog-import.js:14-15), so a book with title '' is created and slugify yields an empty or garbled slug (catalog-import.js:17). Such a book can't be found by search or recognised in lists.",
+        "file": "server/services/catalog-import.js:7, server/services/catalog-import.js:14-17, server/util/validate.js:8-15",
+        "recommendation": "Trim before requireFields (or make requireFields trim strings). Done = {title:'  '} returns 400 'Missing fields: title'."
+      },
+      {
+        "id": "x65aace2456",
+        "title": "Adding a book can crash on a non-string field",
+        "detail": "The required-field check accepts null and numbers. A null title reaches .trim(), and a numeric ISBN can pass the coercing check-digit validator and then fail at .replace(). Both cases return HTTP 500. A whitespace-only title or author also passes the required-field check and is stored as an empty string.",
+        "file": "server/services/catalog-import.js:14",
+        "recommendation": "Validate that title and author are nonempty strings after trimming. Validate the ISBN type and normalize it once before checking and storing it."
+      },
+      {
+        "id": "x21a73d7969",
+        "title": "Add-book validation allows server errors and blank catalogue fields",
+        "detail": "The required-fields check accepts nonstrings and whitespace-only strings. Numeric titles and numeric ISBNs that pass the checksum throw during trim or replace and return HTTP 500. Whitespace-only title and author values pass the staff form and are stored as empty strings, leaving the title impossible to find by title or author.",
+        "file": "server/services/catalog-import.js:6-17, server/util/validate.js:8-14, server/util/validate.js:18-20, ui/admin.html:20-29, server/services/search.js:4-7, server/middleware/errors.js:6-11",
+        "recommendation": "Check that title and author are nonempty after trimming, normalize or reject the ISBN input type before use, and return field-specific validation errors."
+      }
+    ],
+    "id": "rc3e33dd1becc"
+  },
+  "cliVersion": "2.1.346 (Claude Code)"
+}

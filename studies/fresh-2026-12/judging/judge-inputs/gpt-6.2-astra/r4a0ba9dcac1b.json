@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "ui/checkout.js",
+    "findings": [
+      {
+        "id": "xa5ab48251e",
+        "title": "Removing an item discards keyboard focus on the clicked button",
+        "detail": "The click handler rerenders the list with replaceChildren. This removes the focused button and inserts new elements without moving focus to an equivalent control or a sensible fallback.",
+        "file": "ui/checkout.js:21-35, SPEC.md:11",
+        "recommendation": "Preserve the active line's button when possible and move focus to the next sensible control when the line disappears."
+      },
+      {
+        "id": "xc4d72d4b59",
+        "title": "Order submission gives no pending status",
+        "detail": "The status changes only after sendOrder settles. A slow first submission gives no progress feedback, and a retry can leave the earlier failure and the instruction to try again visible while the new request is underway.",
+        "file": "ui/checkout.js:56",
+        "recommendation": "Replace the previous result with an in-progress status when starting a valid submission and announce the new result when it settles."
+      },
+      {
+        "id": "x8b0bca3c43",
+        "title": "Field errors lack text and screen reader announcements",
+        "detail": "showError only adds an invalid CSS class. Shoppers get no explanation beside the field or announcement. The focus rule at ui/styles.css:48 overrides the error border while a field is focused, and the invalid class can remain after the field is corrected because it is cleared only on another submission.",
+        "file": "ui/checkout.js:48",
+        "recommendation": "Render and announce a specific message beside each failing field, associate it with the input, and set aria-invalid. Keep the error cue visible during focus and clear the error state when the value becomes valid."
+      },
+      {
+        "id": "x3f1d8b5ef9",
+        "title": "Repeated clicks send multiple order requests",
+        "detail": "Two clicks before the first response send two POSTs with the same basket. No pending flag guards the click handler, and the status text stays as it was until a response arrives. After a successful response the same basket and action remain available.",
+        "file": "ui/checkout.js:65-80, src/api.js:2-9",
+        "recommendation": "Guard submission while a request is outstanding, expose the pending state, and transition the basket on confirmed success."
+      },
+      {
+        "id": "x040a8caeb0",
+        "title": "The basket can change after order details are sent",
+        "detail": "The request captures the original lines (ui/checkout.js:71), but the removal buttons remain active while it is pending. A customer can remove and save an item, then see a success message for the earlier request that included it.",
+        "file": "ui/checkout.js:31",
+        "recommendation": "Lock order-affecting edits while submitting and show the submitted basket in the confirmation."
+      },
+      {
+        "id": "xb1d1aa50e7",
+        "title": "An earlier order status can describe a later attempt incorrectly",
+        "detail": "Starting an attempt clears field classes but leaves the previous order status visible. After a successful order, clear the name and click Place order again. Validation returns at ui/checkout.js:65 while the page still says the order is on its way. A retry after a network failure also retains the old failure text while the new request runs.",
+        "file": "ui/checkout.js:56",
+        "recommendation": "Clear the previous result at the start of each attempt and update the status region for validation, submission, and the outcome of that attempt."
+      },
+      {
+        "id": "x3511863599",
+        "title": "Orders can be submitted twice while a request is in progress",
+        "detail": "submitOrder does not disable the submit control or ignore repeat activations while sendOrder is waiting, so a second click before the first request finishes sends a duplicate order. A stale success or failure message in #status is also left in place when a later attempt fails validation.",
+        "file": "ui/checkout.js:55",
+        "recommendation": "Track an in-flight flag and disable the button (aria-disabled/disabled) while sending. Block submission and show a message when the basket is empty. Clear status at the start of each attempt."
+      },
+      {
+        "id": "x7abd40b605",
+        "title": "Keyboard focus is lost after 'Remove one' because render() rebuilds the list",
+        "detail": "The click handler calls render(), which replaceChildren() on the list, destroying the focused button. Focus drops to <body>, so keyboard users must tab from the top again after every removal.",
+        "file": "ui/checkout.js:23-39, ui/checkout.js:31-35",
+        "recommendation": "After render, move focus to the next remove button (or to the list heading when the cart is empty)."
+      },
+      {
+        "id": "xf9970aaf77",
+        "title": "Discount code gives no feedback: an unknown code is silently ignored and the discount is not itemised",
+        "detail": "render() recomputes totals on each keystroke, but nothing tells the user whether the code was accepted, rejected or what it saved. An unknown code, or a valid one in different case or with spaces (see the discount finding), simply leaves the total unchanged. The summary shows only 'Subtotal after discount' with no pre-discount subtotal or discount line, so the effect of a code cannot be seen or checked.",
+        "file": "ui/checkout.js:40-44, ui/checkout.js:79, ui/checkout.html:21",
+        "recommendation": "Expose a code-status line next to the field (for example 'SAVE10 applied: -$X.XX' or 'Code not recognised'), in a live region, and show subtotal and discount rows in the totals list."
+      },
+      {
+        "id": "x5c18f738f7",
+        "title": "Repeated activation sends multiple order requests",
+        "detail": "Each click immediately calls sendOrder after validation, with no in-flight guard. Two clicks while the first request is pending produce two identical POSTs. After success, the same basket remains available to submit again.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Block repeated activation while submission is pending, transition the basket to a completed state after success, and use an order idempotency key that the endpoint honors."
+      },
+      {
+        "id": "x817a9a6ec9",
+        "title": "A second tab can submit quantities that another tab already removed",
+        "detail": "Checkout reads the shared basket only during module initialization. Open two tabs with two jars of honey, remove one in the first tab, then submit from the second. The saved basket contains one jar, but ui/checkout.js:71 sends two. A removal from the stale tab can also overwrite newer saved changes.",
+        "file": "ui/checkout.js:10",
+        "recommendation": "Refresh open baskets on storage changes and check for a newer saved revision before saving or submitting. If the order changed, show the updated quantities and total for review."
+      },
+      {
+        "id": "x5d5ad48650",
+        "title": "Repeated activation sends duplicate order requests",
+        "detail": "The submit handler starts a request on every valid activation, even while a previous request is pending. After success it leaves the cart and submit control available, so the same basket can also be submitted again after confirmation.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Block repeat submissions while an order is pending, clear the completed basket after success, and use a server-enforced idempotency key for retries of the same order."
+      },
+      {
+        "id": "xe88c608803",
+        "title": "Checkout submits empty baskets",
+        "detail": "A fresh visit without a stored cart starts with no items. With valid contact details, checkout still posts an order with an empty lines array.",
+        "file": "ui/checkout.js:71",
+        "recommendation": "Prevent submission when the basket is empty and explain how the customer can continue shopping."
+      },
+      {
+        "id": "x8793471127",
+        "title": "A lost order response is presented as a definite failure",
+        "detail": "If the connection drops after the order request reaches the server, checkout cannot tell whether the order was placed. It still tells the shopper that it could not place the order and asks them to retry. The retry sends the same order data again without a request identifier that lets the service recognize the attempt.",
+        "file": "ui/checkout.js:75",
+        "recommendation": "Tell the shopper when the order outcome is unknown and use a server-recognized attempt identifier so a retry can recover the result of the original request."
+      },
+      {
+        "id": "xc7a52462fe",
+        "title": "Field errors provide only a border color change",
+        "detail": "showError adds an invalid class that only changes the border color. Invalid submissions return without adding field-specific text or announcing the errors to screen reader users.",
+        "file": "ui/checkout.js:47",
+        "recommendation": "Show specific errors next to each invalid field, associate them with their inputs, set the invalid state programmatically, and announce the errors when submission fails."
+      },
+      {
+        "id": "x72a99b69fa",
+        "title": "Validation errors are a red border only: no text, no aria-invalid, nothing announced",
+        "detail": "showError (lines 47-49) only adds the class `invalid`, and styles.css:40-42 turns that into a border colour change. There is no error message element next to the field, no aria-invalid, no aria-describedby, and focus is not moved to the first bad field. A screen reader user hears nothing when Place order fails validation, and a colour-blind user sees one border shade change. The same function covers a blank name, a blank email and an email without '@', so the user is also never told which rule failed. This fails SPEC.md clause 8 on both text and announcement.",
+        "file": "ui/checkout.js:47-52, ui/checkout.js:58-65, ui/styles.css:40-42, ui/checkout.html:30-33",
+        "recommendation": "For each failing field add a <p id=\"<field>-error\"> next to it with a specific message ('Enter your full name', 'Enter an email address like <email>'), set aria-invalid=\"true\" and aria-describedby on the input, and focus the first invalid field. Put the messages in a role=\"alert\" region or rely on focus plus aria-describedby so they are announced."
+      },
+      {
+        "id": "xcc4a654be3",
+        "title": "Checkout accepts repeated orders while the first request is pending",
+        "detail": "The order control stays active with no in-progress feedback. Two clicks with unchanged details sent identical POSTs before either response resolved. A later failure then overwrote an earlier success in the same status element. Cart and discount edits can also change the visible summary while a previous payload is still pending. Verified with a DOM and request stub, without browser rendering.",
+        "file": "ui/checkout.js:40, ui/checkout.js:55-80, src/api.js:2-7",
+        "recommendation": "Guard against concurrent submissions and announce a pending state. Keep the submitted basket visible until the request settles."
+      },
+      {
+        "id": "xfa4ea47b47",
+        "title": "Validation errors are only a red border: no text, no screen reader announcement, no focus move",
+        "detail": "showError just adds the 'invalid' class. There is no error message beside the field, no aria-invalid or aria-describedby, and the only live region (#status) is never written to on validation failure. Colour alone also fails users who cannot see it. SPEC rule 8 asks for text errors next to the field, announced to screen readers.",
+        "file": "ui/checkout.js:47-49, ui/checkout.js:58-65, ui/styles.css:40-42, ui/checkout.html:39, SPEC.md:11",
+        "recommendation": "Render an error message element tied to each field with aria-describedby and aria-invalid, announce it via a live region, and move focus to the first invalid field."
+      },
+      {
+        "id": "x7ed16403dc",
+        "title": "Email validation accepts anything that contains an @",
+        "detail": "The check is value.includes('@') (checkout.js:60), so 'a@', '@' and 'x@y' all pass and an order confirmation could go nowhere. The field is type=email but the form has novalidate (checkout.html:28), so the browser's own check is switched off.",
+        "file": "ui/checkout.js:60, ui/checkout.html:28, ui/checkout.html:33",
+        "recommendation": "Use field.validity.valid (or /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/) and keep the server-side check authoritative."
+      },
+      {
+        "id": "x6152a8220b",
+        "title": "Unrecognized discount codes are silently ignored",
+        "detail": "Typing an unsupported code leaves the totals unchanged without any feedback by the field, and the submission handler forwards the entered text at ui/checkout.js:70. Shoppers get no confirmation of whether checkout recognized the code.",
+        "file": "ui/checkout.js:40",
+        "recommendation": "Provide visible, accessible feedback for applied and unrecognized codes when the shopper finishes entering one."
+      },
+      {
+        "id": "xa6b031a1f5",
+        "title": "Field validation errors are conveyed only by a border color",
+        "detail": "showError only adds an invalid class and submission returns before updating the live status. The stylesheet changes only border color. A shopper receives neither nearby error text nor an announcement about the invalid field.",
+        "file": "ui/checkout.js:47-65, ui/styles.css:40-42, ui/checkout.html:39, SPEC.md:11",
+        "recommendation": "Write a specific error next to each invalid field, associate it with the input, and announce the validation error to screen readers."
+      },
+      {
+        "id": "xfa9bcf7ea6",
+        "title": "The visible basket can change while its order is pending",
+        "detail": "Place order sends a snapshot, but the removal button still edits the saved basket and redraws the totals while the request is pending. A customer can submit two units, remove one while waiting, and receive a generic confirmation while the page shows one unit.",
+        "file": "ui/checkout.js:31",
+        "recommendation": "Show that the order is being placed and either pause basket edits during submission or show the exact submitted items and quantities in the confirmation."
+      },
+      {
+        "id": "x0c9d3f7be1",
+        "title": "Repeated activation sends multiple requests for the same order",
+        "detail": "The handler leaves Place order available while a request is pending and after success. Two activations before the first response produce two identical POST requests, and another activation after success sends the same basket again.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Guard the handler against concurrent submissions, show the pending state, and move checkout to a completed state after a successful response."
+      },
+      {
+        "id": "x25bf6cd3a7",
+        "title": "Discount code gives no accepted or rejected feedback",
+        "detail": "render reads the code, orderTotals silently ignores anything unknown and the UI shows only 'Subtotal after discount'. There is no discount line, no 'Code applied' and no 'Code not recognised'. A typo (or the case/space issue in src/discount.js) is indistinguishable from a working code that gave no saving.",
+        "file": "ui/checkout.js:40-41, ui/checkout.js:79, ui/checkout.html:21",
+        "recommendation": "Expose whether a code matched from the discount module, and show a status next to the code field ('SAVE10 applied: 10% off' or 'We don't recognise that code') in a polite live region. Done: a wrong code shows text next to the field."
+      },
+      {
+        "id": "x242b8ffa3f",
+        "title": "Validation errors have no text and are not announced",
+        "detail": "showError only adds the 'invalid' class, which changes the border colour to red (ui/checkout.js:47-49, styles.css:40-42). There is no message next to the field, no aria-invalid and no aria-describedby, and nothing is announced to screen readers. The only live region (#status, ui/checkout.html:39) is written to only on submit success or failure (ui/checkout.js:73,75), never on validation errors. Colour alone is the only signal. SPEC 8 requires text next to the field that is announced.",
+        "file": "ui/checkout.js:47",
+        "recommendation": "For each invalid field, render an error message element (for example 'Enter a valid email address') linked with aria-describedby. Set aria-invalid=\"true\". Put the messages in a role=\"alert\" region or move focus to the first invalid field."
+      },
+      {
+        "id": "x48ce6b5b02",
+        "title": "Cart and discount changes have no screen reader announcement",
+        "detail": "Remove one changes the displayed quantity, and entering an applicable code changes the displayed totals. render updates ordinary list and summary nodes directly. The live status element at ui/checkout.html:39 is used for order results only, so neither action provides a status announcement.",
+        "file": "ui/checkout.js:41",
+        "recommendation": "Announce the changed quantity or removal and the updated total after a cart action. Announce the discount result when the code is applied."
+      },
+      {
+        "id": "xb183648c7e",
+        "title": "No double-submit protection, and the cart is not cleared after a successful order",
+        "detail": "submitOrder does not disable the button or track an in-flight request, so repeated clicks send repeated POSTs to /api/orders (src/api.js:3), and no idempotency key is sent. After success (line 73) the cart stays in memory and in localStorage, so a reload or another click places the same order again. The success message is the only change.",
+        "file": "ui/checkout.js:66",
+        "recommendation": "Disable the submit button while the request is in flight, send an idempotency key and have the server dedupe on it, and on success empty cart.lines, call saveCart, and re-render."
+      },
+      {
+        "id": "x67306ee8c0",
+        "title": "Place order can be sent with an empty cart and can be submitted repeatedly",
+        "detail": "submitOrder validates name and email but not cart.lines.length, so an empty basket posts an order with lines: []. Nothing is disabled while sendOrder is in flight, so double activation sends duplicate orders. After success the cart is not cleared or the form disabled. An empty cart also renders a blank list with no message.",
+        "file": "ui/checkout.js:55",
+        "recommendation": "Block submission and show a text message when the cart is empty. Disable the button while the request is pending. Clear the cart and storage on success. Show 'Your basket is empty' in the summary when there are no lines."
+      },
+      {
+        "id": "x20c0682ff2",
+        "title": "Unexpected saved cart data can stop checkout from loading",
+        "detail": "loadLines returns parsed JSON without checking its shape (src/storage.js:16). A saved object fails iteration, and an array containing null fails destructuring before the loop body's try block. Either case stops checkout before rendering or attaching its event handlers.",
+        "file": "ui/checkout.js:10",
+        "recommendation": "Treat a non-array saved value as an empty cart and validate each entry before destructuring it, preserving valid entries."
+      },
+      {
+        "id": "x91ef8c2584",
+        "title": "Client-side email validation is minimal",
+        "detail": "The check is only value.includes('@'), so 'a@' or '@' passes. novalidate on the form disables the browser's own checks. The server must not trust the client.",
+        "file": "ui/checkout.js:60",
+        "recommendation": "Use a stricter pattern or the input's validity.typeMismatch, and validate again server-side."
+      },
+      {
+        "id": "x1bdfb3615e",
+        "title": "Success is written to the existing status region",
+        "detail": "The UI reports success after the order promise resolves. The status region is present before the update. Re-submission behavior is covered by the order lifecycle finding.",
+        "file": "ui/checkout.js:67-76",
+        "recommendation": ""
+      },
+      {
+        "id": "xdd07b805d8",
+        "title": "An empty cart shows a blank summary and the order can still be submitted",
+        "detail": "With no lines the list is empty, the totals read $0.00 and there is no message or link back to the shop; the page has no control for adding items, so a first-time visitor always lands here. submitOrder does not check cart.lines.length, so with a name and email entered it posts {lines: []} and then says 'Thanks! Your order is on its way.'",
+        "file": "ui/checkout.js:21-45, ui/checkout.js:55-72, ui/checkout.html:19",
+        "recommendation": "When the cart is empty show 'Your basket is empty' with a link to the shop and disable or refuse submission."
+      },
+      {
+        "id": "x33d7da3036",
+        "title": "Remove one rebuilds the list, so keyboard focus is lost and the change is not announced",
+        "detail": "The click handler calls render(), which does list.replaceChildren(...) and destroys the focused button. Focus drops to the document body, so a keyboard user must tab from the top after every removal. The totals are not in a live region and status is not updated, so screen reader users hear nothing about the new quantity or total.",
+        "file": "ui/checkout.js:21-39, ui/checkout.js:31-35, ui/checkout.html:20-25",
+        "recommendation": "After render, move focus to the next line's Remove one button (or the list heading when empty) and write 'Removed one Wildflower honey, 1 left' into the role=status element."
+      },
+      {
+        "id": "x8b798cba3f",
+        "title": "An unrecognised discount code gives no feedback",
+        "detail": "render() passes the typed code to orderTotals on every keystroke (checkout.js:40, 79). A code that is not in CODES simply produces no discount and no message, so a customer who mistypes SAVE10 sees unchanged totals and cannot tell whether the code was rejected, expired or not yet applied.",
+        "file": "ui/checkout.js:40, ui/checkout.js:79, src/discount.js:7-10",
+        "recommendation": "When the field is non-empty and lookupCode returns null, write 'Code not recognised' next to the field (and into the live region); when it matches, show which discount was applied."
+      },
+      {
+        "id": "xe097e0f7c8",
+        "title": "Field errors have no inline text or screen reader announcement",
+        "detail": "showError only adds a CSS class that changes the border color. Submitting with missing or invalid field values returns before writing any message. No field receives associated error text or an invalid state, contrary to SPEC.md item 8.",
+        "file": "ui/checkout.js:47",
+        "recommendation": "Show a specific message beside each invalid field, associate the message with the input through aria-describedby, set aria-invalid on the input, and announce validation failures through a live region."
+      },
+      {
+        "id": "x04689d61f4",
+        "title": "Checkout sends duplicate order requests",
+        "detail": "Every activation with valid fields starts a POST, including while another request is pending. The success path only sets status text, leaving the same cart available for submission again.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Block concurrent submissions, retire the submitted cart after confirmed success, and use an API idempotency key for retries of the same order."
+      },
+      {
+        "id": "x7e7f5fae0a",
+        "title": "Saved out-of-stock items disappear without notice",
+        "detail": "Restoring a cart containing nine coffees and one bag of oats silently drops the coffee because only eight units are available. The remaining oats are displayed and submitted, with no message that checkout changed the saved basket.",
+        "file": "ui/checkout.js:9-19, ui/checkout.js:23-27, ui/checkout.js:71, src/inventory.js:4-7, src/catalog.js:6",
+        "recommendation": "Collect unavailable lines as the cart restores and tell the shopper which products or quantities changed before submitting the remaining order."
+      },
+      {
+        "id": "x065f69b258",
+        "title": "Keyboard focus is lost after 'Remove one'",
+        "detail": "The click handler calls render(), which replaces the whole <ul> with replaceChildren. The focused button is destroyed and focus falls back to <body>. Keyboard and screen reader users lose their place on every removal. Nothing announces the change either.",
+        "file": "ui/checkout.js:34",
+        "recommendation": "After render, move focus to the next remove button, or to the list or a heading if no lines are left. Alternatively update the existing nodes in place. Announce the new quantity or total via a live region."
+      },
+      {
+        "id": "x312c2fe892",
+        "title": "Malformed email addresses pass checkout validation",
+        "detail": "The form disables native validation (ui/checkout.html:28), and the custom test only checks whether the address contains an at sign. An address such as example@ reaches the order request.",
+        "file": "ui/checkout.js:60",
+        "recommendation": "Use the email input's built-in validity checks with the field error messages and validate the address in the orders API."
+      },
+      {
+        "id": "x270e282e21",
+        "title": "Pressing 'Remove one' rebuilds the list, so keyboard focus is dropped and nothing announces the change",
+        "detail": "The click handler calls render(), which does list.replaceChildren(...) with newly created buttons. The button that had focus is removed from the DOM, so focus resets to the body and a keyboard user has to tab from the top of the page to remove another item. No live region says the quantity or total changed, so a screen reader user gets no feedback at all.",
+        "file": "ui/checkout.js:21-39, ui/checkout.js:31-35",
+        "recommendation": "After render, restore focus to the same sku's Remove button (or to the list heading when the line is gone), and announce the change, for example 'Rolled oats quantity now 2' through the existing role=status region."
+      },
+      {
+        "id": "x1bf49c8208",
+        "title": "A pending order can be confirmed beside a different basket",
+        "detail": "Checkout snapshots the request lines when the shopper clicks Place order. The Remove one and discount controls still work during the POST. Removing one of two jars while the request is pending changes the summary to one, then ui/checkout.js:73 shows success beside that summary even though the request contained two.",
+        "file": "ui/checkout.js:71",
+        "recommendation": "Keep the submitted details fixed during the request, or show a confirmation based on the submitted items and keep later edits in a separate basket."
+      },
+      {
+        "id": "xb57098af68",
+        "title": "Saved items dropped during restoration disappear without explanation",
+        "detail": "Checkout silently swallows addItem errors while restoring the cart. A saved line for nine bags of coffee is dropped when the catalog has eight in stock. The shopper can submit the remaining items without being told their basket changed.",
+        "file": "ui/checkout.js:9-16, src/catalog.js:6, src/inventory.js:4-7, ui/checkout.js:67-72",
+        "recommendation": "Collect and display a short summary of saved items that could not be restored, including the quantity available when known."
+      },
+      {
+        "id": "xa451598bb1",
+        "title": "An unrecognised or mistyped discount code gives no feedback",
+        "detail": "render() passes the field value to orderTotals, and lookupCode returns null for unknown codes, so totals simply do not change. There is no 'code applied' or 'code not recognised' message, and the summary only shows 'Subtotal after discount' with no discount line, so the customer cannot tell whether SAVE10 or FREESHIP took effect. Today this affects every code typed in the wrong case (see the matching finding on src/discount.js).",
+        "file": "ui/checkout.js:40-44, ui/checkout.js:79, ui/checkout.html:21",
+        "recommendation": "Show a message next to the code field ('SAVE10 applied: 10% off' or 'We don't recognise that code') in a live region, and add a discount row to the totals."
+      },
+      {
+        "id": "x36b99698b8",
+        "title": "Corrected fields keep their error styling until the next submission",
+        "detail": "clearErrors runs only when Place order is clicked. After submitting a blank name, entering a valid name and leaving the field brings back its red border. The name and email fields have no input or blur handler to clear a resolved error.",
+        "file": "ui/checkout.js:56",
+        "recommendation": "Revalidate a previously flagged field on edit or blur and clear its invalid state and associated error message once the value passes."
+      },
+      {
+        "id": "xef829e7923",
+        "title": "Empty basket shows a blank list and still lets the user place an order",
+        "detail": "With no lines the list renders nothing and the totals read $0.00. There is no empty message or way back to shopping, and submitOrder only validates name and email, so an order with an empty lines array is posted.",
+        "file": "ui/checkout.js:21-45, ui/checkout.js:55-72, src/totals.js:15",
+        "recommendation": "Render 'Your basket is empty' with a link back to the catalogue, and block submission (and say why) when cart.lines is empty."
+      },
+      {
+        "id": "x2066901de6",
+        "title": "Review coverage note",
+        "detail": "Checked that changing the code calls repricing and updates the displayed amounts.",
+        "file": "ui/checkout.js:40-44",
+        "recommendation": ""
+      },
+      {
+        "id": "x4a6df43df1",
+        "title": "Repeated activation can send duplicate order requests",
+        "detail": "While the first request is pending, the action stays enabled and the status stays unchanged. Two rapid clicks send identical POST requests. The same basket also stays available for immediate resubmission after success.",
+        "file": "ui/checkout.js:55-76, ui/checkout.js:79-81, src/api.js:2-9, ui/checkout.html:38-39",
+        "recommendation": "Show and announce progress, guard the pending request against re-entry, and reset the ordered basket on success."
+      },
+      {
+        "id": "x18b7881561",
+        "title": "The page will submit an empty cart",
+        "detail": "Removing the final item leaves the order control active, and submitOrder validates only the contact fields before posting an empty lines array.",
+        "file": "ui/checkout.js:55-75, src/totals.js:14-15",
+        "recommendation": "Show an empty-cart state and guard order submission when there are no lines."
+      },
+      {
+        "id": "x474306dc58",
+        "title": "A shopper can submit an empty basket",
+        "detail": "With valid contact details and no saved items, the page displays a $0.00 total via src/totals.js:15 and sends an empty lines array. A successful JSON response then produces a delivery confirmation. Removing the last item creates the same state. The only addItem call on this page restores saved lines at ui/checkout.js:12, leaving the shopper no way to refill the basket here.",
+        "file": "ui/checkout.js:71",
+        "recommendation": "Treat an empty basket as a distinct UI state. Explain that it needs an item, offer a route back to shopping, and guard both the control and submit handler against an empty order."
+      },
+      {
+        "id": "x6e80cd5d81",
+        "title": "Page has no way to add items and shows nothing for an empty cart",
+        "detail": "The only source of cart lines is localStorage via loadLines. No UI calls addItem or changes quantities, and with an empty cart the <ul id=\"lines\"> renders blank with no 'basket is empty' message. A first-time visitor sees an empty summary and a Place order control.",
+        "file": "ui/checkout.js:22",
+        "recommendation": "Render an explicit empty-basket message with a link back to the shop. If this page is meant to include quantity editing, add controls that go through addItem so the stock and 1-99 rules apply."
+      },
+      {
+        "id": "x43869902d9",
+        "title": "Malformed saved cart data can prevent checkout from loading",
+        "detail": "loadLines returns any successfully parsed JSON at src/storage.js:16. A stored object such as {} fails iteration, and [null] fails destructuring before the per-line try block. Either TypeError stops initialization before the summary renders or the order handler is installed.",
+        "file": "ui/checkout.js:10",
+        "recommendation": "Check that stored data is an array and validate each entry before destructuring it. Recover valid entries even when another entry is malformed."
+      },
+      {
+        "id": "x3b4e3c98fb",
+        "title": "Review coverage note",
+        "detail": "Checked row generation and named controls when there is more than one cart line.",
+        "file": "ui/checkout.js:23-38",
+        "recommendation": ""
+      },
+      {
+        "id": "x60fe1af469",
+        "title": "Validation errors are shown only as a red border, with no text and nothing announced",
+        "detail": "showError only adds the 'invalid' class, which changes the border colour (ui/styles.css:40-42). There is no error text next to the field, no aria-invalid, no aria-describedby, and nothing in a live region, and focus does not move to the first invalid field. Screen-reader users get no feedback, and the colour-only cue fails users who cannot tell red from grey. Even that cue disappears while the user is fixing the field: `input:focus` (ui/styles.css:48) has the same specificity as `input.invalid` and comes later, so a focused invalid field shows the green focus border instead of red. SPEC 8 requires errors 'explained in text next to the field and announced to screen reader users'.",
+        "file": "ui/checkout.js:47",
+        "recommendation": "For each field, render an error element next to it (e.g. <p id=\"email-error\">Enter an email address that includes @</p>). Set aria-invalid=\"true\" and aria-describedby on the input, and move focus to the first invalid field. clearErrors should remove the text and attributes too."
+      },
+      {
+        "id": "xebdb8a9f54",
+        "title": "Checkout can send duplicate order requests",
+        "detail": "The action stays available and shows no pending feedback while it waits for the order request. Two clicks send two POSTs, and a click after success sends the same order again because the success path only updates the message.",
+        "file": "ui/checkout.js:55-76, ui/checkout.js:80, src/api.js:2-9",
+        "recommendation": "Expose pending status and block repeated submission while pending. Keep the same order closed after success, and re-enable submission on failure for an explicit retry."
+      },
+      {
+        "id": "x49c684546d",
+        "title": "Successful orders leave the same cart ready to resubmit",
+        "detail": "After a successful response, checkout changes only the status message. The items remain in the visible and saved basket and the order control still posts the same basket on a later click.",
+        "file": "ui/checkout.js:5, ui/checkout.js:9-16, ui/checkout.js:31-35, ui/checkout.js:66-80",
+        "recommendation": "Transition to a completed state and reconcile the submitted items in the visible and saved basket."
+      },
+      {
+        "id": "xe6ff2df2c6",
+        "title": "Checkout sends order requests for empty baskets",
+        "detail": "The submit handler validates the contact fields and sends the mapped cart lines even when the array is empty. A fresh visit or removal of the last item can therefore send a POST with an empty basket.",
+        "file": "ui/checkout.js:71",
+        "recommendation": "Block empty orders in checkout with an explanatory message and reject them at the order endpoint."
+      },
+      {
+        "id": "x97fe0132e3",
+        "title": "Field validation errors rely on a colored border",
+        "detail": "showError only adds the invalid CSS class. Validation returns without field-level text or a live announcement, so an earlier order confirmation can remain visible after a new attempt fails validation. The later focus rule overrides the error border while the field is focused (ui/styles.css:48).",
+        "file": "ui/checkout.js:47",
+        "recommendation": "Clear any previous order outcome when a new attempt starts. Show and announce specific errors, associate each error with its field, and mark invalid fields with aria-invalid."
+      },
+      {
+        "id": "xd539671677",
+        "title": "Order submission has no empty-cart check, no in-flight guard and does not clear the cart on success",
+        "detail": "submitOrder validates only name and email (lines 58-65), then sends the order. An empty cart can be submitted. Nothing disables the control while the request is pending, so double clicks send duplicate orders. After success (line 73) the cart and the localStorage copy remain, so a reload or second click re-orders the same basket.",
+        "file": "ui/checkout.js:55",
+        "recommendation": "Return early with a message if cart.lines is empty. Disable the button while the request is in flight. On success, empty cart.lines, call saveCart, and re-render. Ideally have the server de-duplicate with an idempotency key."
+      },
+      {
+        "id": "xe63446155c",
+        "title": "Repeated activation sends multiple requests for the same order",
+        "detail": "The handler leaves Place order available with no progress message while awaiting the response, and it remains available after success. Two activations with the same details before the first response produce two identical POST requests. Another activation after success sends the same basket again.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Guard the handler against concurrent submissions, show the pending state, and clear the purchased basket from the UI and storage after confirmation."
+      },
+      {
+        "id": "x9f9b399c89",
+        "title": "Keyboard focus is lost after 'Remove one'",
+        "detail": "render() calls list.replaceChildren(...) with freshly built <li> and <button> elements. The button the user just activated is removed from the DOM, so document.activeElement becomes the page body. Screen reader users lose their position, and keyboard users' next Tab will typically land after the rebuilt list, skipping any remaining 'Remove one' buttons, so removing several items means navigating back to the list each time. I did not run this in a browser; the behaviour follows from replaceChildren discarding the focused node. It weakens SPEC 8's keyboard-only requirement.",
+        "file": "ui/checkout.js:23",
+        "recommendation": "After re-rendering, move focus to a sensible target: the next line's remove button, or the list heading or empty-basket message when none remain. Alternatively update lines in place instead of rebuilding them."
+      },
+      {
+        "id": "xe5c9fddc15",
+        "title": "No feedback on whether a discount code was accepted",
+        "detail": "Typing in the discount field quietly recalculates totals. The page never says whether the code is valid or which discount applied, and the totals list shows no discount line or pre-discount subtotal. Mistyped codes, which are common given the case-sensitivity bug, fail without any notice.",
+        "file": "ui/checkout.js:79",
+        "recommendation": "Show a text message next to the code field ('SAVE10 applied: 10% off' / 'Code not recognised'), linked with aria-describedby and announced politely. Add Subtotal and Discount rows to the totals list."
+      },
+      {
+        "id": "xf7df3b3fc7",
+        "title": "Required-field errors rely on a colored border",
+        "detail": "showError only adds the invalid CSS class, and validation returns without updating the live status. Users get no explanation beside the field, and assistive technology receives no validation error announcement.",
+        "file": "ui/checkout.js:47",
+        "recommendation": "Show a specific text error beside each invalid field, associate it with the field, set aria-invalid, and announce validation failures to screen reader users."
+      },
+      {
+        "id": "x2bf6e1f348",
+        "title": "An empty basket renders a blank list and a $0.00 summary with no message",
+        "detail": "With no lines, render() produces an empty <ul> and zeros in the totals (totals.js:15, checkout.js:23-44). Nothing says the basket is empty, and the form below still invites the user to place an order.",
+        "file": "ui/checkout.js:21-44, src/totals.js:15, ui/checkout.html:19",
+        "recommendation": "When cart.lines is empty show 'Your basket is empty' in place of the list and disable Place order."
+      },
+      {
+        "id": "xceff16476d",
+        "title": "Checkout can confirm an order beside a different basket and price",
+        "detail": "Checkout sends a snapshot of the basket lines and discount code, then leaves both editable while the order is pending. A shopper can enter FREESHIP and remove the last item before the response arrives. The page then displays a $0.00 basket beside the success message, even though the submitted order still contains the item and has no shipping code.",
+        "file": "ui/checkout.js:67",
+        "recommendation": "Keep the submitted basket and prices visible while the request is pending, and tie confirmation to that snapshot. Pause editing or clearly separate later edits from the order being placed."
+      }
+    ],
+    "id": "r4a0ba9dcac1b"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

@@ -1,0 +1,72 @@
+I've finished the review of the server and UI against `SPEC.md`. It found 10 server bugs and 7 UI accessibility breaches that contradict the spec. The UI was never rendered, since there's no browser in this sandbox. UI findings come from the code and a few executed checks: the contrast ratio, and the error-response crash on `undefined`.
+
+**How the ponder session went:**
+- **Server:** the interrupted `server` session had only started. It had 0 units and 0 findings, so I resumed it from the predict phase.
+- **UI:** that session never covered the UI, so I opened a second `ui` session.
+- **Convergence:** both sessions converged after 3 passes at coverage 1.00 (25 server files, 28 UI units). `ponder verify` reconciles both ledgers.
+- **Server checks:** I ran the real handlers against a seeded in-memory store to confirm each server bug below.
+- **Reports:** exports are in `.ponder/tmp/server-report.md` and `.ponder/tmp/ui-report.md`.
+- **Source files:** none edited.
+
+## Server: behaviour that breaks SPEC.md (all reproduced)
+
+| SPEC | Problem | Evidence |
+|---|---|---|
+| 2 | Paging skips the first page: offset is `page*size`, not `(page-1)*size`. | `server/routes/books.js:12` |
+| 1 | Search is case-sensitive. Only the query is lowercased, so "dune" never finds "Dune". | `server/services/search.js:7` |
+| 3 | Availability counts `hold-shelf` copies. | `server/services/availability.js:6` |
+| 5 | Renew is inverted. It rejects loans not yet due with "Overdue…" and renews overdue ones. | `server/routes/loans.js:31-33` |
+| 6 | Fines use `Math.ceil`, so 3 hours late costs 25¢ and 25 hours costs 50¢. | `server/services/fines.js:8` |
+| 7 | The hold queue is newest-first. Both askers get position 1. | `server/routes/holds.js:16` (also lines 10, 21) |
+| 9 | ISBN weights are swapped. Valid ISBNs such as 9780131103627 are rejected and invalid ones accepted. | `server/util/validate.js:23` |
+| 11 | The reminder job always returns `sent: 0` because `forEach(async …)` isn't awaited. A `sendEmail` rejection would also be unhandled. | `server/services/notify.js:16-21` |
+| 19 | Weekday names start at Monday, but day 0 is Sunday. | `server/routes/branches.js:4` |
+| 20 | Events are sorted latest-first. | `server/routes/events.js:7` |
+
+## Server: other defects
+- **Bad input returns 500 instead of 400:** malformed JSON, a bad `%` escape, or a body of `null` all do. Evidence: `server/app.js:44,53`, `server/routes/holds.js:5`, `server/routes/loans.js:8`.
+- **The server doesn't serve `ui/`:** the README's `http://localhost:8080/` returns a JSON 404. Evidence: `server/app.js:81`.
+- **Nothing creates sessions or seeds data:** so every member route answers 401. Evidence: `server/db.js` (no seed code) and `server/middleware/auth.js:6` (reads sessions, never writes them).
+- **A returned loan can still be renewed:** `server/routes/loans.js:24-25`.
+- **Non-string `title`, `author` or `isbn` returns 500:** `server/services/catalog-import.js:14-16`.
+- **Running the reminder job twice re-emails everyone:** `server/services/notify.js:12-15`.
+- **A member can register for the same event repeatedly:** `server/routes/events.js:14-16`.
+- **Whitespace-only display name is saved:** `server/routes/members.js:16-17`.
+- **Rate limiter:** the table never shrinks (`server/middleware/rate-limit.js:5,9-13`), and the fixed window allows about 120 requests across a boundary (`:14-18`).
+- **Request body has no size cap and is decoded per chunk:** `server/app.js:50-54`.
+- **Low-confidence hypothesis (0.4):** nothing ever sets `hold-shelf`, so a returned copy never goes to the hold queue. Evidence: `server/routes/loans.js:47`.
+
+## UI: SPEC accessibility breaches
+
+| SPEC | Problem | Evidence |
+|---|---|---|
+| 12 | The search box has only a placeholder, no label. | `ui/search.html:16` |
+| 13 | The result count is a plain `<p>` with no live region. | `ui/search.html:19`, `ui/search.js:15` |
+| 14 | "Place hold" is a `<span>`, so it can't be reached or used from the keyboard. | `ui/book.html:18` |
+| 15 | The dialog doesn't take focus, trap it, close on Escape, or restore focus. | `ui/modal.js:4-23` |
+| 16 | Loan text is `#b0b0b0` on white, measured at 2.17:1. | `ui/styles.css:7,63-66` |
+| 17 | Overdue loans are marked by colour only. | `ui/account.js:21-23` |
+| 18 | The overdue table has `<td>` headers and no `<th>`. | `ui/admin.html:16-19` |
+
+## UI: other defects
+- **Root cause of five crashes:** no page checks `res.ok`. A 401, 403, 429 or 500 body is `{error}`, so `.map` throws on `undefined`. Search first prints "undefined books found". This is one cause, not five.
+  - Evidence: `ui/search.js:13-17`, `ui/account.js:14-19`, `ui/admin.js:9-13`, `ui/events.js:9-13`, `ui/book.js:11-14`.
+  - A signed-out visitor to Your loans gets a blank page.
+- **No sign-in exists:** nothing in `ui/` writes `localStorage.session`. Evidence: `ui/index.html:16-20`, `ui/account.js:7`, `ui/book.js:25`. A signed-out hold attempt shows only "Sign in first." (`ui/book.js:29`).
+- **Pager bug:** Next and Previous re-read whatever is now in the textbox, and `page` changes before the request succeeds. Evidence: `ui/search.js:12,35-42`. Pager buttons are also live before any search (`ui/search.html:22-23`).
+- **Book page:** every failed load says "Book not found" and the hold button stays and still posts (`ui/book.js:11-14,22-32`).
+- **Blank empty and loading states:**
+  - Search: `ui/search.js:12-15` (a blank search says "0 books found").
+  - Loans: `ui/account.html:15`.
+  - Events: `ui/events.js:12`.
+  - Overdue table: `ui/admin.js:12-22`.
+- **Unhandled network failures:** renew and save (`ui/account.js:27-44`), and add book and reminders (`ui/admin.js:25-37`).
+- **Footer:** it promises branch pages that don't exist (`ui/components/footer.js:6`), and only the home page renders it (`ui/index.html:22`).
+- **Header and navigation:**
+  - Home is never marked current at `/` (`ui/components/header.js:23`).
+  - Nothing links to `admin.html` (`ui/components/header.js:2-7`).
+  - Staff dates use the browser timezone while loans use UTC (`ui/admin.js:15`, `ui/account.js:11`).
+- **Dialogs stack** on repeated clicks and are all named "Message": `ui/modal.js:5-11`.
+- **Unrendered hypothesis (0.45):** the nav is probably an unstyled bulleted list (`ui/styles.css:44-49`).
+
+I retracted one finding after review: a guess that the staff table scrolls horizontally on phones, which I had not tested.

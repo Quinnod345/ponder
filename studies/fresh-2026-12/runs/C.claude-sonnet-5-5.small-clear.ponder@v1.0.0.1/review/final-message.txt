@@ -1,0 +1,31 @@
+The review is finished and the ponder session converged after 5 passes. It covers all 12 files and holds 24 findings, none retracted. The ledger is in `.ponder/pantry-checkout-vs-spec-md-2026-12-11/`, and `ponder verify` says it reconciles.
+
+I ran the `src/` bugs in node against the real catalogue, so those are reproduced. I couldn't open a browser, so the `ui/` findings come from reading the code. The email-field layout point is read from the CSS only.
+
+I used a custom rubric (`.ponder/tmp/checkout-lens.md`, one unit per file) instead of the stock UI lens. The stock lens has no dimension for spec-correctness bugs. The first scan covered only `src/`, so I added the four `ui/` files in pass 1.
+
+## Spec violations (`must`)
+1. **Quantity 0 is accepted** (`src/cart.js:13`). It breaks clause 1. Calling `removeOne` on a zero line drives it to -1 (`cart.js:35`).
+2. **Stock is checked on the added quantity only** (`src/cart.js:20-23`). It breaks clauses 6 and 1. Adding 8 honey twice (stock 12) gives a line of 16.
+3. **`removeOne` leaves `lineTotal` stale** (`src/cart.js:34-36`, read at `:40`). It breaks clause 7. Removing one of three honeys changes the quantity but not the price or totals.
+4. **Free shipping tests the undiscounted subtotal** (`src/totals.js:18`). It breaks clause 4. For example, 3 olive oil plus 1 honey with SAVE10 is $46.79 after discount but ships free.
+5. **Tax is wrong** (`src/totals.js:19`). It breaks clause 5. Shipping is in the tax base, and `Math.floor` replaces half-up rounding.
+6. **Discount codes are matched exactly** (`src/discount.js:9`). It breaks clause 3. `save10` and ` SAVE10 ` give no discount.
+7. **Email has no visible label** (`ui/checkout.html:33`). It breaks clause 8.
+8. **"Place order" is a `<div>`** (`ui/checkout.html:38`, handler at `ui/checkout.js:80`). It breaks clause 8. It can't be tabbed to, and Enter in a field does nothing.
+9. **Focus ring is removed globally** (`ui/styles.css:44-46`). It breaks clause 8. Only inputs get a weak border change, and the Remove one buttons get nothing.
+10. **Errors are only a red border** (`ui/checkout.js:47-49`, `ui/styles.css:40-42`). It breaks clause 8. There is no error text, no `aria-invalid`, and nothing is announced.
+
+## Crashes and UX defects (`should` / `could`)
+- **`should`: malformed saved cart crashes the page.** `loadLines` returns unvalidated JSON (`src/storage.js:16`), and the top-level loop at `ui/checkout.js:10` then throws.
+- **`should`: no in-flight state, and a placed order can be re-sent.** Double-clicking posts twice, and the cart isn't cleared on success (`ui/checkout.js:55-77`).
+- **`should`: no empty-basket state.** An empty basket can still be ordered (`ui/checkout.js:21-45`, `:55-76`).
+- **`should`: no discount feedback.** Nothing says whether a code was applied or unrecognised (`ui/checkout.html:21`, `ui/checkout.js:79`).
+- **`should`: Remove one drops keyboard focus.** `render()` rebuilds the list, and nothing announces the change (`ui/checkout.js:23`, `:34`).
+- **`could`: weak email check.** `'@'` passes validation (`ui/checkout.js:60`).
+- **`could`: rejected saved lines vanish silently** (`ui/checkout.js:10-16`).
+- **`could`: `addItem` accepts `'constructor'` as a sku.** It produces a NaN line (`src/cart.js:18-19`).
+
+The ledger also holds a through-line finding and note-level findings for the files that had no defect (`api.js`, `catalog.js`, `format.js`, `inventory.js`, the icon).
+
+I didn't edit any source files. The only things I created are the rubric and working files under `.ponder/`, plus the generated `report.md`.

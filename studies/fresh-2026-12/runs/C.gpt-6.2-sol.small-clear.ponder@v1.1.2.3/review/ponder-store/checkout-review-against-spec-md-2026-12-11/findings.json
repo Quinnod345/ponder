@@ -1,0 +1,708 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "f-0001",
+      "unit": "file.src.cart.js",
+      "title": "Adding zero creates a zero-quantity line",
+      "detail": "Adding zero jars of honey passes validation and inserts a line with quantity zero. The line minimum is one.",
+      "dimension": "boundary-conditions",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/cart.js:12-17",
+        "src/cart.js:25-26",
+        "SPEC.md:4"
+      ],
+      "recommendation": "Reject quantities below one before adding a line.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0002",
+      "unit": "file.src.cart.js",
+      "title": "Repeated additions can raise a line above 99 units",
+      "detail": "With 200 units in stock, adding 99 and then one to the same SKU leaves quantity 100. The range check covers the increment and the merge writes the sum unchecked.",
+      "dimension": "boundary-conditions",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/cart.js:12-24",
+        "SPEC.md:4"
+      ],
+      "recommendation": "Check the proposed line quantity against the 99-unit cap before mutating the cart.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0003",
+      "unit": "file.src.cart.js",
+      "title": "Stock validation ignores units already in the cart",
+      "detail": "Two additions of five coffees pass the stock check separately and store ten coffees even though stock is eight. Duplicate SKU entries in a saved basket reach the same merge.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/cart.js:18-26",
+        "src/inventory.js:4-7",
+        "src/catalog.js:6",
+        "ui/checkout.js:9-14",
+        "SPEC.md:9"
+      ],
+      "recommendation": "Check the full resulting quantity against stock before writing the line.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0004",
+      "unit": "file.src.cart.js",
+      "title": "Remove one leaves the old price on surviving lines",
+      "detail": "Removing one from a two-coffee line changes the displayed quantity to one but retains the $23.98 line price and subtotal. The stale line total feeds discounts, shipping and tax until a reload reconstructs the line.",
+      "dimension": "state-and-concurrency",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/cart.js:31-40",
+        "ui/checkout.js:27-34",
+        "src/totals.js:14-20",
+        "SPEC.md:10"
+      ],
+      "recommendation": "Recompute the surviving line total before saving or rendering the cart.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0005",
+      "unit": "file.src.discount.js",
+      "title": "Discount codes are case- and whitespace-sensitive",
+      "detail": "The code lookup uses the raw key. Inputs such as save10, SAVE10 surrounded by spaces, and freeship surrounded by spaces miss the configured rules.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/discount.js:2-9",
+        "src/discount.js:12-21",
+        "ui/checkout.js:40",
+        "SPEC.md:6"
+      ],
+      "recommendation": "Trim and uppercase the code at the shared lookup boundary and submit a consistent code value.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0006",
+      "unit": "file.src.totals.js",
+      "title": "Free-shipping threshold uses the pre-discount subtotal",
+      "detail": "Six jars of honey total $50.94. SAVE10 reduces this to $45.85, yet shipping stays free because the threshold receives the raw subtotal.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/totals.js:9-11",
+        "src/totals.js:16-19",
+        "src/catalog.js:4",
+        "SPEC.md:7"
+      ],
+      "recommendation": "Pass the discounted subtotal to the shipping threshold check.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0007",
+      "unit": "file.src.totals.js",
+      "title": "Tax includes shipping and rounds down",
+      "detail": "For $11.99 of coffee, expected tax is $0.96. The implementation produces $1.43 with $5.99 shipping and $0.95 with FREESHIP, isolating the taxable base and rounding problems.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/totals.js:7",
+        "src/totals.js:16-20",
+        "SPEC.md:8"
+      ],
+      "recommendation": "Compute tax from the discounted merchandise cents and round half-up to the nearest cent.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0008",
+      "unit": "file.src.storage.js",
+      "title": "Unexpected saved JSON can abort checkout before it renders",
+      "detail": "Storage accepts any parsed JSON value. An object or null at the top level fails iteration, and a null array entry fails destructuring before the loop body’s try/catch. The exception occurs before listeners and the first render.",
+      "dimension": "error-handling",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/storage.js:13-18",
+        "ui/checkout.js:9-15",
+        "ui/checkout.js:79-81"
+      ],
+      "recommendation": "Require an array and validate each entry before destructuring. Keep valid siblings when an entry is malformed.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0009",
+      "unit": "file.src.cart.js",
+      "title": "Inherited catalogue properties can create lines with NaN prices",
+      "detail": "The catalogue is a plain object. The SKU constructor resolves to an inherited property, passes the null and stock checks, and gets an undefined price. Replaying this through saved lines produces NaN line and order totals.",
+      "dimension": "boundary-conditions",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/catalog.js:3-9",
+        "src/cart.js:18-26",
+        "src/inventory.js:4-6",
+        "ui/checkout.js:9-14",
+        "SPEC.md:5"
+      ],
+      "recommendation": "Check that the SKU is an own catalogue key before reading its stock or price.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0010",
+      "unit": "file.src.api.js",
+      "title": "An HTTP 204 order response is shown as a failure",
+      "detail": "If the order endpoint responds with HTTP 204, res.ok is true but res.json() rejects because the response has no body. The checkout prompts the shopper to retry after a successful response. Verified with a simulated 204. The endpoint implementation is absent from this folder.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "src/api.js:8-9",
+        "ui/checkout.js:67-75"
+      ],
+      "recommendation": "Handle 204 as a successful order response. Parse a response body only when the endpoint contract and caller require one.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "title",
+          "from": "An empty successful order response displays a failure",
+          "to": "An HTTP 204 order response is shown as a failure"
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "A simulated HTTP 204 passes the success check, then JSON parsing rejects because the response has no body. Checkout displays a prompt to retry even though HTTP reported success. The caller discards the parsed result.",
+          "to": "If the order endpoint responds with HTTP 204, res.ok is true but res.json() rejects because the response has no body. The checkout prompts the shopper to retry after a successful response. Verified with a simulated 204. The endpoint implementation is absent from this folder."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Allow successful empty responses, or remove the body parsing if checkout has no use for it.",
+          "to": "Handle 204 as a successful order response. Parse a response body only when the endpoint contract and caller require one."
+        }
+      ]
+    },
+    {
+      "id": "f-0011",
+      "unit": "file.ui.checkout.html",
+      "title": "The email field relies on a placeholder",
+      "detail": "Email address appears only as a placeholder and disappears as soon as the shopper types. The field has no persistent visible label.",
+      "dimension": "accessibility",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.html:28-36",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Add a visible label associated with the email input.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0012",
+      "unit": "file.ui.checkout.html",
+      "title": "Place order is only reachable by pointer",
+      "detail": "The control is a div with no button semantics or keyboard focus. JavaScript only registers a click on this div, and the form has no native submit control or submit handler.",
+      "dimension": "accessibility",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.html:28-40",
+        "ui/checkout.js:79-81",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Use a submit button and handle the form submit event so keyboard and pointer submission follow the same path.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0013",
+      "unit": "file.ui.styles.css",
+      "title": "Remove one buttons lose their visible focus indicator",
+      "detail": "The universal focus rule removes outlines. A separate rule changes the border only on focused inputs, leaving the generated Remove one buttons without a replacement focus indicator in the stylesheet.",
+      "dimension": "accessibility",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "ui/styles.css:44-50",
+        "ui/checkout.js:28-30",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Add a visible focus indicator for buttons and fields, including in forced-colors mode.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0014",
+      "unit": "file.ui.checkout.js",
+      "title": "Malformed email addresses are submitted",
+      "detail": "The JS validator accepts any nonempty text containing @. The form uses novalidate and invokes fetch from a click handler, so the native email constraint is bypassed. Entering @ with a valid name sent an order request in the local replay.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.html:28-33",
+        "ui/checkout.js:55-71",
+        "ui/checkout.js:80"
+      ],
+      "recommendation": "Use the email input’s validity state and show its format error before sending the order.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0015",
+      "unit": "screen.checkout.validation-error",
+      "title": "Validation errors are conveyed only by a border color",
+      "detail": "Submitting invalid fields adds a CSS class and returns. The only feedback is a red border, which the later input focus rule overrides on the field being edited. Shoppers get no text next to the fields, associated error state or live announcement. The checkout handler was replayed with a DOM stub, without browser or screen-reader rendering.",
+      "dimension": "accessibility",
+      "score": 1,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.js:47-65",
+        "ui/styles.css:40-50",
+        "ui/checkout.html:30-39",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Render a specific message by each invalid field, associate it with the field, and announce the errors.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "Submitting invalid fields adds a CSS class and returns. Shoppers get no text next to the fields, no associated error state and no live announcement. The checkout handler was replayed with a DOM stub, without browser or screen-reader rendering.",
+          "to": "Submitting invalid fields adds a CSS class and returns. The only feedback is a red border, which the later input focus rule overrides on the field being edited. Shoppers get no text next to the fields, associated error state or live announcement. The checkout handler was replayed with a DOM stub, without browser or screen-reader rendering."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "evidence",
+          "from": [
+            "ui/checkout.js:47-65",
+            "ui/styles.css:40-42",
+            "ui/checkout.html:30-39",
+            "SPEC.md:11"
+          ],
+          "to": [
+            "ui/checkout.js:47-65",
+            "ui/styles.css:40-50",
+            "ui/checkout.html:30-39",
+            "SPEC.md:11"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f-0016",
+      "unit": "screen.checkout.populated",
+      "title": "Removing an item drops keyboard focus",
+      "detail": "Every removal replaces the full list including the focused button, even when the same line remains. No code restores focus to the replacement button, the next line or the empty basket. The replacement was verified in a DOM stub, without a browser keyboard run.",
+      "dimension": "accessibility",
+      "score": 1,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "m",
+      "evidence": [
+        "ui/checkout.js:21-39",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Preserve the focused row control when its line survives and move focus to a sensible target if its line disappears.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0017",
+      "unit": "screen.checkout.empty",
+      "title": "The empty basket still offers and sends an order",
+      "detail": "A fresh basket or removal of the final item leaves a blank list and $0.00 totals. The form stays active and sends lines: [] after valid contact details are entered. Verified with a DOM and request stub, without browser rendering.",
+      "dimension": "empty-states",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.html:17-25",
+        "ui/checkout.js:21-24",
+        "ui/checkout.js:55-72",
+        "src/totals.js:14-15"
+      ],
+      "recommendation": "Explain that the basket is empty, present the available way back to shopping, and guard against empty submission.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0018",
+      "unit": "screen.checkout.discount-unrecognized",
+      "title": "Unrecognized discount codes get no feedback",
+      "detail": "Typing a code that matches neither rule leaves totals unchanged and renders no message next to the field. Shoppers cannot tell that the code was rejected. Verified with a DOM stub, without browser rendering.",
+      "dimension": "error-states",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "s",
+      "evidence": [
+        "src/discount.js:7-14",
+        "ui/checkout.html:35-39",
+        "ui/checkout.js:40-44",
+        "ui/checkout.js:79"
+      ],
+      "recommendation": "Show a message next to the field when a completed code is unrecognized, and announce it to assistive technology.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0019",
+      "unit": "screen.checkout.discount-applied",
+      "title": "Updated prices are not announced to screen readers",
+      "detail": "Applying a valid code or removing an item updates row and totals text without a live region or status update. The visible amount can change with focus elsewhere. Verified the DOM updates in a stub, without browser or screen-reader rendering.",
+      "dimension": "accessibility",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.html:17-25",
+        "ui/checkout.html:39",
+        "ui/checkout.js:23-44",
+        "ui/checkout.js:79"
+      ],
+      "recommendation": "Announce a concise summary of the applied discount or removal and the resulting total.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0020",
+      "unit": "screen.checkout.pending",
+      "title": "Checkout accepts repeated orders while the first request is pending",
+      "detail": "The order control stays active with no in-progress feedback. Two clicks with unchanged details sent identical POSTs before either response resolved. A later failure then overwrote an earlier success in the same status element. Cart and discount edits can also change the visible summary while a previous payload is still pending. Verified with a DOM and request stub, without browser rendering.",
+      "dimension": "loading-states",
+      "score": 1,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "m",
+      "evidence": [
+        "ui/checkout.js:40",
+        "ui/checkout.js:55-80",
+        "src/api.js:2-7"
+      ],
+      "recommendation": "Guard against concurrent submissions and announce a pending state. Keep the submitted basket visible until the request settles.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "The order control stays active and offers no in-progress feedback. A delayed-response replay sent two POST requests before the first resolved. While waiting, the cart and discount fields can also diverge from the payload already sent. Verified with a DOM and request stub, without browser rendering.",
+          "to": "The order control stays active with no in-progress feedback. Two clicks with unchanged details sent identical POSTs before either response resolved. A later failure then overwrote an earlier success in the same status element. Cart and discount edits can also change the visible summary while a previous payload is still pending. Verified with a DOM and request stub, without browser rendering."
+        }
+      ]
+    },
+    {
+      "id": "f-0021",
+      "unit": "screen.checkout.success",
+      "title": "The purchased basket can be submitted again after success",
+      "detail": "Success writes a thank-you message while leaving the same basket in memory and storage and keeping Place order active. One more activation after the response has completed sends the unchanged order again. Verified with a DOM and request stub, without browser rendering.",
+      "dimension": "state-and-concurrency",
+      "score": 1,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "m",
+      "evidence": [
+        "ui/checkout.js:67-80",
+        "ui/checkout.js:9-15",
+        "ui/checkout.js:31-34"
+      ],
+      "recommendation": "Transition to a completed order state and remove the purchased items from the persisted basket.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0022",
+      "unit": "screen.checkout.rehydration-error",
+      "title": "Unavailable saved items disappear without explanation",
+      "detail": "Checkout skips saved lines that fail stock validation with an empty catch. A local replay restored the oats but silently omitted a saved coffee quantity above the current stock. The shopper can submit the smaller order without seeing which saved item was dropped. Verified with a DOM stub, without browser rendering.",
+      "dimension": "error-states",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.49,
+      "effort": "s",
+      "evidence": [
+        "ui/checkout.js:9-15",
+        "src/cart.js:16-20",
+        "src/inventory.js:4-7"
+      ],
+      "recommendation": "Surface affected items and reasons before the shopper can continue with the adjusted basket.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0023",
+      "unit": "file.spec.md",
+      "title": "The specification defines the checkout invariants",
+      "detail": "The quantity, cents, pricing, inventory, removal and keyboard behavior have explicit requirements.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "SPEC.md:4-11"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0024",
+      "unit": "file.readme.md",
+      "title": "The checkout entry point and code locations are explicit",
+      "detail": "The README points to the single static HTML entry, the logic modules and the specification.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "README.md:6-10"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0025",
+      "unit": "file.src.catalog.js",
+      "title": "All catalogue price literals are integer cents",
+      "detail": "All five defined products have integer-cent prices and whole-number stock values.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/catalog.js:2-9"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0026",
+      "unit": "file.src.format.js",
+      "title": "Money is formatted only for display",
+      "detail": "The formatter produces dollars and a two-digit cent remainder from integer input without changing stored prices.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/format.js:2-7"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0027",
+      "unit": "file.src.inventory.js",
+      "title": "The helper rejects quantities strictly above stock",
+      "detail": "A request exactly equal to stock is allowed and a higher request throws with the available amount.",
+      "dimension": "boundary-conditions",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "src/inventory.js:4-8"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0028",
+      "unit": "file.ui.icons.basket.svg",
+      "title": "The basket icon is decorative beside visible text",
+      "detail": "The host image has empty alternative text next to Your basket.",
+      "dimension": "accessibility",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.95,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.html:11-14",
+        "ui/icons/basket.svg:2"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0029",
+      "unit": "screen.checkout.blank",
+      "title": "Checkout initializes with synchronous basket hydration",
+      "detail": "The static shell waits for the module graph. After startup the module loads local storage and renders synchronously, with no initial request. The shell was read from markup without browser rendering.",
+      "dimension": "loading-states",
+      "score": 3,
+      "severity": "note",
+      "confidence": 0.49,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.html:17-25",
+        "ui/checkout.html:42",
+        "ui/checkout.js:9-16",
+        "ui/checkout.js:79-81"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0030",
+      "unit": "screen.checkout.request-error",
+      "title": "Request errors preserve entered details and offer retry",
+      "detail": "A simulated HTTP failure leaves the inputs available and updates a role=status paragraph with a retry message. The state was verified in a DOM stub without browser or screen-reader rendering.",
+      "dimension": "error-states",
+      "score": 3,
+      "severity": "note",
+      "confidence": 0.49,
+      "effort": "xs",
+      "evidence": [
+        "ui/checkout.html:39",
+        "ui/checkout.js:67-76"
+      ],
+      "recommendation": "Preserve this behavior.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0031",
+      "unit": "file.src.storage.js",
+      "title": "A failed cart save silently restores removed items on reload",
+      "detail": "With a saved quantity of two and setItem throwing QuotaExceededError, Remove one showed one item and gave no persistence warning. Reloading restored quantity two because the write failure had been swallowed. Verified with storage and DOM stubs.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.97,
+      "effort": "s",
+      "evidence": [
+        "src/storage.js:4-10",
+        "src/storage.js:13-16",
+        "ui/checkout.js:9-15",
+        "ui/checkout.js:31-34"
+      ],
+      "recommendation": "Return the save outcome and tell the shopper if the updated basket could not be saved for a later visit.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    }
+  ]
+}

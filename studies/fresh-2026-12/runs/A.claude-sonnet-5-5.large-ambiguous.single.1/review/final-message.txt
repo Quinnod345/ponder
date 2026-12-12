@@ -1,0 +1,35 @@
+I read all 41 files and wrote 25 findings to `findings.json`: 12 must, 8 should and 5 could. The file parses as valid JSON. I haven't run the app, and I didn't edit any source files.
+
+**Must fix** (each breaks something in `SPEC.md`):
+- **ISBN check:** the weights are swapped in `validate.js:23`, so valid ISBNs are rejected.
+- **Paging:** `books.js:12` slices from `page * size`, so page 1 skips the first results. A search with a few results returns an empty page 1.
+- **Search:** `services/search.js:7` lower-cases the query but not the titles or authors, so mixed-case titles don't match.
+- **Fines:** `fines.js:8` uses `ceil`, so a book one hour late is fined 25 cents.
+- **Renewals:** the check in `loans.js:31` is inverted. Loans not yet due are rejected, and overdue ones are renewed.
+- **Hold queue:** `holds.js:16` sorts newest first, so holds are served last come, first served.
+- **Availability:** `availability.js:6` counts copies on the hold shelf as available.
+- **Reminders:** `notify.js:16` uses an async `forEach`, so the job always reports 0 sent. A member that can't be found would also crash the process.
+- **Events:** `events.js:7` sorts latest first.
+- **Branch hours:** `branches.js:4` starts the weekday names at Monday, so every day is shown one day late.
+- **Place hold:** it's a `<span>` (`book.html:18`), so keyboard users can't use it.
+- **No UI served:** `app.js` only routes `/api/*` and never serves `ui/`. Opening `http://localhost:8080/` as the README says gives a 404.
+
+**Should fix:**
+- **Sign-in and seed data:** nothing in the repo creates sessions, members, books, copies, branches or events, and there is no login route. If those come from somewhere outside this folder, tell me and I'll drop this finding.
+- **Request bodies:** malformed JSON returns a 500, and bodies have no size limit.
+- **Accessibility:**
+  - The dialog doesn't move focus, trap it, or close on Escape.
+  - The search box has no label.
+  - The result count isn't announced to screen readers.
+  - The muted text colour is about 2.2:1 contrast.
+  - Overdue loans are marked by colour only.
+  - The admin table has no header cells.
+
+**Could fix:**
+- Event registration has no duplicate check.
+- The rate-limit table never shrinks.
+- `addBook` returns a 500 for non-string fields.
+- The account and admin pages break on 401/403 responses.
+- The footer points to branch pages that don't exist.
+
+For the `notify.js` crash, I'm relying on Node's default behaviour of exiting on an unhandled rejection. I didn't run it.

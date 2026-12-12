@@ -1,0 +1,73 @@
+{
+  "batch": {
+    "stageFixture": "large",
+    "file": "server/db.js",
+    "findings": [
+      {
+        "id": "x45d9ab2fbe",
+        "title": "In-memory store is small and consistent",
+        "detail": "table/insert/get/update/all/where are simple and used consistently; ids are random so prefixes cannot collide. Nothing ever seeds data (tracked under the session finding on auth.js).",
+        "file": "server/db.js:5-35",
+        "recommendation": "No change."
+      },
+      {
+        "id": "xc146079472",
+        "title": "Restarting the server discards library records",
+        "detail": "The application stores loans, holds, registrations, catalogue entries, and member changes in a process-local Map. The documented startup path has no persistent store or reload step, so a restart erases those records.",
+        "file": "server/db.js:5",
+        "recommendation": "Persist library records in a durable store and verify that open loans, due dates, and hold positions survive a restart."
+      },
+      {
+        "id": "x27e45650ca",
+        "title": "Restarting the server discards library records",
+        "detail": "README.md:6 documents the in-memory store. The shipped startup path has no persistent store or reload step, so a restart erases open loans, hold positions, registrations, and staff catalogue changes entered in that process.",
+        "file": "server/db.js:5",
+        "recommendation": "Persist library records in a durable store and verify that open loans, due dates, and hold positions survive a restart."
+      },
+      {
+        "id": "xc398c70ca2",
+        "title": "Operational data disappears on restart",
+        "detail": "The process-local collections are the only store for catalogue changes, loans, holds and registrations. Restarting the server discards all of them.",
+        "file": "server/db.js:5",
+        "recommendation": "Persist operational records and reload them on startup."
+      },
+      {
+        "id": "xcabdd26e77",
+        "title": "A fresh start cannot provision core records or sessions",
+        "detail": "The in-memory store starts empty. No startup code or mounted route creates members, sessions, copies, events or branches. Authenticated workflows cannot start, the public events and branches lists are empty, and the browser expects a session token to already exist in local storage.",
+        "file": "server/db.js:5-9, server/app.js:18-36, server/app.js:87-93, server/middleware/auth.js:4-7, ui/account.js:7",
+        "recommendation": "Provide a supported setup to populate required records and establish member and staff sessions."
+      },
+      {
+        "id": "x08898042e1",
+        "title": "In-memory store is simple and matches its stated purpose",
+        "detail": "Collections are Maps keyed by id and every read and write goes through the helpers. insert spreads the record after the generated id (db.js:13), so a caller could override the id. Checked every insert call (books, loans, holds, registrations): none passes an id, so this is latent only.",
+        "file": "server/db.js:5-35",
+        "recommendation": "Optionally put the generated id after the spread, so the store owns ids."
+      },
+      {
+        "id": "xa9774e30ea",
+        "title": "The store is never populated: no members, sessions, books or copies can be created, and nothing writes the session token the UI reads",
+        "detail": "db.js is an empty in-memory Map. The only inserts in the server are loans, holds, registrations and books (admin POST). Nothing creates members, sessions, copies or events, there is no login route, and no UI file ever calls localStorage.setItem('session'). requireMember/requireStaff therefore always answer 401, so loans, holds, event registration and every admin route are unreachable in a fresh run, and checkout has no copies to lend.",
+        "file": "server/db.js:5-16, server/middleware/auth.js:5-8, ui/account.js:7",
+        "recommendation": "Add a seed fixture (members including one staff, copies, branches, events) and a sign-in route, plus a sign-in UI that stores the session token."
+      },
+      {
+        "id": "x0cd503ac80",
+        "title": "Coverage for server/db.js",
+        "detail": "Checked collection initialization, inserts, updates and traversal against authenticated requests and hold ordering. Defects are recorded at their owning source or screen.",
+        "file": "server/db.js:5",
+        "recommendation": ""
+      },
+      {
+        "id": "xec4d2b6d76",
+        "title": "Checkout, branches, and events have no data provisioning path",
+        "detail": "The store starts empty. The only catalogue write creates book metadata at server/services/catalog-import.js:13. Startup and the registered routes have no way to populate copies, branches, or events. Checkout requires an existing copy at server/routes/loans.js:8, and the branches and events endpoints can only list records someone has already loaded.",
+        "file": "server/db.js:5",
+        "recommendation": "Load the library's copies, branches, and events from a configured data source at startup or provide a supported way for staff to import and maintain those records."
+      }
+    ],
+    "id": "r646fa0daa09a"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

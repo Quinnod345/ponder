@@ -36,13 +36,22 @@ leak scan before running the judges, since their prompts include saved findings.
 ```sh
 node leak-scan.mjs --redact-local-paths runs
 node judge.mjs --prepare
-node judge.mjs --run all
+node judge.mjs --run all --pending-size 64
 node score.mjs
 node leak-scan.mjs
 ```
 
 Verify the pre-registration against `PREREG.sha256` from the frozen commit.
 The latest scoring scripts account for the recorded deviations.
+
+The saved scorer can rerun both analyses from the saved labels without
+starting any model sessions.
+
+```sh
+node score.mjs
+BENCH_CLIENT_FILTER='{"claude":"2.1.341","codex":"0.177.1"}' \
+  BENCH_RESULTS=results/same-client node score.mjs
+```
 
 ## Read the evidence
 

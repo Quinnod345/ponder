@@ -1,0 +1,458 @@
+{
+  "batch": {
+    "stageFixture": "small",
+    "file": "src/cart.js",
+    "findings": [
+      {
+        "id": "xa6606fff8e",
+        "title": "Repeated additions can raise a line above 99",
+        "detail": "The 99-unit limit is applied to each addition before the existing quantity is looked up. For a product with sufficient stock, adding 99 and then 1 leaves a 100-unit line, violating SPEC.md item 1.",
+        "file": "src/cart.js:23",
+        "recommendation": "Validate the resulting line quantity before changing the cart."
+      },
+      {
+        "id": "xac84273720",
+        "title": "Quantity validation accepts 0 (SPEC 1 says 1 to 99) and leaves a zero or negative line",
+        "detail": "isValidQuantity uses qty >= 0. addItem(cart, 'honey-340', 0) passes validation and checkStock, and pushes a line with qty 0 and lineTotal 0. The page then renders 'Wildflower honey x 0 - $0.00'. Reachable without any UI add control: a saved localStorage line {sku, qty: 0} is replayed through addItem in checkout.js:10-12. removeOne on that line sets qty to -1 and only removes lines when qty === 0 (cart.js:35), so a negative-quantity line stays in the cart and in the order payload.",
+        "file": "src/cart.js:12-14, src/cart.js:26, src/cart.js:35, ui/checkout.js:10-12",
+        "recommendation": "Change the lower bound to qty >= 1 in isValidQuantity, and make removeOne drop the line when qty <= 0."
+      },
+      {
+        "id": "xdc106e2ffb",
+        "title": "Remove one leaves the removed unit in the price",
+        "detail": "Removing one of two bags of oats changes the quantity to 1 but leaves lineTotal at 798 cents. Both the displayed line price and subtotal still include two bags because subtotal reads the cached amount at src/cart.js:40. SPEC.md:10 requires prices and totals to follow the quantity.",
+        "file": "src/cart.js:34",
+        "recommendation": "Recompute the surviving line's total from its new quantity and unit price, or derive line totals wherever they are read."
+      },
+      {
+        "id": "x4380eff7a9",
+        "title": "isValidQuantity accepts 0, so a zero-quantity line can be created and then goes negative (SPEC 1)",
+        "detail": "isValidQuantity uses qty >= 0 but SPEC 1 requires 1 to 99. addItem(cart,'honey-340',0) pushes {qty:0, lineTotal:0}. The UI reaches this path because checkout.js feeds saved storage lines straight into addItem. removeOne then drops that line to qty -1 and, since it only removes the line when qty === 0, it stays in the cart as a negative line. Reproduced both steps.",
+        "file": "src/cart.js:12-14, src/cart.js:26, src/cart.js:34-35, ui/checkout.js:10-12",
+        "recommendation": "Change the lower bound to qty >= 1 and make removeOne delete the line when qty <= 0. Done: addItem(...,0) throws RangeError and no line with qty < 1 can exist."
+      },
+      {
+        "id": "xa79d30a95c",
+        "title": "Quantity validator accepts 0 and merged qty can exceed 99",
+        "detail": "isValidQuantity allows 0 (spec says 1-99), so addItem with 0 creates a zero-qty line; repeated adds can push a line past 99.",
+        "file": "src/cart.js:12-14, src/cart.js:22-23",
+        "recommendation": "Require qty >= 1 and validate the merged quantity <= 99."
+      },
+      {
+        "id": "xbdf013fae0",
+        "title": "Quantity validation accepts 0 and does not limit the merged quantity to 99",
+        "detail": "isValidQuantity allows qty >= 0, so addItem(cart, sku, 0) creates a line with quantity 0, which shows as 'x 0 — $0.00'. A tampered saved cart can also bring this in on load. The 1-99 check also runs only on the added amount, not on the merged line quantity after line.qty += qty (src/cart.js:23). SPEC 1 requires every line to be a whole number from 1 to 99.",
+        "file": "src/cart.js:13",
+        "recommendation": "Use qty >= 1 in isValidQuantity, and check the merged line quantity against 1..99 (and stock) before committing it."
+      },
+      {
+        "id": "x1fa738ec5d",
+        "title": "Remove one lowers qty but leaves the stored lineTotal stale, so prices and totals do not follow",
+        "detail": "removeOne does line.qty -= 1 (cart.js:34) and never recomputes line.lineTotal, which addItem sets at cart.js:24 and subtotal() sums at cart.js:40. Reproduced: 2 x honey (849 each), remove one gives qty 1, lineTotal 1698, subtotal 1698. The page shows 'Wildflower honey x 1' priced at two jars and the customer is charged for it in the totals. SPEC 7 says prices and totals follow. Root cause is lineTotal being stored state that has to be kept in sync.",
+        "file": "src/cart.js:31-37, src/cart.js:24, src/cart.js:40, SPEC.md:10",
+        "recommendation": "Stop storing lineTotal: have subtotal() compute qty * cart.catalog[sku].priceCents, and have the UI derive each line's price the same way. If it must stay stored, recompute it in removeOne."
+      },
+      {
+        "id": "x6f9e20fd2d",
+        "title": "Stock and the 99 cap are checked only against the quantity being added, not the line total",
+        "detail": "checkStock(product, qty) at line 20 receives only the increment. line.qty += qty at line 23 then adds it to the existing line without re-checking. Adding 8 coffees twice (stock 8) leaves 16 in the cart. Adding 60 oats twice exceeds both the 99 cap and stock. SPEC 6 says a line never holds more than the stock 'however the items were added', and SPEC 1 caps a line at 99. Restored carts from localStorage go through the same path (checkout.js:12) and can hold duplicate sku entries.",
+        "file": "src/cart.js:20",
+        "recommendation": "Compute next = (line ? line.qty : 0) + qty. Validate next against 99 and checkStock(product, next) before mutating, and throw if either fails. Alternatively clamp to min(99, stock)."
+      },
+      {
+        "id": "x09a8e8aac9",
+        "title": "removeOne does not update lineTotal, so line price and subtotal stay stale (SPEC 7)",
+        "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, so after 'Remove one' the line label shows the lower quantity with the old price, and every total (discount, shipping, tax, total) is unchanged until the line reaches 0.",
+        "file": "src/cart.js:31-37, src/cart.js:39-41, ui/checkout.js:32-34",
+        "recommendation": "After decrementing, set line.lineTotal = line.qty * cart.catalog[sku].priceCents, or derive lineTotal from qty on read instead of storing it."
+      },
+      {
+        "id": "x40a13dc1e0",
+        "title": "Repeated additions can exceed 99 units on one line",
+        "detail": "The cart checks the requested quantity before merging it with the existing line and never validates the result. Given 120 units in stock, adding 60 and then 40 produces a line with 100 units.",
+        "file": "src/cart.js:23",
+        "recommendation": "Validate the resulting line quantity against the 99-unit cap before changing the cart."
+      },
+      {
+        "id": "x0cce1b644a",
+        "title": "Quantity 0 is accepted as valid, and a 0-quantity line can go negative",
+        "detail": "isValidQuantity allows qty >= 0, but SPEC 1 requires 1 to 99. addItem(cart, sku, 0) pushes a line with qty 0 and lineTotal 0. removeOne then drops it to -1, because the removal check is `=== 0`. The line stays in the cart with a negative quantity.",
+        "file": "src/cart.js:13",
+        "recommendation": "Change the check to qty >= 1. Make removeOne use `<= 0` when deleting the line."
+      },
+      {
+        "id": "x3a4b7db458",
+        "title": "Inherited property names pass as product SKUs and produce NaN prices",
+        "detail": "addItem looks up cart.catalog[sku] (line 18) and tests only product == null (line 19), but the catalogue is a plain object, so 'constructor', 'toString' or '__proto__' resolve to inherited values. Verified: addItem(cart, 'constructor', 1) succeeds and creates a line with lineTotal NaN. The page then renders '$NaN.NaN', and subtotal and all totals become NaN. checkStock also passes because qty > undefined is false. This can be triggered through tampered localStorage, since saved skus are fed straight into addItem.",
+        "file": "src/cart.js:19",
+        "recommendation": "Use Object.hasOwn(cart.catalog, sku) (or a Map) for product lookup, and validate that product.priceCents and product.stock are integers."
+      },
+      {
+        "id": "x89bd62923a",
+        "title": "Cart lines can contain zero or more than 99 items",
+        "detail": "A zero add creates a line. Repeated adds validate only each increment, so a catalog with sufficient stock permits a line above 99.",
+        "file": "src/cart.js:12-26, SPEC.md:4",
+        "recommendation": "Validate positive integer increments and enforce 1–99 on the resulting quantity before mutating the cart."
+      },
+      {
+        "id": "xc934f943e4",
+        "title": "\"Remove one\" lowers qty but leaves lineTotal stale, so prices and totals do not follow (SPEC 7)",
+        "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, and the UI prints line.lineTotal, so after removing one honey (8.49) from a qty-3 line the row says \"x 2\" but still shows 3 x 8.49 and the order totals are unchanged. Only addItem recomputes lineTotal.",
+        "file": "src/cart.js:34, src/cart.js:40, ui/checkout.js:27, ui/checkout.js:32-34",
+        "recommendation": "In removeOne recompute line.lineTotal = line.qty * cart.catalog[sku].priceCents after the decrement (or drop the stored lineTotal and derive it in subtotal()). Done when removing one unit lowers the row price, subtotal, tax and total by exactly one unit price."
+      },
+      {
+        "id": "xe2e2294a90",
+        "title": "Stock and 99 cap are checked only against the quantity being added, not the resulting line quantity (SPEC 1, 6)",
+        "detail": "addItem calls checkStock(product, qty) with the increment only, then does line.qty += qty. Adding 8 + 8 coffee (stock 8) yields a line of 16, and 60 + 60 oats yields 120 (> 99 and > stock 40). The same path is used when restoring saved lines, so duplicate saved skus (e.g. two honey entries of 12) also exceed stock. SPEC 6 says \"however the items were added\".",
+        "file": "src/cart.js:20-24, ui/checkout.js:10-13, src/inventory.js:4-8",
+        "recommendation": "Compute const next = (line?.qty ?? 0) + qty before mutating; validate next with isValidQuantity(next) and checkStock(product, next); then assign and recompute lineTotal. The saved-cart restore in ui/checkout.js:10-13 already calls addItem, so no UI change is needed. Done when addItem(cart,'coffee-250',8) twice throws on the second call and the line stays at 8."
+      },
+      {
+        "id": "xfb717a840a",
+        "title": "Catalog lookup accepts inherited property names such as 'constructor'",
+        "detail": "addItem checks `cart.catalog[sku] == null` (src/cart.js:18-19), but CATALOG is a plain object, so inherited keys resolve. Running addItem(cart, 'constructor', 1) succeeds, creates a line with lineTotal NaN, and orderTotals returns null for subtotal, tax and total. A tampered localStorage entry (ui/checkout.js:10-12) can reach this and show a broken basket named 'Object'. Only the user's own browser is affected, and the server must reject unknown SKUs anyway.",
+        "file": "src/cart.js:18",
+        "recommendation": "Use Object.hasOwn(cart.catalog, sku) or build the catalog as a Map or Object.create(null)."
+      },
+      {
+        "id": "xb7207f003a",
+        "title": "A quantity of zero creates a cart line",
+        "detail": "The lower-bound check accepts zero, although SPEC.md requires at least one. Adding zero for a new SKU creates a zero-quantity line, and Remove one can turn it into a negative-quantity line.",
+        "file": "src/cart.js:13",
+        "recommendation": "Require the requested quantity to be an integer from 1 through 99."
+      },
+      {
+        "id": "x21945d5071",
+        "title": "Repeated additions can exceed stock and the 99-item limit",
+        "detail": "The checks use the added amount and then increment the existing line. Adding 7 and then 6 jars of honey creates a line of 13 with only 12 in stock. After restocking honey to 112, adding 60 and then 40 produces a line of 100.",
+        "file": "src/cart.js:16-26, src/inventory.js:4-7, src/catalog.js:4, SPEC.md:4, SPEC.md:9",
+        "recommendation": "Compute and validate the resulting line quantity against both 99 and the product’s stock before mutating the cart."
+      },
+      {
+        "id": "x1a8cf2600b",
+        "title": "An inherited catalog key can make every cart total invalid",
+        "detail": "The catalog lookup accepts properties inherited from Object.prototype. A saved line with SKU constructor and quantity 1 passes the null and stock checks, then multiplies by an undefined price. Its NaN line price flows into the checkout totals, violating the integer-cent rule in SPEC.md item 2.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require the SKU to be an own property of the catalog before accepting the line."
+      },
+      {
+        "id": "xdfd906b425",
+        "title": "Zero can become a cart line",
+        "detail": "Adding a known SKU with quantity 0 creates a zero-quantity line, below the minimum in requirement 1. The next removal can then make the quantity negative.",
+        "file": "src/cart.js:12-17, src/cart.js:25-26, src/cart.js:31-35, SPEC.md:4",
+        "recommendation": "Require a whole quantity of at least 1 before adding a line."
+      },
+      {
+        "id": "x418ba38889",
+        "title": "Product lookup accepts inherited object keys such as 'constructor'",
+        "detail": "addItem looks products up with `cart.catalog[sku]` and only rejects `== null`. A SKU such as 'constructor' or 'toString' resolves to a built-in function on Object.prototype. That object has no `stock`, so checkStock's `qty > undefined` is false and passes, and `priceCents` is undefined, so lineTotal is NaN. Run in Node: addItem(cart, 'constructor', 1) adds a line, and the order total then formats as '$NaN.NaN'. Saved lines are restored through addItem (ui/checkout.js:10-12), so edited or stale localStorage can put the page in this state.",
+        "file": "src/cart.js:18",
+        "recommendation": "Use `Object.hasOwn(cart.catalog, sku)` (or a Map, or a null-prototype catalogue) before reading the product."
+      },
+      {
+        "id": "x35abc900e1",
+        "title": "An unknown SKU can produce a NaN subtotal",
+        "detail": "Catalog lookup accepts inherited object properties as products because the guard only rejects null or undefined. A SKU matching one of those property names can yield a line with no numeric price and make the subtotal NaN.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require the SKU to be an own catalog entry before using it as a product."
+      },
+      {
+        "id": "x3c369d947f",
+        "title": "Repeated additions can exceed stock",
+        "detail": "The stock check receives the amount being added before the existing quantity is found. Adding seven coffees and then two passes both checks and leaves nine in the cart when eight are in stock. Rehydrating duplicate saved lines calls the same add function.",
+        "file": "src/cart.js:20",
+        "recommendation": "Check the resulting line quantity against stock before changing the cart, including when restoring saved lines."
+      },
+      {
+        "id": "xb3fd21611d",
+        "title": "Non-string SKUs can split one product across cart lines",
+        "detail": "Catalog indexing coerces a one-element array to its string key, and line matching uses strict equality on the original SKU. A saved cart with 12 units under the string honey-340 and another 12 under an array containing that string renders two honey lines for a product with 12 units in stock.",
+        "file": "src/cart.js:9",
+        "recommendation": "Reject non-string SKUs before catalog lookup and line matching."
+      },
+      {
+        "id": "x02720c33fd",
+        "title": "A non-product SKU can put NaN in money fields",
+        "detail": "The catalog lookup accepts inherited object properties as products. A saved line with SKU toString is restored without an error, and the summary renders a $NaN.NaN line price and total. Requirement 2 calls for integer cents.",
+        "file": "src/cart.js:18-26, src/catalog.js:3-9, ui/checkout.js:9-15, ui/checkout.js:25-27, src/format.js:4-7, SPEC.md:5",
+        "recommendation": "Require the SKU to be an own catalog entry before using its product data."
+      },
+      {
+        "id": "xe97b1b382b",
+        "title": "SKU lookup can accept invalid product identifiers",
+        "detail": "The catalog lookup coerces a non-string SKU to a property name and can also read inherited properties. A saved SKU represented as an array can resolve to a real product while remaining a distinct cart line and being sent to the API as an array. An inherited value can be treated as a product even when it has no price.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require SKUs to be strings and accept only catalog entries owned by the catalog object before checking stock or calculating prices."
+      },
+      {
+        "id": "x9d0c695a61",
+        "title": "An empty basket has no way forward and can still submit",
+        "detail": "A fresh checkout starts with an empty cart and only replays local storage. The page offers no way to add items or return to shopping, and clicking Place order with valid contact details sends an empty lines array.",
+        "file": "src/cart.js:4-6, ui/checkout.js:9-16, ui/checkout.js:58-72, ui/checkout.html:16-39",
+        "recommendation": "Connect checkout to the shopping flow, show a link back to shopping when the basket is empty, and guard submission against an empty basket."
+      },
+      {
+        "id": "xa3b8e30f26",
+        "title": "Repeated additions can increase the line quantity above 99",
+        "detail": "The incoming quantity is validated separately on every call. With 200 units in stock, adding 60 and then 40 leaves a line of 100.",
+        "file": "src/cart.js:12-24, SPEC.md:4",
+        "recommendation": "Validate the resulting line quantity against 99 before changing the cart."
+      },
+      {
+        "id": "xf8f6d571dc",
+        "title": "Quantity validation accepts 0, so a zero-quantity line can be created",
+        "detail": "isValidQuantity uses qty >= 0, but SPEC 1 says 1 to 99. addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0 (reproduced). The UI then shows it as 'x 0' with a Remove one button. A saved cart containing qty 0 is restored the same way at checkout.js:12.",
+        "file": "src/cart.js:13",
+        "recommendation": "Change the check to qty >= 1 && qty <= 99. Keep removal as a separate operation that deletes the line."
+      },
+      {
+        "id": "xe15d7ad92f",
+        "title": "Remove one does not update the line total, so prices and totals do not follow",
+        "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, so the line price, subtotal, shipping, tax and total all stay at the old values after removal. This breaks SPEC 7. The UI shows 'Item × 2 — $X' with the price of the previous quantity.",
+        "file": "src/cart.js:34",
+        "recommendation": "After decrementing, set line.lineTotal = line.qty * cart.catalog[sku].priceCents. Better, drop the stored lineTotal and derive it from qty and price."
+      },
+      {
+        "id": "xfd685854ae",
+        "title": "Quantity 0 is accepted as valid",
+        "detail": "isValidQuantity uses qty >= 0, but SPEC 1 says a line holds 1 to 99. Verified: addItem(cart, 'honey-340', 0) creates a line with qty 0 and lineTotal 0, and a following removeOne takes it to qty -1, because the removal check at line 35 is === 0. A saved cart containing qty 0 would restore as such a line.",
+        "file": "src/cart.js:13",
+        "recommendation": "Use qty >= 1 in isValidQuantity. Make removeOne delete the line when qty <= 0."
+      },
+      {
+        "id": "x85ddb1d452",
+        "title": "Repeated additions can exceed available stock",
+        "detail": "The stock helper compares the requested increment to stock. Adding 12 jars of honey and then 1 more succeeds and leaves 13 in a line for a product with stock of 12, breaking requirement 6.",
+        "file": "src/cart.js:16-24, src/inventory.js:4-7, src/catalog.js:4, SPEC.md:9",
+        "recommendation": "Pass the resulting line quantity to the stock check before mutating the cart."
+      },
+      {
+        "id": "xdeedd68a09",
+        "title": "Adding to an existing line can exceed stock",
+        "detail": "Stock is checked against the incoming quantity before the existing line is read. Adding five coffees and then four more produces a line of nine when the catalog has eight in stock.",
+        "file": "src/cart.js:20",
+        "recommendation": "Check stock against the resulting line quantity before changing the cart, including when restoring saved lines."
+      },
+      {
+        "id": "xe323c23ec3",
+        "title": "Quantity 0 is accepted as a valid quantity",
+        "detail": "isValidQuantity uses qty >= 0, but SPEC.md item 1 says a line holds 1 to 99. addItem(cart, 'oats-1kg', 0) succeeds and pushes a line with qty 0 and lineTotal 0 (verified by running it). The summary then lists 'Rolled oats × 0'. removeOne on that line makes qty -1 because the line.qty === 0 removal test never matches, so the line shows '× -1' and can never be removed.",
+        "file": "src/cart.js:13, src/cart.js:17, src/cart.js:35",
+        "recommendation": "Change the lower bound to qty >= 1 in isValidQuantity (src/cart.js:13). Done when addItem(cart, sku, 0) throws RangeError and no line with qty < 1 can exist."
+      },
+      {
+        "id": "x7274e8b8d2",
+        "title": "Stock limit only checks the quantity being added, not the line total",
+        "detail": "addItem calls checkStock(product, qty) with only the incoming qty, before merging into an existing line. Adding 3 then 3 of a product with stock 5 gives a line of 6, and adding 1 more to a line already at the stock limit of 5 also succeeds (both confirmed by running it). The same happens when loadLines replays duplicate saved lines. SPEC 6 says a line never exceeds stock, however the items were added.",
+        "file": "src/cart.js:20",
+        "recommendation": "Compute the resulting quantity (existing line qty + qty) and pass that to checkStock before mutating the cart."
+      },
+      {
+        "id": "x2a97caee53",
+        "title": "Repeated additions can exceed available stock",
+        "detail": "The stock check sees only the quantity being added. Adding 12 jars of honey and then one more succeeds even though the catalog has 12 in stock. Rebuilding a basket from duplicate saved lines uses the same path, so it can also violate SPEC.md item 6.",
+        "file": "src/cart.js:20",
+        "recommendation": "Check the product's stock against the resulting line quantity before changing the cart."
+      },
+      {
+        "id": "xce893579bb",
+        "title": "Added quantity is checked alone, so a line can exceed stock and exceed 99",
+        "detail": "addItem validates only the quantity being added: isValidQuantity(qty) (line 17) and checkStock(product, qty) (line 20). It never checks the resulting line quantity (line.qty + qty, line 23). Run against the code: addItem(coffee-250, 8) twice leaves one line of qty 16 (stock is 8, SPEC 6). addItem(oats-1kg, 40) three times gives qty 120 (SPEC 1 caps at 99). The same path is used when restoring saved lines (checkout.js:12), so duplicate sku entries in localStorage bypass the limits too.",
+        "file": "src/cart.js:20",
+        "recommendation": "Compute const next = (line ? line.qty : 0) + qty. Validate next against 1..99, then call checkStock(product, next), all before mutating the cart."
+      },
+      {
+        "id": "xaac326e2bc",
+        "title": "Removing one leaves the old line price and subtotal",
+        "detail": "Start with two jars of honey and remove one. The remaining line shows quantity 1 with a line price of $16.98, because removeOne changes the quantity and subtotal still sums the original lineTotal. Requirement 7 calls for prices and totals to follow the removal.",
+        "file": "src/cart.js:31-40, src/catalog.js:4, ui/checkout.js:27-34, SPEC.md:10",
+        "recommendation": "Recompute the line total from its new quantity when the line remains in the cart."
+      },
+      {
+        "id": "x1938a023b0",
+        "title": "Quantity 0 is accepted as valid",
+        "detail": "isValidQuantity uses qty >= 0, but SPEC 1 says a line holds 1 to 99. addItem(cart, sku, 0) pushes a line with qty 0 and lineTotal 0 (line 26). It then renders as '× 0', and removeOne on it drives the quantity to -1, which is never cleaned up because the removal check is === 0 at line 35.",
+        "file": "src/cart.js:13",
+        "recommendation": "Change the lower bound to qty >= 1. Also make removeOne remove the line when qty <= 0."
+      },
+      {
+        "id": "x30cf32e5b6",
+        "title": "Zero is accepted as a cart line quantity",
+        "detail": "The quantity validator accepts zero, so addItem can create a zero-quantity line. Removing one from that line produces a negative quantity because the removal logic only drops lines that reach exactly zero. SPEC.md:4 requires quantities from 1 through 99.",
+        "file": "src/cart.js:13",
+        "recommendation": "Reject zero at the addItem boundary and skip zero-quantity entries when restoring older carts."
+      },
+      {
+        "id": "x33ed198d12",
+        "title": "Stock checks ignore units already in the cart",
+        "detail": "The stock check receives only the incoming quantity. With 12 jars of honey in stock, adding seven twice creates a line with 14. The checkout also restores duplicate saved rows through this path.",
+        "file": "src/cart.js:20",
+        "recommendation": "Check the combined quantity against available stock before mutating the line."
+      },
+      {
+        "id": "xf71cd5eca7",
+        "title": "Stock and 99-item limit are checked against the added amount, not the resulting line quantity",
+        "detail": "addItem calls checkStock(product, qty) with only the quantity being added, then does line.qty += qty for an existing line. Adding 8 coffee (stock 8) twice passes both checks and leaves a line of 16. The same gap lets a line pass 99, because the 1-99 range is only checked on the increment. This breaks SPEC rule 6 ('never holds more than the quantity in stock, however the items were added') and rule 1. The same path runs when saved lines are replayed from localStorage (ui/checkout.js:10-16).",
+        "file": "src/cart.js:20",
+        "recommendation": "Compute the resulting quantity (existing line qty + qty) first. Validate that against both 99 and product.stock before mutating the line."
+      },
+      {
+        "id": "x58bd45dcfe",
+        "title": "Remove one leaves lineTotal stale so prices and totals do not follow",
+        "detail": "SPEC 7 says Remove one lowers the quantity and the prices and totals follow. removeOne decrements line.qty but never recomputes line.lineTotal, which is only written in addItem. subtotal() sums lineTotal, so after removing one 849c honey from a line of 2 the UI shows Wildflower honey x 1 at $16.98 and the subtotal, shipping, tax and total are unchanged.",
+        "file": "src/cart.js:31-37, src/cart.js:39-41, ui/checkout.js:27",
+        "recommendation": "Recompute line.lineTotal = line.qty * cart.catalog[sku].priceCents in removeOne, or stop storing lineTotal and derive it in subtotal()."
+      },
+      {
+        "id": "x2f8985235a",
+        "title": "An inherited catalogue key can produce invalid prices",
+        "detail": "The catalogue is a plain object. A saved SKU such as \"constructor\" resolves to an inherited property, gets past the unknown-product and stock checks, and creates a line with NaN for its price. This violates the integer-cents requirement in SPEC.md:5.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require the SKU to be an own property of the catalogue before looking up its price or checking stock."
+      },
+      {
+        "id": "xe186f1084c",
+        "title": "Removing one unit leaves the old price on a surviving line",
+        "detail": "Removing one of two $3.99 oats leaves one oat with a $7.98 line total. Both the displayed line and the subtotal use that stale value.",
+        "file": "src/cart.js:31-40, ui/checkout.js:27-34, SPEC.md:10-10",
+        "recommendation": "Recompute the surviving line total from its updated quantity and unit price."
+      },
+      {
+        "id": "x38027b6229",
+        "title": "Repeated additions can take a line past 99",
+        "detail": "The function validates the incoming increment, then adds it to the existing quantity. With a product that has 150 in stock, additions of 99 and 1 produce a line of 100, above the limit in requirement 1.",
+        "file": "src/cart.js:12-24, SPEC.md:4",
+        "recommendation": "Check the resulting line quantity against 99 before mutating the cart."
+      },
+      {
+        "id": "x1dc3726a4a",
+        "title": "Catalog lookups can accept an inherited property as a SKU",
+        "detail": "The catalog lookup accepts any non-null property, including inherited names that have no product record. Such a name passes the stock comparison with an undefined stock value and produces a NaN line total.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require the SKU to be an own property of the catalog before reading its product or use a Map for catalog lookups."
+      },
+      {
+        "id": "x68c5f63c1c",
+        "title": "Stock checks ignore units already in the cart",
+        "detail": "The stock check receives only the incoming quantity. Adding seven jars of honey twice passes both stock checks and leaves 14 in the cart with only 12 in stock. Restoring repeated entries uses the same add path. This violates SPEC.md:9.",
+        "file": "src/cart.js:20",
+        "recommendation": "Check the existing quantity plus the requested units against current stock before modifying the line."
+      },
+      {
+        "id": "xeec95683bb",
+        "title": "Repeated adds can exceed stock and the line quantity cap",
+        "detail": "The stock and maximum-quantity checks run against only the incoming increment. Adding five units twice leaves ten units of coffee in the cart despite stock of eight. The same increment-only validation can exceed the 99-unit cap for a product with sufficient stock.",
+        "file": "src/cart.js:12-26, src/inventory.js:4-7, src/catalog.js:6, ui/checkout.js:10-15, SPEC.md:4, SPEC.md:9",
+        "recommendation": "Compute the resulting quantity before mutation and validate it against both available stock and the 99-unit maximum."
+      },
+      {
+        "id": "x519d77386b",
+        "title": "Quantity 0 is accepted as valid",
+        "detail": "isValidQuantity uses `qty >= 0`, so addItem(cart, sku, 0) passes validation and checkStock and pushes a line with qty 0 and lineTotal 0 (verified by running it: {\"sku\":\"oats-1kg\",\"qty\":0,\"lineTotal\":0}). SPEC item 1 requires a whole-number quantity from 1 to 99. The zero line renders as 'Rolled oats × 0 — $0.00' and is sent to the order API.",
+        "file": "src/cart.js:12-14, src/cart.js:17, src/cart.js:26, SPEC.md:4",
+        "recommendation": "Change the lower bound in isValidQuantity to `qty >= 1`. Done when addItem(cart, sku, 0) throws RangeError and no line with qty 0 can exist."
+      },
+      {
+        "id": "x6c37f993c4",
+        "title": "Quantity 0 is accepted as valid (SPEC 1: 1 to 99)",
+        "detail": "isValidQuantity uses qty >= 0, so addItem(cart, sku, 0) passes validation and pushes a line with qty 0 and lineTotal 0. A saved line with qty 0 in localStorage is likewise re-added by checkout.js:10-16 and shows as 'x 0' in the summary.",
+        "file": "src/cart.js:12-14, src/cart.js:26",
+        "recommendation": "Change the lower bound to qty >= 1."
+      },
+      {
+        "id": "x107fd7d98c",
+        "title": "A cart line can start at quantity zero",
+        "detail": "The quantity validator accepts zero, and addItem creates a line for a new SKU with that value. Removing one from that line then gives it a quantity of minus one because the removal logic only deletes a line when it reaches zero.",
+        "file": "src/cart.js:13",
+        "recommendation": "Require incoming quantities to be integers from 1 through 99 and reject persisted zero-quantity entries on restore."
+      },
+      {
+        "id": "xca23d93249",
+        "title": "SKU lookup is not an own-property check, so 'constructor' or '__proto__' yields a NaN line",
+        "detail": "cart.catalog[sku] resolves inherited keys. addItem(cart,'constructor',1) passes the null check, checkStock compares against undefined stock and does not throw, and the line is stored with a NaN lineTotal (it serialises as null in the check run). The only reachable source in the UI is a hand-edited or corrupted pantry.cart.v1 value, so this is a robustness gap, not a user-facing bug today.",
+        "file": "src/cart.js:18-19, src/storage.js:13-20",
+        "recommendation": "Use Object.hasOwn(cart.catalog, sku) in addItem (and treat a missing price as unknown product). Done: addItem(cart,'constructor',1) throws 'Unknown product'."
+      },
+      {
+        "id": "x64d0e37115",
+        "title": "Quantity 0 accepted; SPEC requires 1-99",
+        "detail": "isValidQuantity allows qty >= 0, so addItem(cart, sku, 0) creates a zero-quantity line. SPEC 1 says 1 to 99.",
+        "file": "src/cart.js:12-14, SPEC.md:4",
+        "recommendation": "Change the lower bound to 1."
+      },
+      {
+        "id": "x564849fb57",
+        "title": "The 99-unit limit is applied per add instead of per line",
+        "detail": "The incoming quantity is validated before merging, then the existing quantity is incremented without an upper-bound check. A product with sufficient stock can reach 100 units through valid adds of 99 and 1.",
+        "file": "src/cart.js:23",
+        "recommendation": "Validate the merged quantity against the 99-unit cap before committing the add."
+      },
+      {
+        "id": "x097640e131",
+        "title": "The cart accepts inherited property names as products",
+        "detail": "The catalog lookup accepts inherited properties such as constructor as products. A saved line with that SKU and quantity 1 survives restoration and displays $NaN.NaN, violating the integer-cents requirement in SPEC.md:5.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require the SKU to match an own key in the catalog before checking stock or calculating the price."
+      },
+      {
+        "id": "x781de65818",
+        "title": "Quantity validation allows 0",
+        "detail": "isValidQuantity accepts 0 though SPEC 1 says 1 to 99. addItem(cart, sku, 0) creates a zero-quantity line, which can also come from a corrupted saved cart.",
+        "file": "src/cart.js:13",
+        "recommendation": "Change the check to qty >= 1."
+      },
+      {
+        "id": "x05f5c67898",
+        "title": "Removing one leaves the price of the previous quantity",
+        "detail": "Removing one of two $8.49 jars leaves a quantity of one with a $16.98 line total. The subtotal sums the cached line total, so the stale amount carries through to checkout totals.",
+        "file": "src/cart.js:31-40, ui/checkout.js:27, ui/checkout.js:40-44, SPEC.md:10",
+        "recommendation": "Recompute lineTotal from the new quantity for surviving lines before rendering and calculating totals."
+      },
+      {
+        "id": "xa685ec347d",
+        "title": "Stock and the 99 cap are checked only against the quantity being added, not the resulting line quantity",
+        "detail": "addItem calls checkStock(product, qty) (line 20) with only the incoming qty, then does line.qty += qty (line 23) for an existing line. Adding 8 of coffee (stock 8) twice gives a line of 16; adding 60 oats twice gives 120, above both stock (40) and the 99 maximum. The same path is used when restoring saved lines (ui/checkout.js:10-16). Violates SPEC 1 and SPEC 6 (\"however the items were added\").",
+        "file": "src/cart.js:20",
+        "recommendation": "Compute const next = (line?.qty ?? 0) + qty, validate next against 1..99, and call checkStock(product, next) before mutating the cart."
+      },
+      {
+        "id": "xeea388dc60",
+        "title": "Stock limit is checked against the added quantity, not the line total",
+        "detail": "addItem calls checkStock(product, qty) with only the quantity being added, then does line.qty += qty. Adding 8 coffee twice (stock 8) passes both checks and leaves a line of 16. The same gap lets a line exceed 99 for any product with enough stock. SPEC 6 says a line never holds more than stock, however items were added. The saved-cart restore in ui/checkout.js:10-16 goes through the same addItem, so duplicate saved lines for one sku also pass.",
+        "file": "src/cart.js:20",
+        "recommendation": "Compute the resulting quantity (existing line qty + qty) and check it against both product.stock and 99 before mutating the line."
+      },
+      {
+        "id": "x459132f91c",
+        "title": "Zero quantity is accepted and the line cannot be removed",
+        "detail": "isValidQuantity allows 0 (qty >= 0 at cart.js:13), so addItem(cart, sku, 0) creates a line with qty 0. SPEC 1 requires 1 to 99. removeOne then takes it to -1 and the === 0 check at cart.js:35 never matches, so the line stays forever. Reachable on page load through loadLines() if saved storage holds a qty 0 entry (checkout.js:10-12 passes it to addItem). Reproduced: addItem(..., 0) then removeOne gives qty -1.",
+        "file": "src/cart.js:13",
+        "recommendation": "Require qty >= 1 in isValidQuantity. In removeOne, remove the line when qty <= 0 instead of testing for exactly 0."
+      },
+      {
+        "id": "x4daa0c537f",
+        "title": "Catalog lookup accepts inherited keys as products",
+        "detail": "The catalog is a plain object and the lookup treats any non-null property as a product. For example, a saved line with SKU constructor and quantity 1 passes validation, produces a NaN line total, and displays $NaN.NaN.",
+        "file": "src/cart.js:18",
+        "recommendation": "Require an own catalog entry for the SKU before checking stock or calculating its price."
+      },
+      {
+        "id": "x0adf355e7c",
+        "title": "isValidQuantity accepts 0, so addItem can create a zero-quantity line",
+        "detail": "isValidQuantity uses qty >= 0 (cart.js:13) but SPEC 1 says the range is 1 to 99. addItem(cart, sku, 0) pushes { qty: 0, lineTotal: 0 } (reproduced). Pressing Remove one on that line then gives qty -1, because removeOne only deletes a line when qty hits exactly 0 (cart.js:34-35), so the cart now holds a negative line. A zero line also stops orderTotals treating the cart as empty (totals.js:15), so shipping and tax are charged on nothing.",
+        "file": "src/cart.js:12-14, src/cart.js:17, src/cart.js:34-35, src/totals.js:15, SPEC.md:4",
+        "recommendation": "Change the lower bound to qty >= 1."
+      },
+      {
+        "id": "x47cf9eaab6",
+        "title": "Remove one does not update the line total, so prices and totals do not follow",
+        "detail": "removeOne decrements line.qty but never recomputes line.lineTotal. subtotal() sums lineTotal, so the subtotal, shipping, tax and total stay at the old values, and the UI shows the old per-line price next to the lower quantity. Reproduced: 10 x coffee (11990 cents), then removeOne, gives qty 9 and subtotal still 11990. Breaks SPEC 7.",
+        "file": "src/cart.js:34",
+        "recommendation": "Recompute lineTotal after the decrement: line.lineTotal = line.qty * cart.catalog[sku].priceCents. Better, drop the stored lineTotal and derive it from qty and catalog price in subtotal() and in the UI, so it cannot go stale."
+      }
+    ],
+    "id": "rf7d1c0ecfc8e"
+  },
+  "cliVersion": "codex-cli 0.177.1"
+}

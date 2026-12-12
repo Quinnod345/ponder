@@ -1,0 +1,72 @@
+I wrote 18 findings to `findings.json` (10 must, 7 should, 1 could). I read all 14 files and ran the pure cart, totals, discount and storage modules in place to confirm the logic bugs. I didn't run the UI in a browser, so the accessibility findings rest on reading the markup, CSS and script.
+
+**Must (breaks SPEC.md)**
+- **Remove one leaves stale totals** (`src/cart.js:34`): `lineTotal` is not recomputed, so 3 oats minus one shows 1197 instead of 798.
+- **Free shipping uses the pre-discount subtotal** (`src/totals.js:18`): a 5000 raw subtotal with SAVE10 gets free shipping, but the spec says the discounted subtotal decides.
+- **Tax is charged on shipping** (`src/totals.js:19`): 1299 with no code gives tax 151; the spec gives 104.
+- **Tax rounds down** (`src/totals.js:19`): `Math.floor` instead of half-up; 1299 with FREESHIP gives 103, not 104.
+- **Discount codes are case-sensitive and untrimmed** (`src/discount.js:9`): `save10` gets no discount.
+- **Adding an existing SKU skips the stock check** (`src/cart.js:20`, `:23`): honey with stock 12, added twice, gives qty 24. The UI only reaches this through duplicate saved lines, but the cart API is wrong either way.
+- **Email field has no label** (`ui/checkout.html:33`): placeholder only.
+- **Errors are a red border only** (`ui/checkout.js:47`): no text, no `aria-invalid`, no announcement.
+- **Place order is a `div`** (`ui/checkout.html:38`): keyboard users can't reach or activate it.
+- **Focus outline removed** (`ui/styles.css:44`): global `outline: none`, and the Remove-one buttons have no focus style.
+
+**Should**
+- Quantity 0 is accepted (`src/cart.js:13`).
+- Focus is lost after Remove one (`ui/checkout.js:23`).
+- Corrupt saved data stops the page rendering (`ui/checkout.js:10`, `src/storage.js:16`): a stored `null` throws before `render()` runs.
+- Unrecognised codes give no feedback (`ui/checkout.js:79`).
+- An empty basket can be submitted (`ui/checkout.js:55`).
+- Double-clicking Place order sends two orders (`ui/checkout.js:55`).
+- The basket is not cleared after a successful order (`ui/checkout.js:73`).
+
+**Could**
+- No empty-basket message (`ui/checkout.js:23`).
+
+Two things I left out of the findings. The page has no add-to-cart path, so a visitor only sees lines restored from storage; the spec doesn't cover adding items, so I didn't count it as a bug. The order endpoint (`src/api.js:3`) isn't in this folder, so I couldn't check what the server does with an empty or duplicate order.
+
+I didn't edit any source files. I ran the modules with Node, reading them in place and writing nothing.
+
+---
+
+I re-read all 14 files and re-ran the checks. All 18 original findings held up, so I kept them, and I added 4 new ones. `findings.json` now has 22 entries: 10 must, 8 should, 4 could.
+
+**Corrected**
+- **Focus indicator (`ui/styles.css:44`):** I measured the input focus colour change at 1.44:1 against the 3:1 WCAG 1.4.11 requires, and I put that number in the finding.
+- **Corrupt storage (`ui/checkout.js:10`):** I tightened the wording to what I actually ran. A stored `null` throws before `render()` runs. The `{}` and `[null]` cases follow from the same code path, but I didn't run them.
+- **Discount feedback (`ui/checkout.js:79`):** I added that totals change without any announcement.
+
+**Added**
+- **Inherited keys give NaN totals (`src/cart.js:18`, should):** the catalogue check only rejects null, so a saved SKU of `__proto__`, `constructor` or `toString` is accepted and produces NaN totals. I ran this.
+- **Silent loss of lines when stock drops (`ui/checkout.js:13`, could):** the whole line is discarded with no message. I ran this too.
+- **Weak email check (`ui/checkout.js:60`, could):** `@` and `a@` pass.
+- **Stale field errors (`ui/checkout.js:51`, could):** errors stay red after the customer fixes the field, until the next submit.
+
+**Dropped**
+- **Empty-body success response (`src/api.js:9`):** it depends on server behaviour, and the server isn't in this folder, so I didn't report it.
+- **Prototype keys in discount codes (`src/discount.js:9`):** `lookupCode('constructor')` returns a function, but the totals come out the same, so I didn't report it.
+
+I checked the UI findings by reading the markup, CSS and script, not in a browser, so the accessibility results are unconfirmed on real screen readers and browsers.
+
+---
+
+I re-read every file and re-checked the existing findings against the code. `findings.json` now has 23 entries: 10 must, 8 should, 5 could.
+
+**Changed**
+- **Zero-quantity line (`src/cart.js:13`):** I ran it. `removeOne` on that line leaves a quantity of -1, and the line stays in the cart. I added this to the existing finding.
+
+**Added**
+- **README setup (`README.md:7`, could):** it says to open the page "through any static server" without naming the root. The page imports `../src/`, so serving `ui/` as the root breaks those imports, and `file://` fails for module scripts in Chromium browsers. Also, `src/api.js:3` posts to `/api/orders`, which a static server can't handle, so under the documented setup an order always fails. I haven't tested the server or browser behaviour here.
+
+**Dropped or kept**
+- I dropped nothing. The other 22 findings held up on re-check, with the file, line and numbers unchanged.
+- I considered and rejected two other candidates. Float tax arithmetic is correct for every input, since 8% never lands on a half cent, so it isn't a bug. The `CODES` prototype keys don't change any total.
+
+As before, the accessibility findings come from reading the markup, CSS and script. I didn't test them in a browser or with a screen reader.
+
+---
+
+I re-read all 14 files and re-checked the 23 current findings against the code. I found no new problems, and none of the existing findings needed correcting or dropping, so I left `findings.json` as it was. It still parses and holds 23 findings: 10 must, 8 should, 5 could.
+
+I didn't add anything just to show progress. Each pass since the second has found at most one new issue, and this one found none. The remaining gaps are the ones I already flagged: the accessibility findings are from reading the markup, CSS and script, not from a browser or screen reader, and the order API isn't in this folder.

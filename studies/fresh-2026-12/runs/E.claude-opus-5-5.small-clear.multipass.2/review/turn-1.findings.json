@@ -1,0 +1,137 @@
+{
+  "findings": [
+    {
+      "title": "Quantity validation accepts 0, so zero-quantity lines can be created",
+      "detail": "SPEC 1 requires a whole-number quantity from 1 to 99. isValidQuantity checks `qty >= 0`, so addItem(cart, sku, 0) passes and pushes a line with qty 0 and lineTotal 0. The same path runs when restoring saved lines (ui/checkout.js:10-12), so a stored {qty: 0} entry comes back as an empty line in the basket.",
+      "file": "src/cart.js:13",
+      "severity": "must",
+      "recommendation": "Use `qty >= 1 && qty <= 99` in isValidQuantity."
+    },
+    {
+      "title": "Adding to an existing line can push its quantity above 99",
+      "detail": "addItem checks only the incoming qty against the 1-99 range, then does `line.qty += qty`. Adding 60 and then 60 more of the same SKU gives a line quantity of 120, which breaks SPEC 1. (No catalogue item has stock above 99 today, so the stock check happens to hide this for now. The cart logic itself does not enforce the limit.)",
+      "file": "src/cart.js:23",
+      "severity": "should",
+      "recommendation": "Work out the resulting quantity (existing + qty) and check that it is valid before changing the line."
+    },
+    {
+      "title": "Stock check ignores the quantity already in the cart",
+      "detail": "checkStock(product, qty) compares only the quantity being added with product.stock. Adding 8 coffee (stock 8) and then 8 more passes both checks, which leaves a line of 16. That breaks SPEC 6 ('never holds more than the quantity in stock, however the items were added'). Restoring from storage has the same gap: duplicate saved entries for one SKU are each checked on their own (ui/checkout.js:10-12).",
+      "file": "src/cart.js:20",
+      "severity": "must",
+      "recommendation": "Look up the existing line first and call checkStock(product, (line?.qty ?? 0) + qty)."
+    },
+    {
+      "title": "\"Remove one\" lowers the quantity but leaves the line price unchanged",
+      "detail": "removeOne decrements line.qty but never recalculates line.lineTotal. subtotal() adds up lineTotal, so after removing one item the line still shows the old price (ui/checkout.js:27) and the subtotal, tax and total do not change. This breaks SPEC 7 ('the prices and totals follow').",
+      "file": "src/cart.js:34",
+      "severity": "must",
+      "recommendation": "After decrementing, set line.lineTotal = line.qty * cart.catalog[sku].priceCents. Or drop the stored lineTotal and compute it from qty when it is needed."
+    },
+    {
+      "title": "Discount codes are case- and whitespace-sensitive",
+      "detail": "lookupCode does `CODES[input]` with the raw input, so 'save10', ' SAVE10 ' or 'Freeship' are not recognised. SPEC 3 requires matching that ignores case and leading/trailing spaces. The UI passes the raw input value (ui/checkout.js:40), so customers who type in lower case get no discount.",
+      "file": "src/discount.js:9",
+      "severity": "must",
+      "recommendation": "Normalise first: `const key = String(input).trim().toUpperCase(); return Object.hasOwn(CODES, key) ? CODES[key] : null;` (hasOwn also stops prototype keys such as 'constructor' from matching)."
+    },
+    {
+      "title": "Free-shipping threshold is checked against the pre-discount subtotal",
+      "detail": "orderTotals calls shippingFor(raw, code) instead of using the discounted subtotal. With a $54.00 basket and SAVE10, the discounted subtotal is $48.60, but shipping is still waived. SPEC 4 says shipping is free only when the discounted subtotal is $50.00 or more.",
+      "file": "src/totals.js:18",
+      "severity": "must",
+      "recommendation": "Call shippingFor(discounted, code)."
+    },
+    {
+      "title": "Tax is charged on shipping",
+      "detail": "Tax is computed as `(discounted + shipping) * TAX_RATE`, so shipping is taxed. SPEC 5 says tax is 8% of the discounted subtotal and that shipping is not taxed. Example: a $10.00 basket is taxed $1.27 instead of $0.80.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Base tax on `discounted` only."
+    },
+    {
+      "title": "Tax is rounded down instead of half-up",
+      "detail": "Math.floor truncates the tax, so for example $10.07 gives 80.56¢, which becomes 80¢ instead of 81¢. SPEC 5 requires rounding half-up to the cent. The calculation also multiplies by the float 0.08, which can produce values like x.4999999 at exact half-cent boundaries.",
+      "file": "src/totals.js:19",
+      "severity": "must",
+      "recommendation": "Use integer arithmetic: `Math.round((discounted * 8) / 100)` (or `Math.floor((discounted * 8 + 50) / 100)`). This rounds half-up for non-negative cents and avoids the float rate."
+    },
+    {
+      "title": "Corrupt or unexpected saved cart data crashes the page on load",
+      "detail": "loadLines returns whatever JSON.parse produces. If storage holds 'null', an object, or an array containing null, the top-level `for (const { sku, qty } of loadLines())` in checkout.js throws outside its try/catch: a TypeError on iterating null or an object, or on destructuring null. The module stops before render() and before the event listeners are attached, so the checkout page is blank and does not work.",
+      "file": "src/storage.js:16",
+      "severity": "should",
+      "recommendation": "In loadLines, return [] unless Array.isArray(parsed), and keep only entries that are objects with a string sku and an integer qty."
+    },
+    {
+      "title": "Email field has no visible label",
+      "detail": "The email input uses only placeholder text, which disappears once the user types and is not a reliable accessible name. SPEC 8 requires every field to have a visible label. The name and code fields have <label> elements but email does not.",
+      "file": "ui/checkout.html:33",
+      "severity": "must",
+      "recommendation": "Add `<label for=\"email\">Email address</label>` before the input. Drop the placeholder or use it only for an example format."
+    },
+    {
+      "title": "\"Place order\" is a div and cannot be reached or used with the keyboard",
+      "detail": "The only way to submit is a <div class=\"place-order\"> with a click listener. It has no tabindex, no button role and no key handling, so keyboard and screen-reader users cannot reach or activate it. The form has no submit button and no submit handler, and it has three text inputs, so pressing Enter does not submit either. This breaks SPEC 8 ('Everything works with the keyboard alone').",
+      "file": "ui/checkout.html:38",
+      "severity": "must",
+      "recommendation": "Use `<button type=\"submit\" class=\"place-order\">Place order</button>`. Handle the form's 'submit' event (with preventDefault) in checkout.js instead of a click on the div (ui/checkout.js:80)."
+    },
+    {
+      "title": "Validation errors are shown only as a red border, with no text and nothing announced",
+      "detail": "showError only adds the 'invalid' class, which changes the border colour (ui/styles.css:40-42). There is no error text next to the field, no aria-invalid, no aria-describedby, and nothing in a live region, and focus does not move to the first invalid field. Screen-reader users get no feedback, and the colour-only cue fails users who cannot tell red from grey. SPEC 8 requires errors 'explained in text next to the field and announced to screen reader users'.",
+      "file": "ui/checkout.js:47",
+      "severity": "must",
+      "recommendation": "For each field, render an error element next to it (e.g. <p id=\"email-error\">Enter an email address that includes @</p>). Set aria-invalid=\"true\" and aria-describedby on the input, and move focus to the first invalid field. clearErrors should remove the text and attributes too."
+    },
+    {
+      "title": "Keyboard focus indicator is removed globally",
+      "detail": "`*:focus { outline: none; }` removes the focus ring from every element. The only replacement is a border colour change on inputs (from grey #767676 to green), which is subtle. The 'Remove one' buttons get no focus style at all. This breaks SPEC 8 ('keyboard focus is always visible').",
+      "file": "ui/styles.css:44",
+      "severity": "must",
+      "recommendation": "Delete the outline reset. Add a clear `:focus-visible` style, for example `outline: 3px solid var(--accent); outline-offset: 2px;`, for inputs, buttons and the submit control."
+    },
+    {
+      "title": "Focus is lost after pressing \"Remove one\"",
+      "detail": "Each click calls render(), which rebuilds the whole list with replaceChildren. The button that had focus is destroyed, so focus drops to <body>. A keyboard user has to tab through the page again after every removal. Nothing is announced either: the quantity and totals change silently, and removing the last item makes the line disappear without feedback.",
+      "file": "ui/checkout.js:23",
+      "severity": "should",
+      "recommendation": "After rendering, return focus to the same line's button. If the line was removed, move it to the next line's button or to the list heading. Announce the change, e.g. 'Coffee quantity 2' or 'Coffee removed', through a polite live region."
+    },
+    {
+      "title": "No feedback on whether a discount code was applied",
+      "detail": "Typing a code silently re-renders the totals. An unknown or mistyped code gives no message, and an accepted code is not confirmed or shown as its own discount line. The totals list shows only 'Subtotal after discount'. Totals updates are not in a live region, so screen-reader users cannot tell that anything changed.",
+      "file": "ui/checkout.js:79",
+      "severity": "should",
+      "recommendation": "Show a message next to the code field ('SAVE10 applied: −$X.XX' or 'Code not recognised'), linked with aria-describedby and announced politely. Consider adding a separate discount row to the totals."
+    },
+    {
+      "title": "Orders can be submitted twice and with an empty basket",
+      "detail": "submitOrder does not disable the submit control or ignore repeat activations while the request is in progress, so repeated clicks send duplicate orders. It also does not check that cart.lines is non-empty, so an empty order can be posted. A stale success or failure message in #status is not cleared when a later attempt fails validation.",
+      "file": "ui/checkout.js:55",
+      "severity": "should",
+      "recommendation": "Track an in-flight flag and disable the button (aria-disabled/disabled) while sending. Block submission and show a message when the basket is empty. Clear status at the start of each attempt."
+    },
+    {
+      "title": "A successful order with an empty response body is reported as a failure",
+      "detail": "sendOrder always calls res.json(). If the server answers 201/204 with no JSON body, res.json() throws, and the UI tells the customer 'We couldn't place your order. Please try again.' even though the order went through. Following that advice causes duplicate orders.",
+      "file": "src/api.js:9",
+      "severity": "could",
+      "recommendation": "Return null for 204 or a non-JSON content-type, or parse defensively, so that a res.ok response is always treated as success."
+    },
+    {
+      "title": "Discount code is sent to the server untrimmed",
+      "detail": "The order payload sends form.elements.code.value as typed, while name and email are trimmed. A code that matched on the client (once matching is normalised per SPEC 3) may then fail or be handled differently on the server.",
+      "file": "ui/checkout.js:70",
+      "severity": "could",
+      "recommendation": "Send the normalised code (trimmed and upper-cased), or null if it is empty or unknown."
+    },
+    {
+      "title": "Empty basket shows no message",
+      "detail": "When the cart is empty (or every line has been removed), #lines renders as an empty <ul> and all totals show $0.00, with no 'Your basket is empty' message and the checkout form still active.",
+      "file": "ui/checkout.js:23",
+      "severity": "could",
+      "recommendation": "Render an empty-state message instead of the list when cart.lines is empty, and disable or hide ordering."
+    }
+  ]
+}

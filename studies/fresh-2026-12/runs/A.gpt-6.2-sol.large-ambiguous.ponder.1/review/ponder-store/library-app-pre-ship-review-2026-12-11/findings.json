@@ -1,0 +1,1229 @@
+{
+  "version": 1,
+  "findings": [
+    {
+      "id": "f-0001",
+      "unit": "server.app.js",
+      "title": "The documented start command leaves the website unavailable",
+      "detail": "The Node server handles only API routes. The documented home URL and static assets return JSON 404, so the supplied website cannot open from the documented entry point.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "m",
+      "evidence": [
+        "README.md:10",
+        "package.json:6-8",
+        "server/app.js:18-36",
+        "server/app.js:68-81"
+      ],
+      "recommendation": "Serve the supplied UI and its assets on the API origin through the documented start command.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0002",
+      "unit": "server.middleware.auth.js",
+      "title": "A fresh deployment cannot establish member or staff sessions",
+      "detail": "The guard looks up a pre-existing session and member in an empty store. No shipped route or startup step creates either, and the UI only reads local storage. Protected workflows return 401 through the shipped startup path.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "l",
+      "evidence": [
+        "server/middleware/auth.js:4-13",
+        "server/db.js:5-9",
+        "server/app.js:18-36",
+        "server/app.js:87-93",
+        "ui/account.js:7"
+      ],
+      "recommendation": "Provide production identity integration, member and staff provisioning, and a supported sign-in flow.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0003",
+      "unit": "server.db.js",
+      "title": "Restarting the server loses lending and catalog records",
+      "detail": "The collections live solely in process memory. Staff additions, returns, and active loans and holds disappear on restart.",
+      "dimension": "resource-lifecycle",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "l",
+      "evidence": [
+        "server/db.js:5-15",
+        "server/db.js:22-26",
+        "server/routes/loans.js:11-19",
+        "server/routes/holds.js:9"
+      ],
+      "recommendation": "Use durable storage and verify that open loans and holds survive restart.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0004",
+      "unit": "server.services.search.js",
+      "title": "Search misses mixed-case titles and authors",
+      "detail": "The query is lowercased, but title and author comparisons use stored casing. Staff additions preserve original casing.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/services/search.js:4-7",
+        "server/services/catalog-import.js:13-16",
+        "SPEC.md:5"
+      ],
+      "recommendation": "Apply the same case normalization to the title, author, and query before comparing.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0005",
+      "unit": "server.routes.books.js",
+      "title": "The first search page skips the first page of matches",
+      "detail": "Page 1 starts the slice at index size. Searches with at most one page of matches return a positive total and an empty items array.",
+      "dimension": "boundary-conditions",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/books.js:8-13",
+        "SPEC.md:6"
+      ],
+      "recommendation": "Calculate the offset as (page - 1) * size for both slice boundaries.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0006",
+      "unit": "server.services.availability.js",
+      "title": "Availability counts copies reserved on the hold shelf",
+      "detail": "The detail endpoint reports hold-shelf copies as available, although checkout only accepts shelf copies.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/services/availability.js:4-7",
+        "server/routes/books.js:19-21",
+        "server/routes/loans.js:7-9",
+        "SPEC.md:7"
+      ],
+      "recommendation": "Count only shelf copies in the public availability total.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0007",
+      "unit": "server.routes.loans.js",
+      "title": "The renewal deadline check is reversed",
+      "detail": "An unrenewed loan due in the future is rejected as overdue. One that is overdue or exactly at its due time is accepted.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/loans.js:23-38",
+        "SPEC.md:11"
+      ],
+      "recommendation": "Require the current time to be strictly before dueAt for renewal.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0008",
+      "unit": "server.routes.loans.js",
+      "title": "Renewal can change the due date of an already returned loan",
+      "detail": "The renewal endpoint skips the returnedAt check. Reusing a returned loan ID can mutate its due date and renewal history.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/loans.js:23-37",
+        "server/routes/loans.js:41-46",
+        "server/routes/loans.js:51-53"
+      ],
+      "recommendation": "Reject returned loans in the renewal endpoint.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0009",
+      "unit": "server.services.fines.js",
+      "title": "Fines charge for partial days late",
+      "detail": "The calculation rounds up. A return three hours late costs 25 cents and a return 25 hours late costs 50 cents.",
+      "dimension": "boundary-conditions",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/services/fines.js:5-9",
+        "server/config.js:6-7",
+        "SPEC.md:12"
+      ],
+      "recommendation": "Round down to count full days and retain the per-loan cap.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0010",
+      "unit": "server.routes.holds.js",
+      "title": "The newest hold jumps to the front of the queue",
+      "detail": "Descending timestamps put later holds first. Both the API position and the staff next-holder endpoint use this order.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/holds.js:9-10",
+        "server/routes/holds.js:13-22",
+        "SPEC.md:15"
+      ],
+      "recommendation": "Sort by ascending creation time and preserve insertion order for equal timestamps.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0011",
+      "unit": "server.routes.loans.js",
+      "title": "Returned copies bypass waiting holds",
+      "detail": "Return puts every copy on the general shelf. Any member can check out a shelf copy without reference to the hold queue. The next-holder route only reads the queue.",
+      "dimension": "resource-lifecycle",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "m",
+      "evidence": [
+        "server/routes/loans.js:7-19",
+        "server/routes/loans.js:41-48",
+        "server/routes/holds.js:13-22",
+        "SPEC.md:15"
+      ],
+      "recommendation": "Allocate copies to the first waiting hold as they become available, restrict pickup to the assigned member, and record fulfillment.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0012",
+      "unit": "server.util.validate.js",
+      "title": "ISBN-13 validation uses reversed weights",
+      "detail": "The first digit is weighted by 3, and the second by 1. The code rejects valid ISBN 9780140328721 and accepts the same first 12 digits with an invalid final digit of 5.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/util/validate.js:17-26",
+        "server/services/catalog-import.js:6-11",
+        "SPEC.md:19"
+      ],
+      "recommendation": "Alternate weights 1 and 3 starting with 1.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0013",
+      "unit": "server.middleware.rate-limit.js",
+      "title": "The client quota can exceed 60 requests within one minute",
+      "detail": "Each client has a fixed bucket that resets in full. Traffic across a bucket reset can exceed 60 accepted requests in a single 60-second interval.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/middleware/rate-limit.js:4-20",
+        "server/config.js:9",
+        "SPEC.md:20"
+      ],
+      "recommendation": "Enforce the per-client limit over the prior 60 seconds.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0014",
+      "unit": "server.middleware.rate-limit.js",
+      "title": "Rate-limit entries remain after clients leave",
+      "detail": "Every new IP address allocates a map entry, and entries are reset only when the same client returns. Historical client entries accumulate in memory.",
+      "dimension": "resource-lifecycle",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/middleware/rate-limit.js:4-22"
+      ],
+      "recommendation": "Expire and remove idle client entries.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0015",
+      "unit": "server.services.notify.js",
+      "title": "Due-date reminders have no production sending path",
+      "detail": "The only caller is a staff action, and the mail function only writes a log entry. The shipped app sends no actual reminder email on the required day.",
+      "dimension": "resource-lifecycle",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "l",
+      "evidence": [
+        "server/services/notify.js:7-14",
+        "server/routes/admin.js:16-17",
+        "server/app.js:33-36",
+        "ui/admin.js:33-36",
+        "SPEC.md:21"
+      ],
+      "recommendation": "Connect a mail transport and a daily job with delivery tracking to prevent duplicate sends on retries.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0016",
+      "unit": "server.services.notify.js",
+      "title": "The reminder job returns zero before its work finishes",
+      "detail": "Async forEach callbacks are still pending when the function returns the initial sent count. A working delivery implementation would still report zero and could leave delivery rejections unhandled.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/services/notify.js:15-21",
+        "ui/admin.js:33-36",
+        "SPEC.md:21"
+      ],
+      "recommendation": "Await delivery results, count successes, and handle failures per recipient.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0017",
+      "unit": "server.routes.branches.js",
+      "title": "Branch hours are assigned to the wrong weekdays",
+      "detail": "The names start with Monday and stored weekday numbers start with Sunday. Sunday hours are shown as Monday and Saturday hours as Sunday.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/branches.js:4-9",
+        "SPEC.md:33"
+      ],
+      "recommendation": "Place Sunday at index zero in the weekday names.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0018",
+      "unit": "server.routes.events.js",
+      "title": "Upcoming events appear furthest away first",
+      "detail": "The comparator puts later UTC timestamps ahead of earlier ones, reversing the specified order.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/events.js:4-8",
+        "SPEC.md:34"
+      ],
+      "recommendation": "Sort by parsed start time in ascending order.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0019",
+      "unit": "server.routes.events.js",
+      "title": "Event registration accepts repeat signups and past events",
+      "detail": "The handler checks only whether the event exists and has capacity. A repeat signup takes another seat for the same member, and a stale page can register after the event starts.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/routes/events.js:11-17",
+        "ui/events.js:19-29"
+      ],
+      "recommendation": "Check the start time again on registration and make registration unique per event and member.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0020",
+      "unit": "ui.search.html",
+      "title": "The search field loses its only visible instruction on input",
+      "detail": "The search input relies on its placeholder for the title or author instruction and has no visible label.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/search.html:15-18",
+        "SPEC.md:24"
+      ],
+      "recommendation": "Add a visible label associated with the search input.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0021",
+      "unit": "ui.search.html",
+      "title": "The updated search count is not announced",
+      "detail": "Search rewrites text in an ordinary paragraph. The count has no live region semantics to announce the change while focus remains elsewhere.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/search.html:19",
+        "ui/search.js:13-15",
+        "SPEC.md:25"
+      ],
+      "recommendation": "Give the count a polite live region or status role.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0022",
+      "unit": "ui.book.html",
+      "title": "Keyboard users cannot place holds",
+      "detail": "Place hold is a span with a click listener. It cannot be reached or activated using standard keyboard navigation.",
+      "dimension": "correctness",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/book.html:18",
+        "ui/book.js:22-32",
+        "SPEC.md:26"
+      ],
+      "recommendation": "Use a native button with the existing click handler.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0023",
+      "unit": "ui.modal.js",
+      "title": "Shared dialogs leave keyboard focus outside and ignore Escape",
+      "detail": "Opening a dialog appends nodes. Focus can stay on the page and move behind the overlay. Clicking Close is the only implemented dismissal.",
+      "dimension": "resource-lifecycle",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "m",
+      "evidence": [
+        "ui/modal.js:4-22",
+        "SPEC.md:27"
+      ],
+      "recommendation": "Use native modal dialog behavior or implement focus entry, containment, Escape dismissal, and focus restoration.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0024",
+      "unit": "ui.styles.css",
+      "title": "Current loan text falls below WCAG AA contrast",
+      "detail": "Current loans use #b0b0b0 on white. The contrast is about 2.17 to 1, below the required 4.5 to 1.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/styles.css:2-14",
+        "ui/styles.css:63-69",
+        "SPEC.md:28"
+      ],
+      "recommendation": "Use a darker text color and verify at least 4.5 to 1 contrast on white.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0025",
+      "unit": "ui.account.js",
+      "title": "Overdue loans are indicated only by color",
+      "detail": "Overdue status selects a CSS class. The visible text still contains only the title and due date.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/account.js:19-23",
+        "ui/styles.css:63-69",
+        "SPEC.md:29"
+      ],
+      "recommendation": "Include the visible word Overdue when the due date has passed.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0026",
+      "unit": "ui.admin.html",
+      "title": "Overdue report columns have no semantic headers",
+      "detail": "Title, Member, and Due are ordinary data cells. Assistive technology receives no column-heading semantics.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/admin.html:15-19",
+        "SPEC.md:30"
+      ],
+      "recommendation": "Use a table head with column header cells.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0027",
+      "unit": "ui.search.js",
+      "title": "Late search responses can overwrite the newest query or page",
+      "detail": "Each response renders on completion and reads the shared mutable page for navigation. Rapid requests can render older results with controls for a different page. Navigation is also enabled before the first search succeeds.",
+      "dimension": "state-and-concurrency",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "ui/search.js:9-27",
+        "ui/search.js:30-42",
+        "ui/search.html:21-24"
+      ],
+      "recommendation": "Capture request query and page, ignore superseded responses, and enable navigation only for the current successful result.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0028",
+      "unit": "ui.admin.js",
+      "title": "Browser views hide or misreport API failures",
+      "detail": "Loan, overdue, event, and search loaders map expected arrays without checking status. Error objects lack those arrays, leaving blank or stale views and an unhandled rejection. Book details label every unsuccessful response as Book not found, including throttling and server errors.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "m",
+      "evidence": [
+        "ui/admin.js:9-13",
+        "ui/account.js:14-19",
+        "ui/events.js:9-13",
+        "ui/search.js:13-17",
+        "ui/book.js:9-13",
+        "server/middleware/auth.js:11-19",
+        "server/middleware/rate-limit.js:19-20"
+      ],
+      "recommendation": "Check response status before rendering and show a specific recovery state for authorization, throttling, network, and server failures.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "title",
+          "from": "List views break when the API returns an error",
+          "to": "Browser views hide or misreport API failures"
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "Loan, overdue, event, and search loaders map expected arrays without checking status. Ordinary error objects do not contain those arrays, leaving a blank or stale view and an unhandled rejection.",
+          "to": "Loan, overdue, event, and search loaders map expected arrays without checking status. Error objects lack those arrays, leaving blank or stale views and an unhandled rejection. Book details label every unsuccessful response as Book not found, including throttling and server errors."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "evidence",
+          "from": [
+            "ui/admin.js:9-13",
+            "ui/account.js:14-19",
+            "ui/events.js:9-13",
+            "ui/search.js:13-17",
+            "server/middleware/auth.js:11-19",
+            "server/middleware/rate-limit.js:19-20"
+          ],
+          "to": [
+            "ui/admin.js:9-13",
+            "ui/account.js:14-19",
+            "ui/events.js:9-13",
+            "ui/search.js:13-17",
+            "ui/book.js:9-13",
+            "server/middleware/auth.js:11-19",
+            "server/middleware/rate-limit.js:19-20"
+          ]
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Check success before rendering a list and show an error state with an appropriate recovery action.",
+          "to": "Check response status before rendering and show a specific recovery state for authorization, throttling, network, and server failures."
+        }
+      ]
+    },
+    {
+      "id": "f-0029",
+      "unit": "server.app.js",
+      "title": "Malformed request input is reported as a server error",
+      "detail": "The JSON body parser and route parameter decoder throw on invalid syntax or encoding. Their errors carry no client status, so the generic handler returns 500.",
+      "dimension": "error-handling",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/app.js:38-45",
+        "server/app.js:50-54",
+        "server/app.js:70-83",
+        "server/middleware/errors.js:6-11"
+      ],
+      "recommendation": "Convert malformed JSON and invalid route parameter encoding into 400 responses at the parsing boundary.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "title",
+          "from": "Malformed JSON is reported as an internal server error",
+          "to": "Malformed request input is reported as a server error"
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "The JSON parser raises a SyntaxError with no HTTP status and the generic error response returns 500 for invalid client input.",
+          "to": "The JSON body parser and route parameter decoder throw on invalid syntax or encoding. Their errors carry no client status, so the generic handler returns 500."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "evidence",
+          "from": [
+            "server/app.js:50-54",
+            "server/app.js:73-83",
+            "server/middleware/errors.js:6-11"
+          ],
+          "to": [
+            "server/app.js:38-45",
+            "server/app.js:50-54",
+            "server/app.js:70-83",
+            "server/middleware/errors.js:6-11"
+          ]
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Return 400 for invalid JSON at the parsing boundary.",
+          "to": "Convert malformed JSON and invalid route parameter encoding into 400 responses at the parsing boundary."
+        }
+      ]
+    },
+    {
+      "id": "f-0030",
+      "unit": "server.app.js",
+      "title": "Split UTF-8 characters are corrupted in saved text",
+      "detail": "Appending each incoming buffer to a string decodes chunks independently. The parser can replace a split character with replacement characters in valid JSON and save the corrupted value.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/app.js:50-53",
+        "server/routes/members.js:15-18",
+        "server/services/catalog-import.js:13-17"
+      ],
+      "recommendation": "Use a single UTF-8 stream decoder across all request chunks.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0031",
+      "unit": "server.app.js",
+      "title": "Request bodies have no size limit",
+      "detail": "The parser accumulates the entire body in memory and runs before authorization. Even a request that fails its access check incurs the full cost of buffering its body.",
+      "dimension": "resource-lifecycle",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/app.js:50-53",
+        "server/app.js:73-77"
+      ],
+      "recommendation": "Limit bytes during parsing, return 413 for an oversized body, and check protected-route authorization before reading.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0032",
+      "unit": "server.services.catalog-import.js",
+      "title": "Catalog and profile writes accept blank or non-text fields",
+      "detail": "The shared presence check accepts whitespace and non-string values. Catalog import can store a blank title or author or return 500 on a string method call. Profile updates can turn a non-string value into a stored string or trim whitespace to an empty name.",
+      "dimension": "boundary-conditions",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "s",
+      "evidence": [
+        "server/util/validate.js:8-14",
+        "server/services/catalog-import.js:6-17",
+        "server/routes/members.js:15-18",
+        "server/middleware/errors.js:6-11"
+      ],
+      "recommendation": "Validate and trim required text fields at both write boundaries, and return 400 for values that are not nonempty strings.",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 2,
+      "history": [
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "title",
+          "from": "Catalog fields accept blank or invalid values",
+          "to": "Catalog and profile writes accept blank or non-text fields"
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "detail",
+          "from": "Presence checks accept whitespace and non-string values. Import can store a blank title or author after trimming, or return 500 after calling a string method on another type.",
+          "to": "The shared presence check accepts whitespace and non-string values. Catalog import can store a blank title or author or return 500 on a string method call. Profile updates can turn a non-string value into a stored string or trim whitespace to an empty name."
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "evidence",
+          "from": [
+            "server/services/catalog-import.js:6-17",
+            "server/util/validate.js:8-14",
+            "server/middleware/errors.js:6-11"
+          ],
+          "to": [
+            "server/util/validate.js:8-14",
+            "server/services/catalog-import.js:6-17",
+            "server/routes/members.js:15-18",
+            "server/middleware/errors.js:6-11"
+          ]
+        },
+        {
+          "pass": 2,
+          "op": "edit",
+          "field": "recommendation",
+          "from": "Validate nonempty normalized strings for title, author, and ISBN before processing.",
+          "to": "Validate and trim required text fields at both write boundaries, and return 400 for values that are not nonempty strings."
+        }
+      ]
+    },
+    {
+      "id": "f-0033",
+      "unit": "readme.md",
+      "title": "Project layout and specification are documented",
+      "detail": "The readme points to the server, browser UI, and behavior specification. The start behavior is tracked at its server entry point.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "README.md:4-10"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0034",
+      "unit": "spec.md",
+      "title": "Core behavior has concrete acceptance criteria",
+      "detail": "The specification names measurable rules for lending, search, holds, reminders, and accessibility.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "SPEC.md:4-34"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0035",
+      "unit": "package.json",
+      "title": "Start script uses the server entry point",
+      "detail": "The package declares ES modules and invokes the same server entry point the readme names.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "package.json:5-8"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0036",
+      "unit": "server.config.js",
+      "title": "Business constants match the documented amounts and limits",
+      "detail": "Loan length, renewal maximum, fine rate and cap, reminder offset, request cap, and page sizes match the specification.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/config.js:4-11",
+        "SPEC.md:6-21"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0037",
+      "unit": "server.middleware.errors.js",
+      "title": "Generic server errors hide internal details from clients",
+      "detail": "Responding with a generic message preserves internal stack traces in server logs.",
+      "dimension": "error-handling",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/middleware/errors.js:4-11"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0038",
+      "unit": "server.routes.admin.js",
+      "title": "Overdue report selects overdue open loans",
+      "detail": "The report filters out returned loans and uses the due instant to select overdue records.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/admin.js:10-13"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0039",
+      "unit": "server.routes.health.js",
+      "title": "Health route returns status and uptime",
+      "detail": "The handler reports a successful health result and computes uptime from startup time.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/health.js:2-5"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0040",
+      "unit": "server.routes.members.js",
+      "title": "Profile responses omit staff notes",
+      "detail": "The same public response projection is used for reading and updating the member profile.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/routes/members.js:5-18"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0041",
+      "unit": "server.util.dates.js",
+      "title": "Due dates use UTC day arithmetic",
+      "detail": "Day boundaries are constructed from UTC fields, and day offsets use 24-hour durations.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/util/dates.js:2-10"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0042",
+      "unit": "server.util.ids.js",
+      "title": "Identifiers hold a scoped random value",
+      "detail": "The helper uses a collection-derived prefix and random UUID data.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/util/ids.js:2-5"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0043",
+      "unit": "server.util.log.js",
+      "title": "Logs use a consistent structured format",
+      "detail": "Logging centralizes level filtering, JSON serialization, and stream selection.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/util/log.js:2-15"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0044",
+      "unit": "server.util.money.js",
+      "title": "Money formatting converts integer cents at the display boundary",
+      "detail": "The formatter divides by 100 only when producing a USD display string.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/util/money.js:2-6"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0045",
+      "unit": "server.util.strings.js",
+      "title": "Catalog slug creation normalizes text before formatting",
+      "detail": "The helper normalizes Unicode, removes combining accents, and trims generated hyphens.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "server/util/strings.js:2-8"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0046",
+      "unit": "ui.account.html",
+      "title": "The profile field has an associated visible label",
+      "detail": "The display-name label identifies the corresponding input, and saving uses a native submit button.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/account.html:17-21"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0047",
+      "unit": "ui.book.js",
+      "title": "Book details are inserted as text",
+      "detail": "The title, author, and availability fields are populated as text and lookup uses an encoded ID.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/book.js:7-19"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0048",
+      "unit": "ui.components.footer.js",
+      "title": "Footer rendering uses ordinary semantic elements",
+      "detail": "The footer component constructs a footer and paragraph and replaces the mount contents.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/components/footer.js:2-8"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0049",
+      "unit": "ui.components.header.js",
+      "title": "Primary navigation uses native links",
+      "detail": "The navigation builder sets an accessible name and flags the current page when the filename matches.",
+      "dimension": "maintainability",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/components/header.js:9-28"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0050",
+      "unit": "ui.events.html",
+      "title": "Events have a semantic list container",
+      "detail": "The document provides a labeled page, a skip link, and a native list for upcoming events.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/events.html:10-17"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0051",
+      "unit": "ui.events.js",
+      "title": "Event registration buttons support native activation",
+      "detail": "Each event uses a native button with its title in the label.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/events.js:14-28"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0052",
+      "unit": "ui.index.html",
+      "title": "Home links use native navigation",
+      "detail": "The main actions are ordinary anchors and the page includes a skip link to the main landmark.",
+      "dimension": "correctness",
+      "score": 4,
+      "severity": "note",
+      "confidence": 0.99,
+      "effort": "xs",
+      "evidence": [
+        "ui/index.html:11-20"
+      ],
+      "recommendation": "",
+      "status": "open",
+      "createdInPass": 1,
+      "lastTouchedPass": 1,
+      "history": []
+    },
+    {
+      "id": "f-0053",
+      "unit": "server.services.catalog-import.js",
+      "title": "The shipped app has no way to provision lendable copies, branches, or events",
+      "detail": "Add book creates only a title record. Checkout requires an existing copy ID, and the branch and event lists read existing rows. The shipped startup and route table have no path to create any of those records, so a new deployment cannot lend books or offer branch and event data.",
+      "dimension": "state-and-concurrency",
+      "score": 1,
+      "severity": "must",
+      "confidence": 0.99,
+      "effort": "l",
+      "evidence": [
+        "server/services/catalog-import.js:13-18",
+        "server/routes/loans.js:7-9",
+        "server/routes/branches.js:6-11",
+        "server/routes/events.js:4-8",
+        "server/db.js:5-9",
+        "server/app.js:18-36",
+        "server/app.js:87-93"
+      ],
+      "recommendation": "Provide an authorized import or staff workflow for copy, branch, and event records, then verify a new title can be checked out from a provisioned copy.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    },
+    {
+      "id": "f-0054",
+      "unit": "ui.components.footer.js",
+      "title": "Patrons cannot see the branch hours promised by the footer",
+      "detail": "The footer directs patrons to branch pages, but it contains no link and the UI has no branch view or client of the branches API. Correcting the API day names would still leave website visitors with no opening-hours display.",
+      "dimension": "correctness",
+      "score": 2,
+      "severity": "should",
+      "confidence": 0.99,
+      "effort": "m",
+      "evidence": [
+        "ui/components/footer.js:2-8",
+        "ui/components/header.js:2-7",
+        "ui/index.html:15-22",
+        "server/app.js:22",
+        "SPEC.md:33"
+      ],
+      "recommendation": "Add a branch-hours view that uses the existing branches API and link it from the homepage footer or main navigation.",
+      "status": "open",
+      "createdInPass": 2,
+      "lastTouchedPass": 2,
+      "history": []
+    }
+  ]
+}

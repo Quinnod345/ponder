@@ -1,0 +1,24 @@
+I read all 15 files and wrote 15 findings to `findings.json`. I didn't run anything, so each finding comes from reading the code against SPEC.md.
+
+**Correctness bugs (must fix):**
+- **Remove one** (`src/cart.js:34`): `removeOne` lowers `qty` but never updates `lineTotal`. Line prices and all totals stay stale, which breaks SPEC 7.
+- **Stock and the 99 cap** (`src/cart.js:20`): `addItem` checks stock against the quantity being added, not the line's new quantity. Adding 8 coffee twice gives 16 against a stock of 8. This breaks SPEC 6, and SPEC 1 once stock exceeds 99.
+- **Quantity 0** (`src/cart.js:13`): `isValidQuantity` accepts 0, where SPEC 1 says 1 to 99.
+- **Discount codes** (`src/discount.js:9`): The lookup is exact-match, so `save10` and ` SAVE10 ` fail. SPEC 3 wants case-insensitive matching with spaces ignored.
+- **Free shipping** (`src/totals.js:18`): The threshold uses the undiscounted subtotal. A $52.00 cart with `SAVE10` ($46.80 after discount) wrongly ships free.
+- **Tax base** (`src/totals.js:19`): Tax is charged on shipping as well as the subtotal, which SPEC 5 rules out.
+- **Tax rounding** (`src/totals.js:19`): It uses `Math.floor` on a float product, not half-up rounding on integer cents.
+
+**UI and accessibility (SPEC 8):**
+- **Place order** (`ui/checkout.html:38`): It's a `<div>`, so it can't be focused or activated by keyboard, and Enter doesn't submit the form.
+- **Email field** (`ui/checkout.html:33`): It has only a placeholder, no visible label.
+- **Validation errors** (`ui/checkout.js:47`): A bad field only gets a red border. There is no error text, no `aria-invalid`, and no announcement.
+- **Focus ring** (`ui/styles.css:44`): `*:focus { outline: none }` removes it everywhere. Buttons get no replacement at all, and inputs only get a weak border-colour change.
+
+**Lower severity:**
+- **Corrupt saved cart** (`ui/checkout.js:10`): Bad data in localStorage can crash the page on load. This is `should`.
+- **Empty or repeated orders** (`ui/checkout.js:55`): An empty cart can be submitted, and repeated clicks send duplicate orders. This is `should`.
+- **Focus and live updates** (`ui/checkout.js:23`): Focus is lost and totals aren't announced after Remove one. This is `could`.
+- **Unknown discount code** (`ui/checkout.js:40`): It gets no feedback. This is `could`.
+
+The two tax problems share a line but are separate fixes, so I listed them separately. I didn't edit any source files.

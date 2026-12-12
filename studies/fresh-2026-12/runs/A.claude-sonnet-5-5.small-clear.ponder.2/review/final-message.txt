@@ -1,0 +1,35 @@
+I found 16 open problems: 10 must-fix and 6 should-fix. The ponder session is finished, closed as converged after 3 passes. `ponder verify` reconciles, all 12 files are graded, and all four voices spoke in each pass.
+
+I ran the cart, discount and totals bugs in node to confirm them. The other findings come from reading the code. I did not edit any source files. The ledger is in `.ponder/checkout-code-vs-spec-md-2026-12-11/`, and `ponder report` wrote its summary there.
+
+I used the `code` lens with one unit per file. The UI accessibility problems are graded under it as spec violations of SPEC item 8.
+
+## Must fix: breaks SPEC.md
+
+| ID | Where | Problem |
+|---|---|---|
+| f-0001 | `src/cart.js:13` | Quantity 0 is accepted (`qty >= 0`). SPEC 1 says 1–99. `addItem(oats, 0)` creates a line with qty 0. |
+| f-0002 | `src/cart.js:20-24` | Stock is checked against the added amount only, not the resulting line quantity. Adding 5 coffee twice gives qty 10 with stock 8, breaking SPEC 6. The 99 cap has the same flaw but can't trigger yet, because the largest stock in `src/catalog.js` is 40. |
+| f-0003 | `src/cart.js:31-37` | `removeOne` never updates `lineTotal`. After removing one, the quantity drops but the price and every total stay the same (SPEC 7). |
+| f-0004 | `src/discount.js:9` | Codes aren't trimmed or case-folded, so `save10` and ` SAVE10` give no discount (SPEC 3). |
+| f-0005 | `src/totals.js:18` | Free shipping is tested on the undiscounted subtotal. SPEC 4 says use the discounted one. |
+| f-0006 | `src/totals.js:19` | Tax includes shipping and uses `Math.floor` with a float rate. SPEC 5 says 8% of the discounted subtotal, rounded half-up. A 2973¢ cart with SAVE10 gets tax 262¢ where the spec gives 214¢. |
+| f-0012 | `ui/checkout.html:33` | The email field has only a placeholder and no visible label (SPEC 8). |
+| f-0013 | `ui/checkout.html:38`, `ui/checkout.js:80` | "Place order" is a `<div>` with a click handler. It can't take keyboard focus, and Enter in a field does nothing. Keyboard and screen-reader users can't order. |
+| f-0014 | `ui/checkout.html:28-40` | There is no element for error text next to a field, and no `aria-describedby` or `aria-invalid`. |
+| f-0016 | `ui/checkout.js:47-49` | A validation failure only adds a red border. There's no message and no announcement, and focus doesn't move to the bad field. |
+| f-0020 | `ui/styles.css:44-46` | `*:focus { outline: none }` removes focus visibility everywhere. SPEC 8 says focus is always visible. |
+
+## Should fix: crashes and UX
+
+- **f-0011** (`src/storage.js:13-20`, `ui/checkout.js:10`): corrupt saved data blanks the page. I ran `null`, `5`, `{}` and `[null]`, and each throws a `TypeError` that stops `render()` from running.
+- **f-0015** (`ui/checkout.html:19-25`): changes to the totals aren't announced to screen readers. An empty basket shows nothing and can still be ordered.
+- **f-0017** (`ui/checkout.js:23-39`): clicking "Remove one" rebuilds the list, so keyboard focus drops to the page body.
+- **f-0018** (`ui/checkout.js:55-77`): there's no guard against double submission. A successful order doesn't clear the cart, and an empty cart can be submitted.
+- **f-0019** (`ui/checkout.js:40,70`): the discount code input gives no feedback on whether it was applied. The untrimmed value is sent to the server.
+
+The other six findings are notes on files I found sound: `api.js`, `catalog.js`, `format.js`, `inventory.js` and the basket icon.
+
+I found no add-to-cart control on the page. The cart only loads saved lines. I left that out because SPEC.md doesn't require it.
+
+`ponder apply --dry-run` printed an ordered fix plan, and I did not write it to disk.

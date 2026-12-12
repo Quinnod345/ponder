@@ -1,0 +1,50 @@
+I reviewed all 40 files (25 under `server/`, 15 under `ui/`) against SPEC.md. The ponder session closed as converged after 4 passes. It holds 51 open findings and the ledger reconciles. I didn't edit any source.
+
+The ledger is in `.ponder/library-app-server-and-ui-vs-spec-md-2026-12-11/`; `report.md` is the readable version. I ran the server logic directly in Node. I couldn't run it over HTTP, because the sandbox blocks local port binding (`listen EPERM`). So the "no static files" and "500 on bad input" findings rest on running the throwing calls and reading the code.
+
+## Server bugs that break SPEC.md (all reproduced)
+
+| SPEC | Problem | Evidence |
+|---|---|---|
+| 1 | Search is case-sensitive: the query is lowercased but titles and authors aren't. | `server/services/search.js:5-7` |
+| 2 | Paging skips page 1 (`slice(page*size …)`). With 25 matches, page 1 returns 5 items and page 2 returns none. | `server/routes/books.js:12` |
+| 3 | Hold-shelf copies count as available. | `server/services/availability.js:6` |
+| 5 | The renew check is inverted: a loan due in 5 days gets 409 "Overdue", and a loan due yesterday renews. | `server/routes/loans.js:31` |
+| 6 | Fines use `Math.ceil`, so 3 hours late costs 25¢. | `server/services/fines.js:8` |
+| 7 | The hold queue is newest-first; the second person to hold gets position 1. | `server/routes/holds.js:16` |
+| 9 | The ISBN-13 weights are swapped (`i % 2 === 1 ? 1 : 3`). It disagrees with a reference check on about 16% of inputs, rejecting valid ISBNs and accepting invalid ones. | `server/util/validate.js:23` |
+| 11 | The reminder job always returns `sent: 0` because `forEach(async …)` isn't awaited. A throw inside it becomes an unhandled rejection. | `server/services/notify.js:16-21` |
+| 19 | The weekday names start at Monday, so every day is shifted by one. | `server/routes/branches.js:4` |
+| 20 | Events are sorted latest-first. | `server/routes/events.js:7` |
+
+## Other server and docs problems
+
+- **UI never served:** `server/app.js` has no static handler, so the README's `open http://localhost:8080/` returns 404 JSON (`app.js:18-36`, `:81`, `README.md:10`).
+- **500 instead of 400:** malformed JSON, a `null` body, a bad `%`-escape in the URL, and non-string book fields all produce a 500 (`app.js:44`, `:53`, `catalog-import.js:13-16`).
+- **Returned loans:** a returned loan can still be renewed (`loans.js:23-33`).
+- **Blank display name:** `updateMe` accepts a whitespace-only name and stores an empty string (`members.js:15-18`).
+- **Lower confidence:**
+  - A member can register for the same event repeatedly.
+  - Running the reminders job twice emails everyone twice.
+  - The rate-limit map is never pruned.
+  - Nothing in the repo creates a session. That one is a hypothesis; sign-in may live elsewhere.
+
+## UI defects (SPEC 12–18, plus UX)
+
+- **Label (12):** the search box has no label, only a placeholder (`ui/search.html:16`).
+- **Result count (13):** `#result-count` isn't a live region, so the new count is never announced (`ui/search.html:19`).
+- **Keyboard (14):** "Place hold" is a `<span>`, so keyboard users can't reach or activate it (`ui/book.html:18`).
+- **Dialogs (15):** the shared dialog doesn't move focus in, trap it, close on Escape, or restore focus (`ui/modal.js:4-23`). Every page's action results go through it.
+- **Contrast (16):** `--muted: #b0b0b0` on white is 2.17:1, and the loans list uses it (`ui/styles.css:7`, `:63-66`).
+- **Overdue (17):** overdue loans differ only by colour; the word "Overdue" never appears (`ui/account.js:21-23`).
+- **Table (18):** the admin table's header row uses `<td>`, not `<th>` (`ui/admin.html:17`).
+- **Failed responses:**
+  - Search, loans, admin and events call `.map` on an error body without checking `res.ok`, so they throw or show "undefined books found" (`ui/search.js:15-17`, `ui/account.js:16`, `ui/admin.js:11`, `ui/events.js:11`).
+  - The loans and events lists also have no empty state.
+  - The book page leaves "Place hold" live after "Book not found" (`ui/book.js:11-14`).
+- **Smaller:**
+  - Disabled pager buttons look enabled (`ui/styles.css:51-61`).
+  - Home is never marked current, and `admin.html` isn't linked (`ui/components/header.js:23`).
+  - The footer points to branch pages that don't exist, and no page shows branch hours (`ui/components/footer.js:6`).
+
+I withdrew one mistake along the way: my first ISBN write-up said a valid ISBN was rejected. 9780306406157 is accepted, and the real evidence is 5020224911581, which is rejected.
