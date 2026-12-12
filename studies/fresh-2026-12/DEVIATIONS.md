@@ -54,6 +54,9 @@ Every change made after `PREREG.sha256` was committed is listed here, with the r
   artifacts are retained, and they are restarted in fresh sessions.
   Stages with no launch or a pre-work allowance rejection remain in the
   operational counts and have blank review and coverage metrics.
+- A Claude stage received a provider safeguard refusal after it began its
+  review. The outcome table recognizes explicit provider refusal codes while
+  retaining the runner's recorded status and any partial output.
 
 ## Before registration (pilot only, not deviations)
 

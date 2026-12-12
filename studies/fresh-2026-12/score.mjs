@@ -127,6 +127,12 @@ function readsOf(dir) {
   return { meta, seen, code, full: new Set(full) };
 }
 
+function stageOutcome(meta) {
+  const providerRefusal = meta.outcome === 'error' &&
+    /\[reasoning_extraction\]|safeguards flagged this message|content filter rejected/i.test(meta.error ?? '');
+  return providerRefusal ? 'refused' : meta.outcome;
+}
+
 function tokenEvidence(meta, dir) {
   const complete = meta.turns.length > 0 && meta.turns.every((t) => t.resultSubtype === 'success' || t.resultSubtype === 'completed');
   const totals = meta.tokens;
@@ -212,7 +218,8 @@ function stageRecords(judge, items, labels) {
         arm: jj.job.arm,
         version: jj.job.version,
         rep: jj.job.rep,
-        outcome: meta.outcome,
+        outcome: stageOutcome(meta),
+        cliOutcome: meta.outcome,
         measured,
         seconds: meta.seconds,
         toolCalls: meta.toolCalls,
@@ -439,7 +446,11 @@ function writeTables(summary) {
     const record = path.join(RUNS, id, 'job.json');
     if (!exists(record)) return [id, 'unstarted or unfinished', '', '', ''];
     const j = readJson(record);
-    return [id, j.done ? 'recorded' : 'stopped', j.attempt, j.outcomes.join(' / '), j.finishedAt];
+    const outcomes = ['review', 'update', 'reopen', 's1', 's2'].flatMap((stage) => {
+      const meta = path.join(RUNS, id, stage, 'meta.json');
+      return exists(meta) ? [stageOutcome(readJson(meta))] : [];
+    });
+    return [id, j.done ? 'recorded' : 'stopped', j.attempt, outcomes.join(' / '), j.finishedAt];
   });
   fs.writeFileSync(path.join(OUT, 'jobs.csv'), [
     ['job', 'status', 'attempts', 'stageOutcomes', 'finishedAt'], ...jobRows
