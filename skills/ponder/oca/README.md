@@ -10,7 +10,8 @@ so that two things become possible:
    pass scores that forecast. Surprise falling across a session — and across sessions —
    is the loop learning how it converges.
 
-The bridge is optional in the strongest sense: with OCA down, ponder loses those two
+The bridge is optional in the strongest sense. It is **off by default** - set
+`PONDER_OCA=auto` to turn it on - and with it off or OCA down, ponder loses those two
 things and nothing else. Every command still runs, every file is still written, every
 verdict is still computed.
 
@@ -57,9 +58,11 @@ non-zero exit, timeout, missing binary, unparseable output — is logged and ret
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PONDER_OCA` | `auto` | `auto` \| `on` \| `off` |
+| `PONDER_OCA` | `off` | `off` \| `auto` \| `on` |
 | `PONDER_OCA_DSN` | `postgres://localhost/oneiro` | any libpq connection string |
 | `PONDER_PSQL` | `psql` | path to the psql binary, if it is not on `PATH` |
+
+**`off`** (default) — see below.
 
 **`auto`** — one reachability probe per process, 2s budget, memoised. If OCA is not there,
 the bridge disables itself for the rest of the process and every later call returns `null`
@@ -73,11 +76,11 @@ when the OCA write is the point, not a bonus.
 log file is written, no probe is attempted. Verified: every export called back to back
 returns in under a millisecond, with zero `psql` processes created.
 
-### Turning it off
+### Turning it on, and off again
 
 ```sh
-PONDER_OCA=off ponder judge          # one command
-export PONDER_OCA=off                # this shell
+export PONDER_OCA=auto               # this shell; put it in your profile to keep it
+PONDER_OCA=off ponder judge          # back off for one command
 ```
 
 Or put it in the project's env. There is no config file and no state to unwind — the
@@ -497,7 +500,7 @@ What you actually lose:
 | `recordConverged()` | `null` | The session leaves no trace in cross-session memory. |
 | `recordApply()` | `null` | `apply-plan.md` is still written and the session is still marked `applied`; OCA just has no record that the plan was handed over. |
 
-Under `PONDER_OCA=auto` all of that is silent apart from `oca.log`. Under
+Under `PONDER_OCA=off`, the default, none of it is attempted. Under `PONDER_OCA=auto` all of that is silent apart from `oca.log`. Under
 `PONDER_OCA=on` the engine refuses to run instead.
 
 Precisely: every command that would write an OCA row exits non-zero rather than dropping it

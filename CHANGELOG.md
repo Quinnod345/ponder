@@ -4,6 +4,18 @@ All notable changes to Ponder are documented here.
 
 ## [Unreleased]
 
+### Ponder installs anywhere, with nothing but Node
+
+- **The skill folder is the whole product.** The engine (`lib/`), lens packs (`lenses/`) and optional OCA bridge (`oca/`) moved into `skills/ponder/`, next to `SKILL.md`. Every install route now gets a working engine: the Claude Code plugin, `npx skills add`, ClawHub, Tessl, a claude.ai upload, or a plain copy. Before, the registry installs carried only the instructions and asked you to install the CLI separately. `bin/ponder` at the repository root still works and now runs `skills/ponder/lib/cli.js`.
+- **One copy of the skill.** The duplicate `skill/` folder is gone. Every manifest points at `skills/`. If you installed with `install.sh` before this change, re-run it once so your links point at `skills/ponder`.
+- **OCA is opt-in.** `PONDER_OCA` now defaults to `off`: Ponder no longer probes a local Postgres for an `oneiro` database, prints nothing about OCA, and never runs `psql` unless you set `PONDER_OCA=auto` or `on`. `doctor` hides the bridge and `psql` rows while it is off. If you use OCA, add `export PONDER_OCA=auto` to your shell profile to keep today's behaviour.
+- **One-step Claude install.** The README leads with `/plugin install ponder --marketplace Quinnod345/ponder`. The plugin's `bin/` puts `ponder` on Claude's PATH. A release workflow attaches `ponder-skill.zip` for claude.ai and Claude Desktop uploads.
+- **`install.sh` needs only Node.** It checks for Node 20+ before downloading anything, clones shallowly without the `studies/` benchmark data (about 6 MB instead of 136 MB), falls back to a tarball when git is missing, and keeps its checkout in `~/.local/share/ponder` (an existing `~/code/ponder` is still used).
+- **The skill says how to run without PATH.** `SKILL.md` tells the agent to use `node "${CLAUDE_SKILL_DIR}/lib/cli.js"` when `ponder` is not on PATH, and how to shorten it without tripping zsh. `harness-notes.md` no longer assumes a `~/code/ponder` checkout.
+- **`units --scan` skips a project-level install of Ponder.** A copy of the skill in `.claude/skills/ponder` (or `.agents/`, `.codex/`) is tooling, not the subject. The skip is printed, and naming the folder in `--scan` still includes it.
+- **Node 20 is the floor everywhere.** `package.json`, the README and `doctor` agreed on different versions; they now all say 20, which is what CI tests.
+- **New conformance tests** (`install:`) run a full pass from a bare copy of the skill folder with `PONDER_OCA` unset and no `psql` calls, check that every manifest names the one skill folder and the same version, check the front matter against claude.ai's limits, and pin the scan skip.
+
 ### Correction: earlier benchmark claims were not measurements
 
 Releases up to and including 1.2.0 presented results that no model run produced. They are removed.

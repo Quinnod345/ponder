@@ -25,7 +25,7 @@ test('real OCA bridge records stopped versus converged truthfully in an isolated
       CREATE TABLE ${schema}.cognitive_events (id SERIAL, event_type TEXT, source_layer TEXT, target_layer TEXT, priority FLOAT8, payload JSONB);`);
     process.env.PONDER_OCA = 'on'; process.env.PONDER_OCA_DSN = dsn;
     process.env.PGOPTIONS = `-c search_path=${schema},public`;
-    const bridge = await import('../oca/bridge.js');
+    const bridge = await import('../skills/ponder/oca/bridge.js');
     const base = { subject: '[isolated verification]', lens: 'tests', currentPass: 3, project: scratch, dir: scratch };
     const stopped = await bridge.recordConverged({ ...base, slug: schema + '-stop', status: 'stopped' }, 'Budget exhausted, not convergence');
     const converged = await bridge.recordConverged({ ...base, slug: schema + '-converged', status: 'converged' }, 'Two complete stable reviews');

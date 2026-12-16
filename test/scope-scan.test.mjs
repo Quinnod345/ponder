@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
-const CLI = path.resolve(new URL('../lib/cli.js', import.meta.url).pathname);
+const CLI = path.resolve(new URL('../skills/ponder/lib/cli.js', import.meta.url).pathname);
 
 function runPonder(args, { cwd, env = {} } = {}) {
   return spawnSync(process.execPath, [CLI, ...args], {

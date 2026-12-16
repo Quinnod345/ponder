@@ -3,7 +3,7 @@
 # test/conformance.sh — the ponder conformance suite.
 #
 # Every expectation in this file is derived from SPEC.md, not from the engine's
-# source. If a test here disagrees with lib/*.js, SPEC.md decides who is wrong.
+# source. If a test here disagrees with skills/ponder/lib/*.js, SPEC.md decides who is wrong.
 #
 #   ./test/conformance.sh                 run everything
 #   ./test/conformance.sh -f coverage     run tests whose name contains "coverage"
@@ -61,11 +61,13 @@ done
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH='' cd -- "$HERE/.." && pwd)
+# The engine ships inside the skill folder, so the skill is installable on its own.
+SKILL_ROOT="$REPO_ROOT/skills/ponder"
 PONDER_BIN=${PONDER_BIN:-$REPO_ROOT/bin/ponder}
 FIXTURES="$HERE/fixtures"
 SUITE_TMP=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/ponder-conformance.XXXXXX")" && pwd -P)
 
-export REPO_ROOT PONDER_BIN FIXTURES SUITE_TMP VERBOSE KEEP LIST_ONLY FILTER
+export REPO_ROOT SKILL_ROOT PONDER_BIN FIXTURES SUITE_TMP VERBOSE KEEP LIST_ONLY FILTER
 
 # The suite is hermetic. It never talks to the live OCA at postgres://localhost/oneiro:
 # the bridge is off by default and the OCA group turns it on against dead or fake
@@ -3516,7 +3518,7 @@ t_oca_uses_only_the_sanctioned_enum_subset() {
   # fails the insert; one inside it but outside the subset misfiles the row. Both are caught
   # statically, against the enum as it exists in the live OCA, so no database is needed here.
   new_workdir enumsubset
-  _bridge="$REPO_ROOT/oca/bridge.js"
+  _bridge="$SKILL_ROOT/oca/bridge.js"
   assert_file "$_bridge" 'the OCA bridge is where the cognitive_events labels live'
 
   _bad=$("$NODE" -e '
@@ -3825,7 +3827,7 @@ lens_dimensions() {
     const names = inner.split(",").map((s) => s.trim().replace(/^["\x27]|["\x27]$/g, "")).filter(Boolean);
     if (!names.length) process.exit(1);
     process.stdout.write(names.join(" "));
-  ' "$REPO_ROOT/lenses/$1.md" 2>/dev/null
+  ' "$SKILL_ROOT/lenses/$1.md" 2>/dev/null
 }
 
 t_lens_every_pack() {
@@ -4093,13 +4095,139 @@ t_deps_zero_npm() {
         }
       }
     };
-    for (const d of ["lib", "bin", "oca"]) {
+    for (const d of ["bin", "skills"]) {
       const full = path.join(root, d);
       if (fs.existsSync(full)) walk(full);
     }
     process.stdout.write(bad.join(", "));
   ' "$REPO_ROOT" 2>&1)
-  assert_eq '' "$_imports" 'lib/, bin/ and oca/ import nothing but node builtins (SPEC 8.5)'
+  assert_eq '' "$_imports" 'bin/ and skills/ (engine and bridge) import nothing but node builtins (SPEC 8.5)'
+}
+
+t_install_skill_folder_is_self_contained() {
+  # The skill folder is what people install: a Claude Code plugin, `npx skills add`, a
+  # claude.ai upload and a hand copy all carry skills/ponder and nothing else. So a bare
+  # copy of it, far from this checkout, has to run the whole loop with nothing but node:
+  # no package.json beside it, no psql, no OCA, and PONDER_OCA unset.
+  new_workdir selfcontained
+  _copy="$SUITE_TMP/skillcopy-$$/ponder"
+  mkdir -p "$(dirname "$_copy")"
+  cp -R "$SKILL_ROOT" "$_copy"
+  assert_no_file "$_copy/package.json" 'the copy has no package.json to lean on'
+
+  _node=$(command -v "$NODE")
+  _shim="$SUITE_TMP/skillcopy-$$/ponder-shim"
+  printf '#!/bin/sh\nexec "%s" "%s/lib/cli.js" "$@"\n' "$_node" "$_copy" > "$_shim"
+  chmod +x "$_shim"
+  _saved_bin=$PONDER_BIN
+  PONDER_BIN=$_shim
+
+  _marker="$WORK/psql-was-called"
+  fake_psql "printf 'called\n' >> \"$_marker\"; exit 0"
+  unset PONDER_OCA
+
+  run_ponder version
+  ok 'the bare skill copy reports its version'
+  assert_contains "$OUT" "ponder $(jget "$REPO_ROOT/package.json" 'd.version')" \
+    'and it is the version package.json publishes'
+
+  run_ponder doctor --json
+  ok 'doctor is clean from the bare skill copy with PONDER_OCA unset'
+  assert_eq '8' "$(jout 'd.lenses.length')" 'every lens pack travels inside the skill folder'
+  assert_eq 'off' "$(jout 'd.oca.mode')" 'the OCA bridge is off unless someone opts in'
+
+  p_start --max-passes 6 --min-passes 2; ok 'start from the bare skill copy'
+  assert_not_contains "$ALL" 'oneiro' 'start says nothing about an add-on nobody asked for'
+  pass_one "$FIXTURES/findings-full.json" deltas-pass1.jsonl
+  p_judge; ok 'judge from the bare skill copy'
+  p_decide continue 'Coverage is complete but one pass is an opinion.'
+  ok 'decide from the bare skill copy'
+  run_ponder report --session "$SLUG"; ok 'report from the bare skill copy'
+
+  assert_no_file "$_marker" 'with PONDER_OCA unset, nothing ever shells out to psql'
+  PONDER_BIN=$_saved_bin
+}
+
+t_install_scan_skips_an_installed_copy_of_itself() {
+  # Installing the skill at project level puts ponder's own files inside the subject. A
+  # `--scan .` that inventories them hands the agent two dozen units nobody asked about.
+  new_workdir selfscan
+  mkdir -p "$WORK/.claude/skills"
+  cp -R "$SKILL_ROOT" "$WORK/.claude/skills/ponder"
+  _node=$(command -v "$NODE")
+  _shim="$SUITE_TMP/selfscan-shim-$$"
+  printf '#!/bin/sh\nexec "%s" "%s/.claude/skills/ponder/lib/cli.js" "$@"\n' "$_node" "$WORK" > "$_shim"
+  chmod +x "$_shim"
+  _saved_bin=$PONDER_BIN
+  PONDER_BIN=$_shim
+
+  p_start; ok 'start from a project-level install'
+  p_predict 0.4 'Pass 1 inventories the routes.'; ok 'predict'
+  run_ponder units --session "$SLUG" --scan . --json
+  ok 'units --scan . from a project-level install'
+  _paths=$(jget "$(sess units.json)" '(d.units || d).map((u) => u.path).join(",")')
+  assert_not_contains "$_paths" '.claude/' 'no unit points into the installed copy of ponder'
+  assert_match "$(jout 'String(d.skippedInstalledSkill && d.skippedInstalledSkill.count)')" '^[1-9][0-9]*$' \
+    'and the skip is reported, not silent'
+  _expected=$(cd "$WORK" && find . -type f -not -path './.claude/*' -not -path './.ponder/*' | wc -l | tr -d ' ')
+  assert_eq "$_expected" "$(jout 'd.units')" 'every file of the actual subject is still inventoried'
+  PONDER_BIN=$_saved_bin
+}
+
+t_install_manifests_point_at_the_one_skill() {
+  # Every install route names the same folder, and every place a version is written
+  # agrees with package.json. A manifest pointing at a folder that moved installs nothing,
+  # and it does so silently, in someone else's harness.
+  new_workdir manifests
+  _found=$(cd "$REPO_ROOT" && find . -name SKILL.md -not -path './studies/*' -not -path './docs/*' \
+    -not -path './.ponder/*' -not -path './node_modules/*' -not -path './.git/*' | sort | tr '\n' ' ')
+  assert_eq './skills/ponder/SKILL.md ' "$_found" 'there is exactly one copy of the skill'
+
+  _bad=$("$NODE" -e '
+    const fs = require("fs"), path = require("path");
+    const root = process.argv[1];
+    const read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), "utf8"));
+    const bad = [];
+    const hasSkill = (rel) => {
+      const p = path.join(root, rel);
+      return fs.existsSync(path.join(p, "SKILL.md")) || fs.existsSync(path.join(p, "ponder", "SKILL.md"));
+    };
+    const claude = read(".claude-plugin/plugin.json");
+    for (const s of [].concat(claude.skills || [])) if (!hasSkill(s)) bad.push(".claude-plugin skills " + s);
+    for (const f of [".codex-plugin/plugin.json", ".cursor-plugin/plugin.json", ".grok-plugin/plugin.json"]) {
+      const s = read(f).skills;
+      if (!s || !hasSkill(s)) bad.push(f + " skills " + s);
+    }
+    const gem = read("gemini-extension.json").contextFileName;
+    if (!fs.existsSync(path.join(root, gem))) bad.push("gemini-extension.json contextFileName " + gem);
+    const pkg = read("package.json");
+    for (const f of ["bin", "skills"]) if (!pkg.files.includes(f)) bad.push("package.json files lacks " + f);
+    for (const f of pkg.files) if (!fs.existsSync(path.join(root, f))) bad.push("package.json files names missing " + f);
+    const v = pkg.version;
+    const engine = fs.readFileSync(path.join(root, "skills/ponder/lib/version.js"), "utf8").match(/VERSION = .([0-9.]+)./);
+    const versions = {
+      "skills/ponder/lib/version.js": engine && engine[1],
+      ".claude-plugin/plugin.json": claude.version,
+      ".claude-plugin/marketplace.json": read(".claude-plugin/marketplace.json").plugins[0].version,
+      ".codex-plugin/plugin.json": read(".codex-plugin/plugin.json").version,
+      ".cursor-plugin/plugin.json": read(".cursor-plugin/plugin.json").version,
+      ".grok-plugin/plugin.json": read(".grok-plugin/plugin.json").version,
+      "gemini-extension.json": read("gemini-extension.json").version,
+    };
+    for (const [f, got] of Object.entries(versions)) if (got !== v) bad.push(f + " is " + got + ", package.json is " + v);
+    // The front matter every harness has to parse. A skill that fails any of these does
+    // not error anywhere: it just never loads.
+    const fm = fs.readFileSync(path.join(root, "skills/ponder/SKILL.md"), "utf8").split(/^---$/m)[1] || "";
+    const keys = fm.split("\n").filter((l) => /^[A-Za-z_-]+:/.test(l)).map((l) => l.split(":")[0]);
+    if (keys.join(",") !== "name,description") bad.push("SKILL.md front matter keys are " + keys.join(","));
+    const name = (fm.match(/^name: (.*)$/m) || [])[1];
+    const desc = (fm.match(/^description: (.*)$/m) || [])[1] || "";
+    if (name !== "ponder") bad.push("SKILL.md name is " + name + ", its folder is ponder");
+    if (desc.length > 1024) bad.push("SKILL.md description is " + desc.length + " characters; claude.ai allows 1024");
+    if (/: /.test(desc)) bad.push("SKILL.md description contains a colon-space, which YAML cannot parse unquoted");
+    process.stdout.write(bad.join("; "));
+  ' "$REPO_ROOT" 2>&1)
+  assert_eq '' "$_bad" 'every manifest names the skill folder and the package version'
 }
 
 # ------------------------------------------------------------ concurrency ---
@@ -4299,6 +4427,9 @@ run_test 'lens: --lens custom --rubric loads a front-matter file'             t_
 
 run_test 'output: no colour off a terminal, NO_COLOR honoured on one'         t_output_colour
 run_test 'deps: zero npm dependencies, builtins only'                         t_deps_zero_npm
+run_test 'install: a bare copy of the skill folder runs the loop alone'      t_install_skill_folder_is_self_contained
+run_test 'install: every manifest points at the one skill folder'           t_install_manifests_point_at_the_one_skill
+run_test 'install: --scan skips a project-level install of ponder itself'   t_install_scan_skips_an_installed_copy_of_itself
 run_test 'concurrency: racing deltas have exactly one winner'                 t_concurrency_store_survives
 run_test 'concurrency: racing decisions and starts have one winner too'       t_concurrency_decide_and_start
 

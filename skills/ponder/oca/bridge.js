@@ -33,7 +33,7 @@
  * probe. Consumers should read `p && p.reachable`.
  *
  * Environment:
- *   PONDER_OCA      auto (default) | on | off
+ *   PONDER_OCA      off (default) | auto | on
  *   PONDER_OCA_DSN  default postgres://localhost/oneiro
  *   PONDER_PSQL     path to the psql binary (default: `psql` on PATH)
  */
@@ -87,8 +87,10 @@ let exitFlushArmed = false;
 // ---------------------------------------------------------------------------
 
 function mode() {
-  const raw = String(process.env.PONDER_OCA ?? 'auto').trim().toLowerCase();
-  return raw === 'on' || raw === 'off' || raw === 'auto' ? raw : 'auto';
+  // Opt-in, like the engine: unset means off. An unrecognised value also means off — the
+  // engine rejects it loudly before the bridge is ever asked.
+  const raw = String(process.env.PONDER_OCA ?? 'off').trim().toLowerCase();
+  return raw === 'on' || raw === 'off' || raw === 'auto' ? raw : 'off';
 }
 
 function dsn() {

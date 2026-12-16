@@ -1,14 +1,17 @@
 # Ponder protocol - commands, JSON shapes, verdict rules
 
-The authority for all of this is `~/code/ponder/SPEC.md`. This file is the working reference:
+The authority for all of this is [`SPEC.md`](https://github.com/Quinnod345/ponder/blob/main/SPEC.md) in the Ponder repository. This file is the working reference:
 what to type, what to hand it, what comes back. Where this file and SPEC.md disagree, SPEC.md wins.
 
 ## Invocation
 
-`bin/ponder` is a POSIX `sh` shim that execs `node lib/cli.js`. Put it on PATH once:
+The engine is `lib/cli.js` in this skill folder, and it needs nothing but Node.js 20+. `ponder` in
+this file means whichever of these works:
 
 ```sh
-ln -s ~/code/ponder/bin/ponder ~/.local/bin/ponder    # ~/.local/bin is already on PATH
+ponder <command>                                 # on PATH via the Claude Code plugin or install.sh
+node "${CLAUDE_SKILL_DIR}/lib/cli.js" <command>  # anywhere else; use the skill folder's real path
+                                                 # where ${CLAUDE_SKILL_DIR} is not filled in
 ```
 
 Every command accepts:
@@ -124,9 +127,10 @@ to is **guessed**, and `start` and `status` warn when it is. A guessed root cann
 absence, so a phantom claim under one is refused (see `ponder delta`). If the printed root is not
 where the software lives, start again with `--project <path>` before doing the work.
 
-Creates the session and prints **Prior pondering** - up to five earlier ponder episodes on a similar
-subject, read from the OCA's `episodic_memory`. Read them; that is where the last session left off.
-No OCA, no section, no problem.
+Creates the session. With the optional OCA bridge switched on (`PONDER_OCA=auto`), it also prints
+**Prior pondering** - up to five earlier ponder episodes on a similar subject, read from the OCA's
+`episodic_memory`. Read them; that is where the last session left off. With the bridge off (the
+default), there is no section and nothing is missing.
 
 ### `ponder predict --churn <0-1> --claim "<one line>"`
 
@@ -279,8 +283,9 @@ findings nobody finished arguing with, and must not be able to quietly become an
 `~/.ponder/` fallback - with slug, status, pass, phase, coverage, lens and subject, and prints the
 store roots it searched. It takes no arguments; use it to recover a slug you have forgotten. `abort` closes a
 session as `aborted` with a permanent reason - use it when the subject changed under you, rather
-than silently re-scoping an open session. `doctor` prints node version, `psql` presence, the DSN it
-would use, whether the OCA is reachable, where state will be written, the project root it resolves
+than silently re-scoping an open session. `doctor` prints node version, where the lenses
+are, whether the optional OCA bridge is on (and, when it is, `psql` presence, the DSN and
+reachability), where state will be written, the project root it resolves
 from here and what decided it, **and whether every session it can see reconciles with its own
 ledger** - a session that does not is named under **Problems** with the
 `ponder verify --session <slug>` that diagnoses it. A project root adopted from an ancestor
@@ -740,11 +745,13 @@ examples, what counts as evidence, and what each of the four perspectives should
 
 ## OCA bridge
 
-Optional, silent when absent, zero npm dependencies - it shells out to `psql`.
+Optional and off by default. Ponder is complete without it. Turn it on only if you run the
+[Oneiro Cognitive Architecture](https://github.com/Quinnod345/oneiro-oca) and want sessions written
+to its Postgres; it shells out to `psql` and adds no npm dependency.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PONDER_OCA` | `auto` | `auto` probes once per process and disables itself on failure; `on` makes an unreachable OCA a hard error; `off` skips it entirely |
+| `PONDER_OCA` | `off` | `off` never runs the bridge or `psql`; `auto` probes once per process and disables itself on failure; `on` makes an unreachable OCA a hard error |
 | `PONDER_OCA_DSN` | `postgres://localhost/oneiro` | |
 
 Timeout is 5s per call. Any non-zero exit, timeout or parse failure is logged to
