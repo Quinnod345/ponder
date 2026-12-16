@@ -26,7 +26,7 @@ On older versions, run `/plugin marketplace add Quinnod345/ponder`, then `/plugi
 curl -fsSL https://raw.githubusercontent.com/Quinnod345/ponder/main/install.sh | sh
 ```
 
-The script links the skill into `~/.claude/skills`, `~/.agents/skills` and, when Codex is installed, `~/.codex/skills`, and puts `ponder` in `~/.local/bin`. It uses git when git is installed and a tarball download when it is not, and it skips the benchmark data, so the download is about 6 MB.
+The script links the skill into `~/.claude/skills` and `~/.agents/skills` (which Codex reads), and puts `ponder` in `~/.local/bin`. It uses git when git is installed and a tarball download when it is not, and it skips the benchmark data, so the download is about 6 MB.
 
 Open a new agent session after installing, then ask it to ponder something. If your shell cannot find `ponder`, add `~/.local/bin` to your `PATH`. Run `ponder doctor` to check your setup.
 
