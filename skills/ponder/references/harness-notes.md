@@ -14,7 +14,7 @@ Pick the line for your harness. Each one installs the same folder.
 | Claude Code, older | `/plugin marketplace add Quinnod345/ponder`, then `/plugin install ponder@ponder` | Same. |
 | claude.ai or Claude Desktop | Upload `ponder-skill.zip` (the `ponder/` folder zipped) under Settings, Capabilities, Skills | `node <skill folder>/lib/cli.js` in the code-execution sandbox, if it has Node 20+. |
 | Any harness, from a shell | `curl -fsSL https://raw.githubusercontent.com/Quinnod345/ponder/main/install.sh \| sh` | Links `ponder` into `~/.local/bin`. |
-| By hand | Copy `skills/ponder` into the harness's skills folder (`~/.claude/skills/ponder`, `~/.agents/skills/ponder`, `~/.codex/skills/ponder`) | `node ~/.claude/skills/ponder/lib/cli.js` (adjust the path). |
+| By hand | Copy `skills/ponder` into the harness's skills folder (`~/.claude/skills/ponder` for Claude Code, `~/.agents/skills/ponder` for Codex and other agents; one copy per root, because Codex lists a skill twice when it is in both `~/.agents/skills` and `~/.codex/skills`) | `node ~/.claude/skills/ponder/lib/cli.js` (adjust the path). |
 
 `install.sh` keeps one checkout (an existing `~/code/ponder` if you have one, otherwise
 `~/.local/share/ponder`; set `PONDER_CHECKOUT` to choose) and **symlinks** it everywhere, so pulling
@@ -53,8 +53,8 @@ ponder doctor                           # node, lenses, and where sessions will 
 ```
 
 In **Claude Code**, the skill then appears in the available-skills list; `/ponder` invokes it, as does
-the Skill tool with `skill: "ponder"`. In **Codex**, skills under `$CODEX_HOME/skills` (default
-`~/.codex/skills`) are picked up on the **next turn** after installation, not the current one - if it
+the Skill tool with `skill: "ponder"`. In **Codex**, skills under `~/.agents/skills` (or `$CODEX_HOME/skills`,
+default `~/.codex/skills`) are picked up on the **next turn** after installation, not the current one - if it
 does not fire immediately, that is why.
 
 ## Invocation
@@ -66,7 +66,7 @@ needs the explicit `/ponder` - if the user says "keep pondering" and nothing loa
 by path and carry on rather than debating it:
 
 ```sh
-cat ~/.codex/skills/ponder/SKILL.md
+cat ~/.agents/skills/ponder/SKILL.md
 ```
 
 ## Subagents and fan-out

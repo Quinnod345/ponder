@@ -12,7 +12,7 @@
 # skill can run it.
 #
 # Symlinks (never copies) so that pulling the checkout updates Claude Code, Codex, OpenClaw
-# and your shell at once. Re-running is safe: existing ponder symlinks are replaced, real
+# and your shell at once. Codex reads ~/.agents/skills, so it needs no link of its own. Re-running is safe: existing ponder symlinks are replaced, real
 # directories are never clobbered.
 
 set -eu
@@ -127,8 +127,11 @@ chmod +x "$REPO/bin/ponder" 2>/dev/null || true
 say "Skills"
 link "$SKILL" "$CLAUDE_SKILLS/ponder" "claude code (~/.claude/skills)"
 link "$SKILL" "$AGENTS_SKILLS/ponder" "agents (~/.agents/skills)"
-if [ -d "$HOME/.codex" ]; then
-  link "$SKILL" "$CODEX_SKILLS/ponder" "codex (~/.codex/skills)"
+# Codex reads ~/.agents/skills as well as ~/.codex/skills, so a second link there would list
+# ponder twice. Older versions of this script made one: remove it, but only if it is a symlink.
+if [ -L "$CODEX_SKILLS/ponder" ]; then
+  rm "$CODEX_SKILLS/ponder"
+  ok "codex reads ~/.agents/skills - removed the duplicate link in ~/.codex/skills"
 fi
 
 say ""
