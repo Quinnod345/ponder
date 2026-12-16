@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeVerdict } from '../lib/verdict.js';
+import { computeVerdict } from '../skills/ponder/lib/verdict.js';
 const session = { minPasses: 2, maxPasses: 6, unitLabel: 'module' };
 const m = { pass: 3, coverage: 1, ungraded: [], units: { enumerated: 3 }, thrash: 0,
   stall: 2, novelty: 0, churn: 0, confidenceFloor: 0, voices: 4 };

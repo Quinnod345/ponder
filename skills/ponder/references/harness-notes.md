@@ -1,70 +1,55 @@
-# Harness notes - Claude Code, Codex, and OpenClaw
+# Harness notes - Claude Code, claude.ai, Codex, and OpenClaw
 
-This skill is one directory, symlinked into every agent harness (`~/.claude/skills/ponder`,
-`~/.agents/skills/ponder`, and `~/.codex/skills/ponder`). Everything here is the set of
-differences that actually change what you type.
+This skill is one self-contained folder: `SKILL.md`, the references, the lens packs, and the engine
+itself (`lib/cli.js`). It needs Node.js 20+ and nothing else - no npm packages, no database, no
+network. Everything here is the set of differences that actually change what you type.
 
 ## Install
 
-One source of truth, symlinked everywhere:
+Pick the line for your harness. Each one installs the same folder.
 
-```sh
-git clone https://github.com/Quinnod345/ponder.git ~/code/ponder
-~/code/ponder/install.sh
-```
+| Harness | Install | How `ponder` runs |
+|---|---|---|
+| Claude Code 2.1.275+ | `/plugin install ponder --marketplace Quinnod345/ponder` | The plugin's `bin/` is on PATH, so `ponder` works by name. |
+| Claude Code, older | `/plugin marketplace add Quinnod345/ponder`, then `/plugin install ponder@ponder` | Same. |
+| claude.ai or Claude Desktop | Upload `ponder-skill.zip` (the `ponder/` folder zipped) under Settings, Capabilities, Skills | `node <skill folder>/lib/cli.js` in the code-execution sandbox, if it has Node 20+. |
+| Any harness, from a shell | `curl -fsSL https://raw.githubusercontent.com/Quinnod345/ponder/main/install.sh \| sh` | Links `ponder` into `~/.local/bin`. |
+| By hand | Copy `skills/ponder` into the harness's skills folder (`~/.claude/skills/ponder`, `~/.agents/skills/ponder`, `~/.codex/skills/ponder`) | `node ~/.claude/skills/ponder/lib/cli.js` (adjust the path). |
 
-It links `skill/ponder` into `~/.claude/skills/ponder`, `~/.agents/skills/ponder` (and
-`~/.codex/skills/ponder` when `~/.codex` exists) and `bin/ponder` into `~/.local/bin`, then runs
-`ponder doctor`. Re-running is safe - it replaces its own symlinks and refuses to clobber a real
-directory. The equivalent by hand:
+`install.sh` keeps one checkout (an existing `~/code/ponder` if you have one, otherwise
+`~/.local/share/ponder`; set `PONDER_CHECKOUT` to choose) and **symlinks** it everywhere, so pulling
+the checkout updates every harness at once. It uses git when it is installed and a plain tarball
+download when it is not. Re-running is safe: it replaces its own symlinks and refuses to clobber a
+real directory. `ponder install --copy` copies the folder instead of linking it.
 
-```sh
-ln -s ~/code/ponder/skill/ponder ~/.claude/skills/ponder
-ln -s ~/code/ponder/skill/ponder ~/.agents/skills/ponder
-chmod +x ~/code/ponder/bin/ponder
-ln -s ~/code/ponder/bin/ponder ~/.local/bin/ponder
-```
-
-`bin/ponder` is a POSIX `sh` shim, not JavaScript. That is deliberate: an extensionless JS file trips
-Node's module resolution. It walks its own symlink chain before `exec node …/lib/cli.js "$@"`, because
-without that a `ponder` symlinked onto PATH would look for `~/.local/lib/cli.js`. Do not "fix" either
-part.
+`bin/ponder` at the repository root is a POSIX `sh` shim, not JavaScript. That is deliberate: an
+extensionless JS file trips Node's module resolution. It walks its own symlink chain before
+`exec node …/skills/ponder/lib/cli.js "$@"`, because without that a `ponder` symlinked onto PATH
+would look for its engine next to `~/.local/bin`. Do not "fix" either part.
 
 ### Front matter
 
-Only two keys, because only two keys are valid in both harnesses:
+Only two keys, `name` and `description`, because those are the only two every harness reads the
+same way. Codex understands an optional `metadata:` block while Claude Code reads the same keys at
+the top level, so a `metadata:` block would make two installs of one file behave differently. This
+skill has none.
 
-```yaml
----
-name: ponder
-description: …
----
-```
+Two more rules bite silently - a skill that breaks either one simply does not load:
 
-Codex additionally understands an optional `metadata:` block - `disable-model-invocation`
-(`~/.codex/skills/zoom-out/SKILL.md`), `argument-hint` (`~/.codex/skills/handoff/SKILL.md`) and
-`short-description` (`~/.codex/vendor_imports/skills/skills/.curated/linear/SKILL.md`). Claude Code
-reads the same keys at the top level instead, not nested - compare its own copy of zoom-out, which
-carries a bare `disable-model-invocation: true`. So a `metadata:` block would make the two installs
-behave differently from one file, and this skill has none.
+- **YAML.** A plain scalar cannot contain `: ` (colon-space). The `description` is a long line of
+  quoted trigger phrases, and one stray colon-space makes the whole block unparseable.
+- **Length.** claude.ai caps `description` at 1,024 characters and `name` at 64, and the folder name
+  must match `name`.
 
-The other rule the front matter has to obey is YAML's, and it bites in exactly one place: a plain
-scalar cannot contain `: ` (colon-space). The `description` is a long prose line full of quoted
-trigger phrases, and one stray colon-space in it makes the whole block unparseable - which in both
-harnesses means the skill silently does not load rather than erroring. After any edit to it:
-
-```sh
-python3 -c "import yaml,sys; d=yaml.safe_load(open(sys.argv[1]).read().split('---',2)[1]); \
-  assert set(d) == {'name','description'}, d.keys(); print('ok:', d['name'], len(d['description']))" \
-  ~/code/ponder/skill/ponder/SKILL.md
-```
+The conformance suite checks all three (`./test/conformance.sh -f install`), so run it after any
+edit to the front matter.
 
 ### Checking the install
 
 ```sh
-ls -l ~/.claude/skills/ponder ~/.codex/skills/ponder    # both should point at ~/code/ponder/skill/ponder
-head -4 ~/.claude/skills/ponder/SKILL.md                 # front matter intact through the symlink
-ponder doctor                                            # engine reachable, and what it can see
+ls -l ~/.claude/skills/ponder           # a symlink or a copy of the skill folder
+head -4 ~/.claude/skills/ponder/SKILL.md # front matter intact
+ponder doctor                           # node, lenses, and where sessions will be stored
 ```
 
 In **Claude Code**, the skill then appears in the available-skills list; `/ponder` invokes it, as does
@@ -81,7 +66,7 @@ needs the explicit `/ponder` - if the user says "keep pondering" and nothing loa
 by path and carry on rather than debating it:
 
 ```sh
-cat ~/code/ponder/skill/ponder/SKILL.md
+cat ~/.codex/skills/ponder/SKILL.md
 ```
 
 ## Subagents and fan-out
@@ -185,38 +170,34 @@ path plus a count, the parent concatenates, and the parent makes one call. That 
 assignment and the ledger in one place, which is where they belong.
 
 Two practical notes. The 10-second wait is generous against a command that finishes in well under a
-second, but a command stuck on a slow OCA bridge call (5 s per call) can outlast it - if a queued
+second, but with the optional OCA bridge switched on, a command stuck on a slow bridge call (5 s per call) can outlast it - if a queued
 command exits `1` on the lock, re-run it rather than deleting the file. And delete a `.lock` by hand
 only when you know the process that made it is gone; otherwise wait, or let the 120-second stale
 reclaim do it for you.
 
-## Sandboxing, and whether psql is reachable
+## Sandboxing
 
-**Claude Code:** the Bash tool may be sandboxed. Writes into the project tree are fine. To check
-whether the OCA is reachable from inside the tool, run `ponder doctor`. If a bridge call ever does get blocked, ponder degrades silently by
-design - check `.ponder/<slug>/oca.log`, not the engine.
+Ponder writes only to its session store (`<project>/.ponder/`, or `~/.ponder/` when the project is
+not writable) and needs no network, so sandboxes mostly do not matter. The cases that do:
 
-**Codex under `workspace-write` or `read-only` sandboxes (including any `codex exec -s workspace-write` you spawn yourself):**
-The three points below follow from Codex's documented sandbox semantics. Check with `ponder doctor` rather than assuming:
+- **Claude Code:** the Bash tool may be sandboxed. Writes into the project tree are fine.
+- **claude.ai code execution:** sessions live in the sandbox's working directory and are gone when
+  the conversation ends. Run `ponder report` before you finish and hand the user the report.
+- **Codex `workspace-write` (including any `codex exec -s workspace-write` you spawn):** writes
+  outside the workspace are blocked, so the `~/.ponder/<slug>/` fallback fails. Keep the session in
+  the project with `ponder start --project "$PWD"`, or widen the child's sandbox with
+  `codex exec --add-dir ~/.ponder`. `--add-dir` is a **`codex exec`** flag, not a ponder one;
+  `ponder start --add-dir` exits `1` with `unknown flag --add-dir`.
+- **Codex `read-only`** cannot run a pass at all - every command in the loop writes state. The
+  commands that write nothing (`status`, `list`, `verify` without `--repair`) still work, which is
+  enough to see where a session stands but not to move it.
 
-- **Network is off under `workspace-write` by default.** `psql` to `postgres://localhost/oneiro` over
-  TCP should fail. The bridge returns `null`, the loop runs identically, and you lose prior-pondering
-  recall and the OCA writes. That is the designed degradation, not a bug - but do not promise the user
-  cross-session memory from a run you made in that sandbox.
-- **Writes outside the workspace are blocked.** The `~/.ponder/<slug>/` fallback should fail. Keep the
-  session inside the project with `ponder start --project "$PWD"`, or widen the child's sandbox when
-  you spawn it - `codex exec --add-dir ~/.ponder`. `--add-dir` is a **`codex exec`** flag, not a
-  ponder one; `ponder start --add-dir` exits `1` with `unknown flag --add-dir`.
-- **`read-only` cannot run a pass at all** - every command in the loop writes state. The
-  inspection commands that write nothing (`status`, `list`, `verify` without `--repair`) should
-  still work, which is enough to find out where a session stands but not to move it.
+Rule of thumb: run `ponder doctor` first in any unfamiliar harness, inside the sandbox that will run
+the loop. It reports node, the lenses, and which store roots are writable.
 
-`ponder doctor` settles all three in one call: it prints whether the OCA is reachable and which
-store roots are writable. Run it inside the child sandbox, not outside it.
-
-Rule of thumb: run `ponder doctor` as the first command in any unfamiliar harness. It reports node,
-psql, the DSN, OCA reachability and where state will be written, which is exactly the set of things
-that differ between these two environments.
+The optional OCA bridge (`PONDER_OCA=auto`) is the one part that wants the network: it talks to a
+Postgres over `psql`. In a sandbox without network it degrades to nothing and logs to
+`.ponder/<slug>/oca.log`; the loop runs identically. It is off unless someone turns it on.
 
 ## Context and compaction
 
@@ -231,14 +212,10 @@ drop the detail, over holding 40 units' worth of code in one context. The disk i
 
 ## Paths
 
-Skill-relative references (`references/protocol.md`) resolve differently per harness -
-`~/.claude/skills/ponder/references/…` vs `~/.codex/skills/ponder/references/…`. Both are symlinks to
-the same place, so when in doubt use the repo path, which is always correct:
-
-```sh
-~/code/ponder/skill/ponder/references/protocol.md
-~/code/ponder/lenses/ui.md
-```
+Skill-relative paths (`references/protocol.md`, `lenses/ui.md`, `lib/cli.js`) resolve from the
+skill folder, wherever the harness put it - `~/.claude/skills/ponder/`, `~/.codex/skills/ponder/`, a
+plugin cache, or a claude.ai sandbox. In Claude Code, `${CLAUDE_SKILL_DIR}` in SKILL.md is that
+folder. Anywhere else, `ponder doctor` prints it on its `engine` line.
 
 Session state goes in `<project>/.ponder/`. It is plain JSON and JSONL. Commit it when the ledger is
 worth keeping across branches and machines - that history is the point of the append-only design -
@@ -252,7 +229,7 @@ otherwise add `.ponder/` to `.gitignore`. Do not commit `.ponder/tmp/`.
 - **A queued command that exits `1` on the lock.** Not corruption - the session lock did its job and
   the wait ran out. Re-run the command. See [The session lock](#the-session-lock); do not delete a
   `.lock` file unless the process that wrote it is gone.
-- **A skill edit that does not take effect.** Both harnesses read SKILL.md at load; edit the repo copy
-  (`~/code/ponder/skill/ponder/SKILL.md`) and start a new turn - in Codex, a new session.
-- **The OCA's cognitive-loop process on `:3333` is not running.** Nothing in ponder depends on it; the
-  bridge shells out to `psql` directly. If something suggests otherwise, it is wrong.
+- **A skill edit that does not take effect.** Harnesses read SKILL.md at load; edit the copy the
+  harness actually loads (or the checkout it links to) and start a new turn - in Codex, a new session.
+- **`ponder: command not found`.** The skill is installed but nothing put `ponder` on PATH. Run
+  `node <skill folder>/lib/cli.js` instead, or add `~/.local/bin` to PATH after `install.sh`.

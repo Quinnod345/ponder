@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { userError } from './session.js';
 import { termCols, wrap } from './fmt.js';
 
+// The skill folder the engine ships in (skills/ponder): lib/, lenses/ and oca/ are siblings.
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export function lensDir() {

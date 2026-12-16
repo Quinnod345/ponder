@@ -52,6 +52,7 @@ import {
   readText,
 } from './session.js';
 import { loadLens, lensSummary, scaleSummary, availableLenses, lensDir, REPO_ROOT } from './lens.js';
+import { VERSION } from './version.js';
 import {
   parseDeltaSource,
   applyDeltas,
@@ -96,8 +97,10 @@ async function oca(fn, ...args) {
   }
 }
 
+// The OCA bridge is opt-in. Ponder is complete without it, and probing a stranger's local
+// Postgres for a database called "oneiro" on every start is not something a default may do.
 function ocaMode() {
-  const raw = (process.env.PONDER_OCA || 'auto').trim().toLowerCase();
+  const raw = (process.env.PONDER_OCA || 'off').trim().toLowerCase();
   if (!['auto', 'on', 'off'].includes(raw)) {
     throw userError(`PONDER_OCA="${process.env.PONDER_OCA}" is not valid — use auto, on or off.`);
   }
@@ -151,7 +154,7 @@ async function ocaState() {
 
 function ocaLine(state) {
   if (!state) return 'unknown';
-  if (state.mode === 'off') return 'off (PONDER_OCA=off)';
+  if (state.mode === 'off') return 'off (default) — optional Oneiro memory; set PONDER_OCA=auto to connect';
   if (state.reachable) return `reachable — ${state.dsn}`;
   return `unreachable — ${state.dsn}${state.note ? ` (${state.note})` : ''}${state.mode === 'auto' ? '; degrading silently' : ''}`;
 }
@@ -717,7 +720,9 @@ async function cmdStart(args) {
       projectRow(origin),
       ['store', dir],
       ['passes', `min ${minPasses}, max ${maxPasses}`],
-      ['oca', ocaLine(state)],
+      // Off is the default and needs no line: a row saying an optional add-on is absent is
+      // noise for everyone who never asked for it.
+      ...(state.mode === 'off' ? [] : [['oca', ocaLine(state)]]),
     ]),
   );
   const guessed = guessedRootWarning(origin);
@@ -778,6 +783,28 @@ const IGNORED_SCAN_DIRS = new Set([
   'target',
 ]);
 
+// A copy of this skill installed inside the project under review (`.claude/skills/ponder`,
+// `.agents/skills/ponder`, …) is the tool, not the subject. Left in, `--scan .` hands the agent
+// two dozen of ponder's own files to grade. Only a copy under a hidden harness folder is
+// skipped, so auditing a ponder checkout itself (`skills/ponder`) is unaffected, and asking
+// for the folder by name (`--scan .claude/skills/ponder`) still scans it. Every skip is printed.
+let selfSkip = null;
+function installedSelfPrefix(root, absTarget) {
+  const rel = path.relative(root, REPO_ROOT);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const segments = rel.split(path.sep);
+  if (!segments.slice(0, -1).some((seg) => seg.startsWith('.'))) return null;
+  if (absTarget && (absTarget === REPO_ROOT || absTarget.startsWith(REPO_ROOT + path.sep))) return null;
+  return segments.join('/') + '/';
+}
+function withoutInstalledSelf(files, root, absTarget) {
+  const prefix = installedSelfPrefix(root, absTarget);
+  if (!prefix) return files;
+  const kept = files.filter((f) => !f.startsWith(prefix));
+  if (kept.length !== files.length) selfSkip = { prefix, count: files.length - kept.length };
+  return kept;
+}
+
 function discoverScopeFiles(projectRoot, scanTarget = '.') {
   const root = path.resolve(projectRoot || process.cwd());
   const absTarget = path.resolve(root, scanTarget);
@@ -801,7 +828,7 @@ function discoverScopeFiles(projectRoot, scanTarget = '.') {
       .map((f) => f.trim())
       .filter((f) => f !== '' && !f.startsWith('.ponder/') && fs.existsSync(path.join(root, f)))
       .sort();
-    if (files.length > 0) return files;
+    if (files.length > 0) return withoutInstalledSelf(files, root, absTarget);
   } catch {
     // Fall back to deterministic filesystem walk when not a git repository.
   }
@@ -828,7 +855,7 @@ function discoverScopeFiles(projectRoot, scanTarget = '.') {
     }
   };
   walk(absTarget);
-  return discovered.sort();
+  return withoutInstalledSelf(discovered.sort(), root, absTarget);
 }
 
 function discoverDiffFiles(projectRoot, diffRef = 'HEAD') {
@@ -867,7 +894,7 @@ function discoverDiffFiles(projectRoot, diffRef = 'HEAD') {
   } catch {
     throw userError(`cannot read git diff "${ref}" under ${root}.`, ['ensure this directory is a git repository and the ref exists.']);
   }
-  return Array.from(collected).sort();
+  return withoutInstalledSelf(Array.from(collected).sort(), root, null);
 }
 
 function stripLineAnchor(p) {
@@ -1022,7 +1049,10 @@ async function cmdUnits(args) {
     out.say(fmt.head(`Grade every ${session.unitLabel} against these ${dims.length} dimensions`));
     out.say(fmt.wrap(dims.join(', '), { indent: 2 }));
   }
-  out.data({ units: units.length, withPath, ids: units.map((u) => u.id), dimensions: dims, unenumeratedFiles });
+  if (selfSkip) {
+    out.say(fmt.wrap(`skipped ${plural(selfSkip.count, 'file')} under ${selfSkip.prefix} — that is the installed Ponder skill, not part of the subject. Scan it by name to include it.`, { indent: 2 }));
+  }
+  out.data({ units: units.length, withPath, ids: units.map((u) => u.id), dimensions: dims, unenumeratedFiles, skippedInstalledSkill: selfSkip });
   out.finish();
 }
 
@@ -1652,7 +1682,7 @@ async function cmdStatus(args) {
           ? `pass ${verdict.pass}: ${verdict.verdict} (${verdict.reason}) — undecided`
           : 'none yet',
     ],
-    ['oca', ocaLine(state)],
+    ...(state.mode === 'off' ? [] : [['oca', ocaLine(state)]]),
     // status is what an agent runs after losing its context, so it has to say where this
     // session thinks the software is and what decided that — a wrong root turns every path
     // check in the session into a guess, silently.
@@ -2077,18 +2107,23 @@ async function cmdDoctor(args) {
   // Not BRIDGE_URL.pathname: a URL percent-encodes, so a checkout at "/opt/pon der" would
   // be probed as "/opt/pon%20der" and doctor would report a perfectly good bridge missing.
   const bridgeFile = path.join(REPO_ROOT, 'oca', 'bridge.js');
-  const bridgeMod = await bridge();
-  if (!fs.existsSync(bridgeFile)) problems.push(`no OCA bridge at ${bridgeFile} — the engine runs, but nothing is remembered.`);
-  else if (!bridgeMod) problems.push(`oca/bridge.js exists but failed to load — the engine is degrading to no-OCA.`);
+  const state = await ocaState();
+  const ocaOn = state.mode !== 'off';
+  // With the bridge off (the default) nothing about it can be a problem: a copy of the skill
+  // without oca/, or a machine without psql, is a complete ponder.
+  const bridgeMod = ocaOn ? await bridge() : null;
+  if (ocaOn && !fs.existsSync(bridgeFile)) problems.push(`PONDER_OCA=${state.mode} but there is no OCA bridge at ${bridgeFile} — the engine runs, but nothing is remembered.`);
+  else if (ocaOn && !bridgeMod) problems.push(`oca/bridge.js exists but failed to load — the engine is degrading to no-OCA.`);
 
   let psql = null;
-  try {
-    psql = execFileSync('psql', ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
-  } catch {
-    psql = null;
+  if (ocaOn) {
+    try {
+      psql = execFileSync(process.env.PONDER_PSQL || 'psql', ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
+    } catch {
+      psql = null;
+    }
   }
 
-  const state = await ocaState();
   if (state.mode === 'on' && !state.reachable) problems.push(`PONDER_OCA=on but the OCA is unreachable at ${state.dsn}.`);
 
   const brokenSessions = [];
@@ -2153,11 +2188,15 @@ async function cmdDoctor(args) {
       ['node', `${process.version}${Number(process.versions.node.split('.')[0]) >= 20 ? '' : '  (ponder needs node 20+)'}`],
       ['engine', path.join(REPO_ROOT, 'lib', 'cli.js')],
       ['lenses', lenses.length ? `${lensDir()} — ${lenses.join(', ')}` : fmt.c.red(`${lensDir()} — none installed`)],
-      ['bridge', fs.existsSync(bridgeFile) ? `${bridgeFile}${bridgeMod ? '' : fmt.c.red(' — failed to load')}` : fmt.c.red('missing')],
-      ['psql', psql || fmt.c.yellow('not on PATH — the OCA bridge cannot talk to Postgres')],
+      ...(ocaOn
+        ? [
+            ['bridge', fs.existsSync(bridgeFile) ? `${bridgeFile}${bridgeMod ? '' : fmt.c.red(' — failed to load')}` : fmt.c.red('missing')],
+            ['psql', psql || fmt.c.yellow('not on PATH — the OCA bridge cannot talk to Postgres')],
+          ]
+        : []),
       // What a session started here would call the project, and what decided it.
       projectRootIsGuessed(origin.how) ? [projectRow(origin)[0], fmt.c.yellow(projectRow(origin)[1])] : projectRow(origin),
-      ['PONDER_OCA', `${state.mode}  (dsn ${state.dsn})`],
+      ...(ocaOn ? [['PONDER_OCA', `${state.mode}  (dsn ${state.dsn})`]] : []),
       ['oca', ocaLine(state)],
       ...stores.map((s, i) => [i === 0 ? 'store' : '', `${s.root} ${s.writable ? fmt.c.green('writable') : fmt.c.red('not writable')}`]),
       ['sessions', `${sessions.length} total, ${open.length} open`],
@@ -2227,7 +2266,7 @@ function usageText() {
   lines.push(`    ${fmt.c.grey('--version          print the engine version (same as: ponder version)')}`);
   lines.push('');
   lines.push(fmt.head('  Environment'));
-  lines.push(`    ${fmt.c.grey('PONDER_OCA         auto (default) | on | off')}`);
+  lines.push(`    ${fmt.c.grey('PONDER_OCA         off (default) | auto | on — optional Oneiro (OCA) memory')}`);
   lines.push(`    ${fmt.c.grey(`PONDER_OCA_DSN     default ${DEFAULT_DSN}`)}`);
   lines.push(`    ${fmt.c.grey('PONDER_LENS_DIR    override the lens pack directory')}`);
   lines.push(`    ${fmt.c.grey('NO_COLOR           disable colour (also off when stdout is not a TTY)')}`);
@@ -2265,10 +2304,11 @@ async function cmdHelp(args) {
 
 async function cmdInstall(args) {
   const out = new Out('install', args);
-  const candidates = [path.join(REPO_ROOT, 'skill', 'ponder'), path.join(REPO_ROOT, 'skills', 'ponder')];
-  const skillSrc = candidates.find((p) => fs.existsSync(path.join(p, 'SKILL.md')));
-  if (!skillSrc) {
-    throw userError(`cannot locate skill/ponder/SKILL.md under ${REPO_ROOT}.`);
+  // The engine lives inside the skill folder, so the skill to install is the folder this
+  // engine runs from: SKILL.md, lib/, lenses/ and references/ travel together.
+  const skillSrc = REPO_ROOT;
+  if (!fs.existsSync(path.join(skillSrc, 'SKILL.md'))) {
+    throw userError(`cannot locate SKILL.md in ${skillSrc} — is this a ponder skill folder?`);
   }
 
   const home = args.targetDir ? path.resolve(args.targetDir) : os.homedir();
@@ -2347,12 +2387,7 @@ async function cmdInstall(args) {
 
 async function cmdVersion(args) {
   const out = new Out('version', args);
-  let version = '1.2.0';
-  try {
-    version = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version || version;
-  } catch {
-    /* keep the default */
-  }
+  const version = VERSION;
   out.say(`ponder ${version}`);
   out.data({ version });
   out.finish({ phase: 'start', command: 'ponder help' });

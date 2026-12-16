@@ -6,8 +6,10 @@ missed, editing what was vague, re-grading what was mis-scored, deleting what wa
 until further passes stop changing the answer. The agent decides how many passes to run;
 the engine measures whether stopping is honest and refuses to let a pass be silently skipped.
 
-This document is the contract. `bin/ponder`, `oca/bridge.js`, the lens packs, the skill,
-and the conformance suite are all written against it. Where an implementation and this
+This document is the contract. `bin/ponder`, the skill folder `skills/ponder/` (the skill, the
+engine in `lib/`, the lens packs in `lenses/` and the optional bridge in `oca/bridge.js`), and the
+conformance suite are all written against it. The skill folder is self-contained: a copy of it
+alone runs every command with Node.js 20+ and nothing else. Where an implementation and this
 document disagree, this document wins.
 
 ---
@@ -647,10 +649,13 @@ a committed apply too (finish it, or preview with `--dry-run`).
 
 ## 6. OCA bridge
 
-Optional, degrades silently, zero npm dependencies — it shells out to `psql`.
+Optional, opt-in, degrades silently, zero npm dependencies — it shells out to `psql`. Ponder is
+complete without it.
 
-- `PONDER_OCA` = `auto` (default) | `on` | `off`. Under `auto`, one 2-second reachability
-  probe per process; failure disables the bridge for that process and is never fatal.
+- `PONDER_OCA` = `off` (default) | `auto` | `on`. Under `off` the bridge never runs, `psql` is
+  never invoked, and loop commands print nothing about OCA. Under `auto`, one 2-second
+  reachability probe per process; failure disables the bridge for that process and is never
+  fatal.
 - `PONDER_OCA_DSN` default `postgres://localhost/oneiro`.
 - Under `on`, an unreachable OCA is a hard error — for CI and for deliberate coupling.
 
@@ -701,7 +706,7 @@ folds their severity into the advice as a tie-breaker toward `escalate`.
 
 ## 7. Lens packs
 
-`lenses/<name>.md`. Front matter plus prose the agent reads at `survey` and `appraise`.
+`skills/ponder/lenses/<name>.md`. Front matter plus prose the agent reads at `survey` and `appraise`.
 
 ```yaml
 ---
@@ -765,7 +770,7 @@ have to hand-wrap them or work around the renderer.
 2. Nothing is ever deleted from `findings.json` or `ledger.jsonl`.
 3. Every delta carries a `why`.
 4. The OCA bridge can never break the engine.
-5. Zero npm dependencies. Node's standard library and `psql` only.
+5. Zero npm dependencies. Node's standard library only; the optional OCA bridge adds `psql`.
 6. Every command ends with a `NEXT:` line.
 7. `ponder apply` never edits source. It produces a plan, and never out of an aborted session.
 8. There is one mode. Ponder deliberates and plans; `apply` is the separate explicit step.
